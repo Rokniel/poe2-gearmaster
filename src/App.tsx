@@ -46,6 +46,7 @@ import {
   setNativeAutoWatch,
   setNativeDisplayMode,
 } from './lib/bridge';
+import { resolveManualPinSlot } from './lib/pinSlot';
 import { OverlayView } from './components/OverlayView';
 import { CompanionView } from './components/CompanionView';
 import { SettingsModal } from './components/SettingsModal';
@@ -531,9 +532,16 @@ export default function App() {
   const handlePinCurrentItem = useCallback(
     (forcedSlot?: EquippedSlotKey | null) => {
       if (!currentItem) return;
-      pinItemToEquipped(currentItem, forcedSlot, false);
+      const target = resolveManualPinSlot(
+        currentItem,
+        activeWeaponSet,
+        equippedBySlot,
+        forcedSlot,
+        comparisonSlotInfo.selectedKey
+      );
+      pinItemToEquipped(currentItem, target, false);
     },
-    [currentItem, pinItemToEquipped]
+    [currentItem, activeWeaponSet, equippedBySlot, comparisonSlotInfo.selectedKey, pinItemToEquipped]
   );
 
   const handleStartScan = useCallback(() => {
