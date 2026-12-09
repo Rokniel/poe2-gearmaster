@@ -4,7 +4,7 @@
  * reads delivery and damage type through this module, never through damageStyle directly, so a
  * changed setting reaches every scorer.
  */
-import { SkillElement } from '../types/item';
+import { DerivedStats, SkillElement } from '../types/item';
 import { BuildProfile, BuildSetup, CharacterLoadout, DamageStyle, DamageType, Delivery, SkillTag, StatWeights } from '../types/profile';
 import { ALL_WEAPON_CLASSES } from './classes';
 import { BUILTIN_PROFILES } from './profiles';
@@ -45,6 +45,11 @@ export function deliveryOf(profile: BuildProfile): Delivery {
 
 export function damageTypeOf(profile: BuildProfile): DamageType {
   return profile.damageType ?? STYLE_AXES[profile.damageStyle][1];
+}
+
+/** Increased spell damage of the build's own type: chaos for chaos builds, elemental otherwise. */
+export function typedSpellDamagePct(stats: DerivedStats, profile: BuildProfile): number {
+  return damageTypeOf(profile) === 'chaos' ? stats.chaosDamagePct : stats.elementalDamagePct;
 }
 
 /** Attack stats on gear count: attack and hybrid builds. */

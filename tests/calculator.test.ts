@@ -40,10 +40,13 @@ describe('Derived stat calculation', () => {
     expect(s.minionLifePct).toBe(15);
   });
 
-  it('keeps damage that only applies to attacks out of spell and elemental damage', () => {
-    const s = statsOf(ring('25% increased Elemental Damage with Attacks\n10% increased Cold Damage'));
-    expect(s.attackDamagePct).toBe(25);
+  it('keeps damage that only applies to attacks out of spell, elemental and chaos damage', () => {
+    const s = statsOf(
+      ring('25% increased Elemental Damage with Attacks\n15% increased Chaos Damage with Attacks\n10% increased Cold Damage\n8% increased Chaos Damage')
+    );
+    expect(s.attackDamagePct).toBe(40);
     expect(s.elementalDamagePct).toBe(10);
+    expect(s.chaosDamagePct).toBe(8);
     expect(s.spellDamagePct).toBe(0);
   });
 

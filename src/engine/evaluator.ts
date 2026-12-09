@@ -17,7 +17,7 @@ import {
 } from './calculator';
 import { isShieldClass, isTwoHandedClass, offhandsKeptByTwoHand } from './parser';
 import { resolveEffectiveWeights } from './ascendancies';
-import { damageTypeOf, isMinionBuild, scalesAttacks, skillElementsOf } from './buildSetup';
+import { damageTypeOf, isMinionBuild, scalesAttacks, skillElementsOf, typedSpellDamagePct } from './buildSetup';
 import { scoreToGrade } from './grade';
 import { evaluateCharm, evaluateFlask, evaluateJewel } from './specialEvaluators';
 import { enhanceUniqueEvaluation } from './uniqueEvaluator';
@@ -205,10 +205,6 @@ function typicalSkillLevels(level: number, tiers: ReadonlyArray<readonly [number
 const SPIRIT_BONUS_REF: ReadonlyArray<readonly [number, number]> = [
   [1, 20], [30, 35], [60, 48], [90, 60],
 ];
-/** Increased damage of the build's own type: chaos for chaos builds, elemental otherwise. */
-function typedSpellDamagePct(stats: DerivedStats, profile: BuildProfile): number {
-  return damageTypeOf(profile) === 'chaos' ? stats.chaosDamagePct : stats.elementalDamagePct;
-}
 /** Boots without Movement Speed never grade above B. */
 const NO_SPEED_BOOTS_CAP = 67;
 
