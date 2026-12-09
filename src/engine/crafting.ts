@@ -830,7 +830,7 @@ export function buildCraftPlan(
   const noSpeedBoots = item.slot === 'boots' && stats.movementSpeed <= 0;
 
   if (stalledAfterBadRolls || weakRareNotWorthExalt || (noSpeedBoots && stats.openPrefixes === 0)) {
-    if (stats.emptySockets > 0 && (beatsEquipped || evaluation.score >= 42)) {
+    if (stats.emptySockets > 0 && (beatsEquipped || evaluation.grade !== 'D')) {
       suggestions.push({
         id: 'rune_salvage',
         label: 'No More Orbs — Just Socket Cheap Runes If Needed',

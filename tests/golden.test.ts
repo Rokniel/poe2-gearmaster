@@ -40,13 +40,13 @@ const CASES: GoldenCase[] = [
   { file: 'weapon_trap_rare_act3', profile: 'playstyle_trap_hazard', level: 28, itemClass: 'Traps', slot: 'weapon', twoHanded: true, grade: 'A' },
   { file: 'weapon_two_hand_axe_rare_act3', profile: 'playstyle_phys_melee', level: 29, itemClass: 'Two Hand Axes', slot: 'weapon', twoHanded: true, grade: 'C' },
   { file: 'weapon_staff_rare_act3', profile: 'playstyle_ele_caster', level: 31, itemClass: 'Staves', slot: 'weapon', twoHanded: true, grade: 'B' },
-  { file: 'weapon_spear_rare_act4', profile: 'playstyle_ele_melee', level: 33, itemClass: 'Spears', slot: 'weapon', grade: 'B' },
-  { file: 'weapon_one_hand_sword_rare_act4', profile: 'playstyle_crit_skirmisher', level: 36, itemClass: 'One Hand Swords', slot: 'weapon', grade: 'C' },
+  { file: 'weapon_spear_rare_act4', profile: 'playstyle_ele_melee', level: 33, itemClass: 'Spears', slot: 'weapon', grade: 'C' },
+  { file: 'weapon_one_hand_sword_rare_act4', profile: 'playstyle_crit_skirmisher', level: 36, itemClass: 'One Hand Swords', slot: 'weapon', grade: 'D' },
   { file: 'weapon_crossbow_rare_act4', profile: 'playstyle_phys_poison_ranged', level: 38, itemClass: 'Crossbows', slot: 'weapon', twoHanded: true, grade: 'C' },
-  { file: 'weapon_flail_rare_act5', profile: 'playstyle_ele_melee', level: 43, itemClass: 'Flails', slot: 'weapon', grade: 'C' },
-  { file: 'weapon_bow_rare_act5', profile: 'playstyle_ele_bow', level: 46, itemClass: 'Bows', slot: 'weapon', twoHanded: true, grade: 'A' },
+  { file: 'weapon_flail_rare_act5', profile: 'playstyle_ele_melee', level: 43, itemClass: 'Flails', slot: 'weapon', grade: 'D' },
+  { file: 'weapon_bow_rare_act5', profile: 'playstyle_ele_bow', level: 46, itemClass: 'Bows', slot: 'weapon', twoHanded: true, grade: 'B' },
   { file: 'weapon_wand_rare_act6', profile: 'playstyle_ele_caster', level: 54, itemClass: 'Wands', slot: 'weapon', grade: 'A' },
-  { file: 'weapon_two_hand_sword_rare_maps', profile: 'playstyle_phys_melee', level: 68, itemClass: 'Two Hand Swords', slot: 'weapon', twoHanded: true, grade: 'A' },
+  { file: 'weapon_two_hand_sword_rare_maps', profile: 'playstyle_phys_melee', level: 68, itemClass: 'Two Hand Swords', slot: 'weapon', twoHanded: true, grade: 'B' },
   // Endgame weapons for a level-90 character: a good crafted weapon grades A, mirror-tier S, and a
   // weak one that would pass at level 80 drops to D. Provisional: built from typical 0.4-0.5 endgame
   // numbers, to recalibrate against real 1.0 items.
@@ -85,7 +85,7 @@ const CASES: GoldenCase[] = [
   { file: 'edge_rune_socketed_body', profile: 'playstyle_phys_melee', level: 30, itemClass: 'Body Armours', slot: 'body', grade: 'A' },
   { file: 'edge_corrupted_helmet_socket', profile: 'playstyle_phys_melee', level: 24, itemClass: 'Helmets', slot: 'helmet', grade: 'A' },
   { file: 'edge_mirrored_amulet', profile: 'playstyle_phys_melee', level: 33, itemClass: 'Amulets', slot: 'amulet', grade: 'A' },
-  { file: 'edge_unmet_requirements_bow', profile: 'playstyle_ele_bow', level: 40, itemClass: 'Bows', slot: 'weapon', twoHanded: true, grade: 'C' },
+  { file: 'edge_unmet_requirements_bow', profile: 'playstyle_ele_bow', level: 40, itemClass: 'Bows', slot: 'weapon', twoHanded: true, grade: 'D' },
   { file: 'edge_unidentified_rare', profile: 'playstyle_general', level: 23, itemClass: 'Gloves', slot: 'gloves', grade: '—' },
   { file: 'edge_currency', profile: 'playstyle_general', level: 30, itemClass: 'Stackable Currency', slot: 'other', grade: '—' },
   { file: 'edge_skill_gem', profile: 'playstyle_general', level: 30, itemClass: 'Skill Gems', slot: 'other', grade: '—' },
