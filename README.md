@@ -34,6 +34,18 @@ GearMaster makes no network requests of its own: no telemetry, accounts or updat
 
 ---
 
+## Install
+
+Download the `.exe` (or `.msi`) installer from the [Releases](https://github.com/Rokniel/poe2-gearmaster/releases) page.
+
+The installers are not code-signed yet, so Windows SmartScreen may warn that the publisher is unknown: choose **More info → Run anyway**. Every installer is built by GitHub Actions from the tagged source and carries a build provenance attestation, which you can check with the [GitHub CLI](https://cli.github.com/):
+
+```bash
+gh attestation verify path/to/downloaded-installer.exe --repo Rokniel/poe2-gearmaster
+```
+
+---
+
 ## In-Game Hotkeys
 
 | Hotkey | Action |

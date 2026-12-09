@@ -15,6 +15,7 @@ CI runs the tests, typecheck and build, then the Rust checks, on every push to `
 ```bash
 npm run build
 cd src-tauri
+cargo fmt --check
 cargo clippy --all-targets -- -D warnings
 cargo test
 ```

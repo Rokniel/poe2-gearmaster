@@ -4,6 +4,7 @@ version = "0.1.0"
 description = "Lightweight, offline-first Path of Exile 2 leveling & gear evaluator with transparent overlay and dual-monitor companion mode"
 authors = ["PoE2 GearMaster Contributors"]
 license = "MIT"
+repository = "https://github.com/Rokniel/poe2-gearmaster"
 edition = "2021"
 
 [lib]
