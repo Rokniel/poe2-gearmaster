@@ -173,6 +173,7 @@ export interface DerivedStats {
   castSpeedPct: number;
   spellDamagePct: number;
   elementalDamagePct: number;
+  chaosDamagePct: number;
   minionDamagePct: number; // minions and "Allies in your Presence"
   minionLifePct: number;
   minionSpeedPct: number; // minion/ally attack and cast speed

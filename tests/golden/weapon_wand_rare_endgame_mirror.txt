@@ -1,0 +1,17 @@
+Item Class: Wands
+Rarity: Rare
+Storm Spire
+Dueling Wand
+--------
+Requires: Level 65, 151 Int
+--------
+Item Level: 82
+--------
+Grants Skill: Level 20 Spellslinger
+--------
+118% increased Spell Damage
+117% increased Lightning Damage
+Gain 30% of Damage as Extra Lightning Damage
++5 to Level of all Lightning Spell Skills (fractured)
+35% increased Cast Speed
+72% increased Critical Hit Chance for Spells

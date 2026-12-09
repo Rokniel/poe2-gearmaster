@@ -118,6 +118,7 @@ export function calculateDerivedStats(item: ParsedItem): DerivedStats {
   let castSpeedPct = 0;
   let spellDamagePct = 0;
   let elementalDamagePct = 0;
+  let chaosDamagePct = 0;
   let minionDamagePct = 0;
   let minionLifePct = 0;
   let minionSpeedPct = 0;
@@ -215,6 +216,8 @@ export function calculateDerivedStats(item: ParsedItem): DerivedStats {
       attackDamagePct += Number(m[1] ?? m[2]);
     } else if ((m = t.match(/(\d+)%\s+increased (?:Elemental|Fire|Cold|Lightning) Damage/i))) {
       elementalDamagePct += Number(m[1]);
+    } else if ((m = t.match(/(\d+)%\s+increased Chaos Damage/i))) {
+      chaosDamagePct += Number(m[1]);
     }
     if ((m = t.match(/Gain (\d+)% of Damage as Extra (?:Fire|Cold|Lightning|Chaos|Physical) Damage/i))) {
       // "Gain % as Extra" is roughly 1.8x as valuable as normal increased damage during leveling
@@ -419,6 +422,7 @@ export function calculateDerivedStats(item: ParsedItem): DerivedStats {
     castSpeedPct,
     spellDamagePct,
     elementalDamagePct,
+    chaosDamagePct,
     minionDamagePct,
     minionLifePct,
     minionSpeedPct,

@@ -1,0 +1,15 @@
+Item Class: Wands
+Rarity: Rare
+Blight Song
+Acrid Wand
+--------
+Requires: Level 33, 76 Int
+--------
+Item Level: 40
+--------
+Grants Skill: Level 11 Decompose
+--------
+56% increased Chaos Damage
+48% increased Spell Damage
++3 to Level of all Chaos Spell Skills
+18% increased Cast Speed
