@@ -105,11 +105,9 @@ export function calculateDerivedStats(item: ParsedItem): DerivedStats {
   const eDps = round1(eleAvg * aps);
   const cDps = round1(chaosAvg * aps);
   const totalDps = round1(pDps + eDps + cDps);
-  const avgHit = round1(physAvg + eleAvg + chaosAvg);
 
   let flatLife = 0;
   let flatMana = 0;
-  let flatEnergyShield = 0;
   let flatSpirit = props.spirit;
   let fireRes = 0;
   let coldRes = 0;
@@ -120,7 +118,6 @@ export function calculateDerivedStats(item: ParsedItem): DerivedStats {
   let castSpeedPct = 0;
   let spellDamagePct = 0;
   let elementalDamagePct = 0;
-  let physicalDamagePct = 0;
   let minionDamagePct = 0;
   let minionLifePct = 0;
   let minionSpeedPct = 0;
@@ -132,7 +129,6 @@ export function calculateDerivedStats(item: ParsedItem): DerivedStats {
   let strength = 0;
   let dexterity = 0;
   let intelligence = 0;
-  let rarityFindPct = 0;
   let lifeRegen = 0;
   let lifeOnKill = 0;
   let manaRegenPct = 0;
@@ -171,10 +167,9 @@ export function calculateDerivedStats(item: ParsedItem): DerivedStats {
       continue;
     }
 
-    // Flat Life / Mana / ES / Spirit
+    // Flat Life / Mana / Spirit
     if ((m = t.match(/\+(\d+)\s+to maximum Life/i))) flatLife += Number(m[1]);
     if ((m = t.match(/\+(\d+)\s+to maximum Mana/i))) flatMana += Number(m[1]);
-    if ((m = t.match(/\+(\d+)\s+to maximum Energy Shield/i))) flatEnergyShield += Number(m[1]);
     if ((m = t.match(/\+(\d+)\s+to Spirit/i))) flatSpirit += Number(m[1]);
 
     // Resistances
@@ -227,9 +222,6 @@ export function calculateDerivedStats(item: ParsedItem): DerivedStats {
       spellDamagePct += gainVal;
       elementalDamagePct += gainVal;
     }
-    if ((m = t.match(/(\d+)%\s+increased Physical Damage/i)) && !isMartialWeapon) {
-      physicalDamagePct += Number(m[1]);
-    }
 
     // Crit (weapon-local crit is already in the displayed Critical Hit Chance)
     if ((m = t.match(/(\d+)%\s+increased Critical (?:Hit|Strike) Chance(.*)/i))) {
@@ -269,7 +261,6 @@ export function calculateDerivedStats(item: ParsedItem): DerivedStats {
     }
 
     // Utility & Sustain
-    if ((m = t.match(/(\d+)%\s+increased Rarity of Items found/i))) rarityFindPct += Number(m[1]);
     if ((m = t.match(/Regenerate (\d+(?:\.\d+)?)\s+Life per second/i))) lifeRegen += Number(m[1]);
     if ((m = t.match(/Gain (\d+)\s+Life per Enemy Killed/i))) lifeOnKill += Number(m[1]);
     if ((m = t.match(/(\d+)%\s+increased Mana Regeneration Rate/i))) manaRegenPct += Number(m[1]);
@@ -338,7 +329,6 @@ export function calculateDerivedStats(item: ParsedItem): DerivedStats {
   const totalLife = flatLife + strength * 2;
   const totalMana = flatMana + intelligence * 2;
   const totalElementalRes = fireRes + coldRes + lightningRes;
-  const totalAllRes = totalElementalRes + chaosRes;
   const totalAttributes = strength + dexterity + intelligence;
   const totalDefense = props.armour + props.evasion + props.energyShield;
 
@@ -413,26 +403,22 @@ export function calculateDerivedStats(item: ParsedItem): DerivedStats {
     eDps,
     cDps,
     totalDps,
-    avgHit,
     totalDefense,
     totalLife,
     flatLife,
     flatMana,
     totalMana,
-    flatEnergyShield,
     flatSpirit,
     fireRes,
     coldRes,
     lightningRes,
     chaosRes,
     totalElementalRes,
-    totalAllRes,
     movementSpeed,
     attackSpeedPct,
     castSpeedPct,
     spellDamagePct,
     elementalDamagePct,
-    physicalDamagePct,
     minionDamagePct,
     minionLifePct,
     minionSpeedPct,
@@ -450,7 +436,6 @@ export function calculateDerivedStats(item: ParsedItem): DerivedStats {
     strength,
     dexterity,
     intelligence,
-    rarityFindPct,
     lifeRegen,
     lifeOnKill,
     manaRegenPct,

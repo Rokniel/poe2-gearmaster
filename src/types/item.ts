@@ -157,26 +157,22 @@ export interface DerivedStats {
   eDps: number;
   cDps: number;
   totalDps: number;
-  avgHit: number;
   totalDefense: number;
   totalLife: number; // flat life + life from strength (2 per str in PoE 2)
   flatLife: number;
   flatMana: number;
   totalMana: number; // flat mana + mana from intelligence (2 per int in PoE 2)
-  flatEnergyShield: number;
   flatSpirit: number;
   fireRes: number;
   coldRes: number;
   lightningRes: number;
   chaosRes: number;
   totalElementalRes: number;
-  totalAllRes: number;
   movementSpeed: number;
   attackSpeedPct: number; // global attack speed only (weapon-local speed is already in APS)
   castSpeedPct: number;
   spellDamagePct: number;
   elementalDamagePct: number;
-  physicalDamagePct: number;
   minionDamagePct: number; // minions and "Allies in your Presence"
   minionLifePct: number;
   minionSpeedPct: number; // minion/ally attack and cast speed
@@ -195,7 +191,6 @@ export interface DerivedStats {
   strength: number;
   dexterity: number;
   intelligence: number;
-  rarityFindPct: number;
   lifeRegen: number;
   lifeOnKill: number;
   manaRegenPct: number;
