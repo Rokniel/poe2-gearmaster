@@ -153,8 +153,17 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 backdrop-blur-sm p-3">
-      <div className="w-full max-w-xl max-h-[90vh] overflow-y-auto rounded-xl border border-stone-700 bg-stone-950 text-stone-100 shadow-2xl">
+    <div
+      className={`fixed inset-0 z-50 flex items-center justify-center p-3 ${
+        settings.displayMode === 'overlay' ? 'bg-black/20' : 'bg-black/75 backdrop-blur-sm'
+      }`}
+    >
+      <div
+        style={
+          settings.displayMode === 'overlay' ? { opacity: settings.overlayOpacity } : undefined
+        }
+        className="w-full max-w-xl max-h-[90vh] overflow-y-auto rounded-xl border border-stone-700 bg-stone-950 text-stone-100 shadow-2xl transition-opacity duration-75"
+      >
         {/* Header */}
         <div className="sticky top-0 z-10 flex items-center justify-between border-b border-stone-800 bg-stone-950/95 px-4 py-3">
           <div>
@@ -234,7 +243,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                 </div>
                 <input
                   type="range"
-                  min={0.65}
+                  min={0.35}
                   max={1}
                   step={0.05}
                   value={settings.overlayOpacity}

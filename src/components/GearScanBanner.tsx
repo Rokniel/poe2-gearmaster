@@ -45,11 +45,11 @@ export const GearScanBanner: React.FC<GearScanBannerProps> = ({
       </div>
 
       <p className="text-[11px] text-emerald-100/80 leading-snug">
-        Hover each equipped item in PoE 2 and press{' '}
+        Open your PoE 2 inventory and press{' '}
         <kbd className="rounded bg-stone-900 px-1 py-0.5 font-mono text-[10px] text-amber-300">
           Ctrl+C
-        </kbd>
-        . Click any slot below to target it explicitly.
+        </kbd>{' '}
+        on each equipped item you want to save. Click any slot below to target it directly.
       </p>
 
       {/* Weapon Set I / II toggle while scanning */}

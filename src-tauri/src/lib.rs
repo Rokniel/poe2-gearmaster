@@ -97,6 +97,8 @@ fn set_display_mode(app: AppHandle, mode: String) -> Result<(), String> {
         win.set_ignore_cursor_events(false).map_err(|e| e.to_string())?;
         win.set_always_on_top(false).map_err(|e| e.to_string())?;
         win.set_decorations(true).map_err(|e| e.to_string())?;
+        win.set_min_size(Some(LogicalSize::new(560.0, 560.0)))
+            .map_err(|e| e.to_string())?;
         win.set_size(LogicalSize::new(1120.0, 760.0))
             .map_err(|e| e.to_string())?;
         win.show().map_err(|e| e.to_string())?;
@@ -104,6 +106,8 @@ fn set_display_mode(app: AppHandle, mode: String) -> Result<(), String> {
     } else {
         win.set_decorations(false).map_err(|e| e.to_string())?;
         win.set_always_on_top(true).map_err(|e| e.to_string())?;
+        win.set_min_size(Some(LogicalSize::new(380.0, 420.0)))
+            .map_err(|e| e.to_string())?;
         win.set_size(LogicalSize::new(440.0, 660.0))
             .map_err(|e| e.to_string())?;
         win.show().map_err(|e| e.to_string())?;

@@ -111,8 +111,8 @@ export const OverlayView: React.FC<OverlayViewProps> = ({
 
   return (
     <div
-      style={{ backgroundColor: `rgba(12, 10, 9, ${settings.overlayOpacity})` }}
-      className="h-full w-full flex flex-col rounded-xl border border-amber-500/35 shadow-[0_12px_40px_rgba(0,0,0,0.75)] overflow-hidden backdrop-blur-md"
+      style={{ opacity: settings.overlayOpacity }}
+      className="h-full w-full flex flex-col rounded-xl border border-amber-500/35 bg-stone-950/92 shadow-[0_12px_40px_rgba(0,0,0,0.75)] overflow-hidden backdrop-blur-md transition-opacity duration-75"
     >
       {/* Slim Draggable HUD Header */}
       <div
@@ -324,6 +324,8 @@ export const OverlayView: React.FC<OverlayViewProps> = ({
               response={coachResponse}
               hasItem={true}
               compact
+              collapsible
+              defaultCollapsed
               onAskCoach={onAskCoach}
               onOpenSettings={onOpenSettings}
             />
@@ -334,9 +336,16 @@ export const OverlayView: React.FC<OverlayViewProps> = ({
             <div>
               <div className="text-sm font-semibold text-stone-100">Ready for Loot</div>
               <p className="text-xs text-stone-400 mt-1 leading-relaxed">
-                Click <span className="text-emerald-300 font-semibold">Scan</span> to sweep your
-                equipped gear in ~4 seconds, then hover any drop and press{' '}
-                <kbd className="rounded bg-stone-800 px-1 py-0.5 font-mono text-amber-300">Ctrl+C</kbd>.
+                Click <span className="text-emerald-300 font-semibold">Scan Equipped Gear</span>,
+                open your inventory, and press{' '}
+                <kbd className="rounded bg-stone-800 px-1 py-0.5 font-mono text-amber-300">
+                  Ctrl+C
+                </kbd>{' '}
+                on each item you wear to save it for comparisons. Then press{' '}
+                <kbd className="rounded bg-stone-800 px-1 py-0.5 font-mono text-amber-300">
+                  Ctrl+C
+                </kbd>{' '}
+                on any dropped or vendor item to evaluate it.
               </p>
             </div>
             <button

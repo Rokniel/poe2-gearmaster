@@ -488,14 +488,6 @@ export function evaluateItem(
     });
   }
 
-  if (item.requirements.level > priorities.characterLevel) {
-    callouts.push({
-      severity: 'warning',
-      title: `Requires Lv.${item.requirements.level} (You are Lv.${priorities.characterLevel})`,
-      detail: `Stash it as a future upgrade in ${item.requirements.level - priorities.characterLevel} level(s).`,
-    });
-  }
-
   // --- 4. PER-MOD BREAKDOWN ---
   for (const mod of item.mods) {
     const t = mod.text.toLowerCase();
@@ -573,6 +565,18 @@ export function evaluateItem(
   const finalScore = Math.round(clamp(rawScore, 0, 100));
   const grade = scoreToGrade(finalScore);
   const verdict = gradeToVerdict(grade, hasCraftUpside);
+
+  if (item.requirements.level > priorities.characterLevel) {
+    const levelsAway = item.requirements.level - priorities.characterLevel;
+    const worthStashing = finalScore >= 58 || (hasCraftUpside && finalScore >= 48);
+    callouts.push({
+      severity: 'warning',
+      title: `Requires Lv.${item.requirements.level} (You are Lv.${priorities.characterLevel})`,
+      detail: worthStashing
+        ? `Cannot equip for ${levelsAway} more level(s) — strong enough to stash as a future upgrade.`
+        : `Cannot equip for ${levelsAway} more level(s) — not strong enough to bother stashing.`,
+    });
+  }
 
   // Build concise human summary
   const summaryParts: string[] = [];

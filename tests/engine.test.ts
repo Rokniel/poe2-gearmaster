@@ -174,4 +174,26 @@ Item Level: 22
     const focus = parsePoE2Item(focusRaw);
     expect(focus?.slot).toBe('offhand');
   });
+
+  it('does not tell the player to stash a weak higher-level item as a future upgrade', () => {
+    const weakQuiver = parsePoE2Item(`Item Class: Quivers
+Rarity: Rare
+Glyph Bolt
+Toxic Quiver
+--------
+Requires: Level 39
+--------
+Item Level: 40
+--------
++8% to Light Radius`)!;
+
+    const bowProfile = getProfileById('playstyle_ele_bow');
+    const ev = evaluateItem(weakQuiver, bowProfile, { ...DEFAULT_PRIORITIES, characterLevel: 37 });
+    const reqCallout = ev.callouts.find((c) => c.title.includes('Requires Lv.39'));
+
+    expect(ev.grade).toBe('D');
+    expect(reqCallout).toBeDefined();
+    expect(reqCallout!.detail).toContain('not strong enough');
+    expect(reqCallout!.detail).not.toContain('future upgrade');
+  });
 });
