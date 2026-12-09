@@ -692,25 +692,6 @@ export default function App() {
     [showToast]
   );
 
-  const handleSaveAscendancyOverride = useCallback(
-    (ascendancy: string, override: AscendancyOverride) => {
-      setAscendancyOverrides((prev) => ({ ...prev, [ascendancy]: override }));
-    },
-    []
-  );
-
-  const handleResetAscendancyOverride = useCallback(
-    (ascendancy: string) => {
-      setAscendancyOverrides((prev) => {
-        const next = { ...prev };
-        delete next[ascendancy];
-        return next;
-      });
-      showToast(`Reset ${ascendancy} modifiers to defaults.`);
-    },
-    [showToast]
-  );
-
   const handleImportProfile = useCallback(
     (
       imported: BuildProfile,
@@ -1011,8 +992,7 @@ export default function App() {
           currentAscendancy={activeCharacter.ascendancy}
           onSaveProfile={handleSaveCustomProfile}
           onDeleteProfile={handleDeleteCustomProfile}
-          onSaveAscendancyOverride={handleSaveAscendancyOverride}
-          onResetAscendancyOverride={handleResetAscendancyOverride}
+          onSaveAscendancyOverrides={setAscendancyOverrides}
           onOpenImport={() => setShowProfileImport(true)}
           onClose={() => setShowProfileEditor(false)}
         />

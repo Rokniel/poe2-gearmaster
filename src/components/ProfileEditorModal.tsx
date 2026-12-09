@@ -106,8 +106,7 @@ interface ProfileEditorModalProps {
   currentAscendancy: string;
   onSaveProfile: (profile: BuildProfile) => void;
   onDeleteProfile: (profileId: string) => void;
-  onSaveAscendancyOverride: (ascendancy: string, override: AscendancyOverride) => void;
-  onResetAscendancyOverride: (ascendancy: string) => void;
+  onSaveAscendancyOverrides: (overrides: AscendancyOverrideMap) => void;
   onOpenImport: () => void;
   onClose: () => void;
 }
@@ -134,8 +133,7 @@ export const ProfileEditorModal: React.FC<ProfileEditorModalProps> = ({
   currentAscendancy,
   onSaveProfile,
   onDeleteProfile,
-  onSaveAscendancyOverride,
-  onResetAscendancyOverride,
+  onSaveAscendancyOverrides,
   onOpenImport,
   onClose,
 }) => {
@@ -143,6 +141,7 @@ export const ProfileEditorModal: React.FC<ProfileEditorModalProps> = ({
   const [draft, setDraft] = useState<BuildProfile>(() =>
     makeDraftFrom(activeProfile, !activeProfile.isCustom, currentClass, currentAscendancy)
   );
+  const [overridesDraft, setOverridesDraft] = useState<AscendancyOverrideMap>(ascendancyOverrides);
   const [editingAscendancy, setEditingAscendancy] = useState(false);
   const [exportedCode, setExportedCode] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
@@ -155,23 +154,31 @@ export const ProfileEditorModal: React.FC<ProfileEditorModalProps> = ({
   const isEditingExistingCustom = customProfiles.some((p) => p.id === draft.id);
   const ascendancies = getAscendanciesForClass(draft.suggestedClass ?? 'Any');
   const previewAscendancy = draft.suggestedAscendancy?.trim() || '';
-  const hasCustomOverride = Boolean(previewAscendancy && ascendancyOverrides[previewAscendancy]);
+  const hasCustomOverride = Boolean(previewAscendancy && overridesDraft[previewAscendancy]);
   const activeAscOverride: AscendancyOverride = useMemo(() => {
     if (!previewAscendancy) return { weightDeltas: [] };
     return (
-      ascendancyOverrides[previewAscendancy] ?? getDefaultOverrideForAscendancy(previewAscendancy)
+      overridesDraft[previewAscendancy] ?? getDefaultOverrideForAscendancy(previewAscendancy)
     );
-  }, [previewAscendancy, ascendancyOverrides]);
+  }, [previewAscendancy, overridesDraft]);
 
-  const rawAscMod = getAscendancyModifier(previewAscendancy, ascendancyOverrides);
+  const rawAscMod = getAscendancyModifier(previewAscendancy, overridesDraft);
   const resolvedWeights = useMemo(
-    () => resolveEffectiveWeights(draft, previewAscendancy, ascendancyOverrides),
-    [draft, previewAscendancy, ascendancyOverrides]
+    () => resolveEffectiveWeights(draft, previewAscendancy, overridesDraft),
+    [draft, previewAscendancy, overridesDraft]
   );
 
   const updateCurrentAscOverride = (next: AscendancyOverride) => {
     if (!previewAscendancy) return;
-    onSaveAscendancyOverride(previewAscendancy, next);
+    setOverridesDraft((prev) => ({ ...prev, [previewAscendancy]: next }));
+  };
+
+  const resetCurrentAscOverride = () => {
+    setOverridesDraft((prev) => {
+      const next = { ...prev };
+      delete next[previewAscendancy];
+      return next;
+    });
   };
 
   const handleAddStatNudge = () => {
@@ -229,8 +236,8 @@ export const ProfileEditorModal: React.FC<ProfileEditorModalProps> = ({
 
   const handleExport = async () => {
     const overrideToBundle =
-      draft.suggestedAscendancy && ascendancyOverrides[draft.suggestedAscendancy]
-        ? ascendancyOverrides[draft.suggestedAscendancy]
+      draft.suggestedAscendancy && overridesDraft[draft.suggestedAscendancy]
+        ? overridesDraft[draft.suggestedAscendancy]
         : undefined;
     const code = exportProfileToString(draft, overrideToBundle);
     setExportedCode(code);
@@ -250,6 +257,7 @@ export const ProfileEditorModal: React.FC<ProfileEditorModalProps> = ({
       description: draft.description.trim(),
       isCustom: true,
     };
+    onSaveAscendancyOverrides(overridesDraft);
     onSaveProfile(cleaned);
     onClose();
   };
@@ -463,7 +471,7 @@ export const ProfileEditorModal: React.FC<ProfileEditorModalProps> = ({
                   {ascendancies.map((a) => (
                     <option key={a} value={a}>
                       {a}
-                      {ascendancyOverrides[a] ? ' ★' : ''}
+                      {overridesDraft[a] ? ' ★' : ''}
                     </option>
                   ))}
                 </select>
@@ -579,7 +587,7 @@ export const ProfileEditorModal: React.FC<ProfileEditorModalProps> = ({
                     {hasCustomOverride && (
                       <button
                         type="button"
-                        onClick={() => onResetAscendancyOverride(previewAscendancy)}
+                        onClick={resetCurrentAscOverride}
                         title="Reset this Ascendancy back to built-in defaults"
                         className="inline-flex items-center gap-1 rounded border border-stone-800 bg-stone-950 hover:border-stone-700 px-1.5 py-0.5 text-[10px] text-stone-400 hover:text-rose-300 transition"
                       >
