@@ -101,7 +101,8 @@ export function analyzeKeepForTradeOrAlts(
   //    judged for a Lv.16 character. The active playstyle is included when the item is well below
   //    the character's level (old leveling gear for an alt of the same build).
   const naturalLevel = Math.max(1, Math.min(80, item.requirements.level > 1 ? item.requirements.level : item.itemLevel || 1));
-  // Jewel scoring is keyword-based (roll quality is not checked): only full, well-matched jewels.
+  // A jewel is kept for another build only when it is full (four mods) and, below, at least three
+  // of them are high-impact for that build: a partly matching jewel is not worth a socket elsewhere.
   const jewelEligible =
     item.slot !== 'jewel' ||
     (currentEval.modContributions.length >= 4 &&

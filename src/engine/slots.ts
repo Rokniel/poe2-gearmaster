@@ -31,10 +31,6 @@ export const ALL_EQUIPPED_SLOTS: SlotMetadata[] = [
   { key: 'belt', label: 'Belt', shortLabel: 'Belt', group: 'jewellery', baseSlot: 'belt' },
 ];
 
-export function getSlotLabel(key: EquippedSlotKey): string {
-  return ALL_EQUIPPED_SLOTS.find((s) => s.key === key)?.label ?? key;
-}
-
 export function getSlotShortLabel(key: EquippedSlotKey): string {
   return ALL_EQUIPPED_SLOTS.find((s) => s.key === key)?.shortLabel ?? key;
 }
