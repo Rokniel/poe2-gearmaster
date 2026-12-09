@@ -5,6 +5,7 @@ import {
   importProfileFromString,
   PROFILE_CODE_PREFIX,
 } from '../src/engine/profileCodec';
+import { ASCENDANCY_MODIFIERS, getDefaultOverrideForAscendancy } from '../src/engine/ascendancies';
 import { parsePoE2Item } from '../src/engine/parser';
 import { evaluateItem } from '../src/engine/evaluator';
 import {
@@ -41,6 +42,13 @@ describe('Decoupled Profiles, Class/Ascendancy, and Export/Import Codec', () => 
     expect(decoded.profile.suggestedAscendancy).toBe('Deadeye');
     expect(decoded.profile.weights.eDps).toBe(custom.weights.eDps);
     expect(decoded.profile.isCustom).toBe(true);
+  });
+
+  it.each(Object.keys(ASCENDANCY_MODIFIERS))('round-trips the built-in %s modifiers unchanged', (ascendancy) => {
+    const profile = { ...getProfileById('playstyle_ele_caster'), suggestedAscendancy: ascendancy };
+    const override = getDefaultOverrideForAscendancy(ascendancy);
+    const decoded = importProfileFromString(exportProfileToString(profile, override));
+    expect(decoded.ok && decoded.ascendancyOverride).toEqual(override);
   });
 
   it('rejects invalid or truncated import strings with helpful error messages', () => {

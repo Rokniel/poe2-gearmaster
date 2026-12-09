@@ -4,6 +4,7 @@ import {
   BuildProfile,
   DamageStyle,
   DefenseStyle,
+  NUDGE_RANGE,
   PoE2Class,
   SkillTag,
   StatWeights,
@@ -87,7 +88,7 @@ const VALID_WEIGHT_KEYS = new Set<keyof StatWeights>(
 
 function clampNudge(n: unknown): number {
   const num = typeof n === 'number' && Number.isFinite(n) ? n : 0;
-  return Math.round(Math.max(-0.5, Math.min(0.5, num)) * 100) / 100;
+  return Math.round(Math.max(NUDGE_RANGE.min, Math.min(NUDGE_RANGE.max, num)) * 100) / 100;
 }
 
 function sanitizeAscendancyOverride(raw: unknown): AscendancyOverride | undefined {

@@ -69,9 +69,12 @@ export interface CharacterLoadout {
   equipped: Partial<Record<EquippedSlotKey, ParsedItem>>;
 }
 
+/** Bounds of a weight nudge. Weights run 0–1, so −1 removes a stat (Invoker ignores Spirit from gear). */
+export const NUDGE_RANGE = { min: -1, max: 1 } as const;
+
 export interface AscendancyWeightNudge {
   key: keyof StatWeights;
-  delta: number; // -0.5 to +0.5
+  delta: number; // within NUDGE_RANGE
 }
 
 export interface AscendancyOverride {
