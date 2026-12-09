@@ -44,27 +44,28 @@ const TWO_HAND_CLASSES = new Set([
   'crossbows',
   'staves',
   'talismans',
+  'traps',
 ]);
 
 const CASTER_WEAPON_CLASSES = new Set(['wands', 'staves', 'sceptres']);
 
-const ARMOUR_CLASSES = new Set([
-  'body armours',
-  'helmets',
-  'gloves',
-  'boots',
-  'shields',
-  'bucklers',
-  'focuses',
-  'foci',
-]);
+const ARMOUR_CLASSES = new Set(['body armours', 'helmets', 'gloves', 'boots', 'focuses', 'foci']);
+
+/**
+ * Shield family: legacy "Shields", the 1.0 split ("Tower Shields", "Crest Shields", "Targes")
+ * and "Bucklers" are all armour offhands.
+ */
+export function isShieldClass(itemClass: string): boolean {
+  const c = itemClass.trim().toLowerCase();
+  return c.endsWith('shields') || c === 'targes' || c === 'bucklers';
+}
 
 const JEWELLERY_CLASSES = new Set(['amulets', 'rings', 'belts']);
 
 export function detectEquipSlot(itemClass: string): EquipSlot {
   const c = itemClass.trim().toLowerCase();
   if (WEAPON_CLASSES.has(c)) return 'weapon';
-  if (c === 'shields' || c === 'bucklers' || c === 'focuses' || c === 'foci' || c === 'quivers') {
+  if (isShieldClass(c) || c === 'focuses' || c === 'foci' || c === 'quivers') {
     return 'offhand';
   }
   if (c === 'helmets') return 'helmet';
@@ -78,6 +79,15 @@ export function detectEquipSlot(itemClass: string): EquipSlot {
   if (c.includes('flask')) return 'flask';
   if (c.includes('jewel')) return 'jewel';
   return 'other';
+}
+
+/**
+ * GearMaster grades equipment, jewels, flasks and charms. Currency, gems, waystones,
+ * tablets, relics and socketables copy with the same layout but must never get a grade.
+ */
+function isGradableItem(slot: EquipSlot, isWeapon: boolean, rarity: ItemRarity): boolean {
+  if (rarity === 'Currency' || rarity === 'Gem') return false;
+  return isWeapon || slot !== 'other';
 }
 
 export function looksLikePoE2Item(text: string): boolean {
@@ -121,9 +131,20 @@ function extractNumbers(text: string): number[] {
   return matches ? matches.map(Number) : [];
 }
 
-function parseAdvancedModHeader(
-  line: string
-): { affixType: AffixType; kind: ModKind; name?: string; tier?: number; tags: string[] } | null {
+interface AdvancedModHeader {
+  affixType: AffixType;
+  kind: ModKind;
+  name?: string;
+  tier?: number;
+  tags: string[];
+}
+
+/**
+ * Parses a Ctrl+Alt+C `{ ... }` header. Any brace line is a header: unrecognised ones
+ * (new 1.0 wordings) still start a new modifier group so their lines never inherit the
+ * previous affix's prefix/suffix side.
+ */
+function parseAdvancedModHeader(line: string): AdvancedModHeader | null {
   const trimmed = line.trim();
   if (!trimmed.startsWith('{') || !trimmed.endsWith('}')) return null;
 
@@ -131,9 +152,13 @@ function parseAdvancedModHeader(
   let affixType: AffixType = 'unknown';
   let kind: ModKind = 'explicit';
 
-  if (/^Prefix Modifier/i.test(inner)) affixType = 'prefix';
-  else if (/^Suffix Modifier/i.test(inner)) affixType = 'suffix';
-  else if (/^Implicit Modifier/i.test(inner)) {
+  const sideMatch = inner.match(/^(?:(Fractured|Desecrated|Corrupted|Unrevealed)\s+)?(Prefix|Suffix) Modifier/i);
+  if (sideMatch) {
+    affixType = sideMatch[2].toLowerCase() === 'prefix' ? 'prefix' : 'suffix';
+    const qualifier = sideMatch[1]?.toLowerCase();
+    if (qualifier === 'fractured') kind = 'fractured';
+    else if (qualifier === 'desecrated' || qualifier === 'unrevealed') kind = 'desecrated';
+  } else if (/^(?:Corrupted )?Implicit Modifier/i.test(inner)) {
     affixType = 'implicit';
     kind = 'implicit';
   } else if (/^Rune Modifier/i.test(inner)) {
@@ -142,8 +167,6 @@ function parseAdvancedModHeader(
     kind = 'enchant';
   } else if (/^Crafted/i.test(inner)) {
     kind = 'crafted';
-  } else {
-    return null;
   }
 
   const nameMatch = inner.match(/"([^"]+)"/);
@@ -182,6 +205,9 @@ function isPropertySection(lines: string[]): boolean {
     'Critical Strike Chance:',
     'Attacks per Second:',
     'Reload Time:',
+    'Throw Time:',
+    'Detonation Type:',
+    'Charm Slots:',
     'Weapon Range:',
     'Armour:',
     'Evasion Rating:',
@@ -202,7 +228,9 @@ function isPropertySection(lines: string[]): boolean {
     'Spear',
     'Sceptre',
   ];
-  return lines.some((line) => propPrefixes.some((p) => line.startsWith(p)));
+  return lines.some(
+    (line) => propPrefixes.some((p) => line.startsWith(p)) || /^Quality(?: \([^)]*\))?:/.test(line)
+  );
 }
 
 function isMetaLine(line: string): boolean {
@@ -212,8 +240,11 @@ function isMetaLine(line: string): boolean {
     l === 'Corrupted' ||
     l === 'Unidentified' ||
     l === 'Mirrored' ||
+    l === 'Sanctified' ||
+    l === 'Split' ||
     l === 'Fractured Item' ||
     l === 'Desecrated' ||
+    /^Currently has \d+ Charges?$/i.test(l) ||
     ll.startsWith('you cannot use this item') ||
     l.startsWith('Note:') ||
     l.startsWith('Place into an allocated') ||
@@ -225,7 +256,14 @@ function isMetaLine(line: string): boolean {
 export function parsePoE2Item(rawText: string): ParsedItem | null {
   if (!looksLikePoE2Item(rawText)) return null;
 
-  const normalized = rawText.replace(/\r\n/g, '\n').replace(/\r/g, '\n').trim();
+  // Trim every line first so separators with stray trailing spaces still split sections.
+  const normalized = rawText
+    .replace(/\r\n/g, '\n')
+    .replace(/\r/g, '\n')
+    .split('\n')
+    .map((l) => l.trim())
+    .join('\n')
+    .trim();
   const sections = normalized
     .split(/\n-{4,}\n/)
     .map((sec) =>
@@ -307,6 +345,8 @@ export function parsePoE2Item(rawText: string): ParsedItem | null {
   let itemLevel = 1;
   let sockets = 0;
   let corrupted = false;
+  let mirrored = false;
+  let sanctified = false;
   let unidentified = false;
   let hasAdvancedModInfo = false;
   const mods: ParsedMod[] = [];
@@ -319,21 +359,26 @@ export function parsePoE2Item(rawText: string): ParsedItem | null {
 
     // Single-line PoE 2 Requirements: "Requires: Level 4, 9 Dex" or "Requires: Level 33, 60 (unmet) Str"
     if (sec.length === 1 && sec[0].startsWith('Requires:')) {
-      const reqLine = sec[0];
-      const lvlM = reqLine.match(/Level\s+(\d+)\s*(\(unmet\))?/i);
-      const strM = reqLine.match(/(\d+)\s*(\(unmet\)\s*)?(?:Str|Strength)\b/i);
-      const dexM = reqLine.match(/(\d+)\s*(\(unmet\)\s*)?(?:Dex|Dexterity)\b/i);
-      const intM = reqLine.match(/(\d+)\s*(\(unmet\)\s*)?(?:Int|Intelligence)\b/i);
-      if (lvlM) requirements.level = parseInt(lvlM[1], 10);
-      if (strM) requirements.str = parseInt(strM[1], 10);
-      if (dexM) requirements.dex = parseInt(dexM[1], 10);
-      if (intM) requirements.int = parseInt(intM[1], 10);
-      const unmet = {
-        level: Boolean(lvlM?.[2]),
-        str: Boolean(strM?.[2]),
-        dex: Boolean(dexM?.[2]),
-        int: Boolean(intM?.[2]),
-      };
+      // Each comma-separated part holds one value; (unmet) / (augmented) may sit on either side of the label.
+      const unmet = { level: false, str: false, dex: false, int: false };
+      for (const part of sec[0].replace('Requires:', '').split(',')) {
+        const value = parseFirstNumber(part.replace(/\([^)]*\)/g, ''));
+        if (value === undefined) continue;
+        const isUnmet = /\(unmet\)/i.test(part);
+        if (/\bLevel\b/i.test(part)) {
+          requirements.level = value;
+          unmet.level ||= isUnmet;
+        } else if (/\bStr(?:ength)?\b/i.test(part)) {
+          requirements.str = value;
+          unmet.str ||= isUnmet;
+        } else if (/\bDex(?:terity)?\b/i.test(part)) {
+          requirements.dex = value;
+          unmet.dex ||= isUnmet;
+        } else if (/\bInt(?:elligence)?\b/i.test(part)) {
+          requirements.int = value;
+          unmet.int ||= isUnmet;
+        }
+      }
       if (unmet.level || unmet.str || unmet.dex || unmet.int) {
         requirements.unmet = unmet;
       }
@@ -381,8 +426,13 @@ export function parsePoE2Item(rawText: string): ParsedItem | null {
     // Properties section (usually right after header / name block)
     if (i <= nextSectionIdx + 2 && isPropertySection(sec)) {
       for (const line of sec) {
-        if (line.startsWith('Quality:')) {
-          properties.quality = parseFirstNumber(line) ?? 0;
+        if (/^Quality(?: \([^)]*\))?:/.test(line)) {
+          // "Quality: +20%" and typed jewellery quality "Quality (Attack Modifiers): +20%"
+          properties.quality = parseFirstNumber(line.replace(/^[^:]*:/, '')) ?? 0;
+        } else if (line.startsWith('Throw Time:')) {
+          properties.throwTime = parseFirstNumber(line);
+        } else if (line.startsWith('Charm Slots:')) {
+          properties.charmSlots = parseFirstNumber(line);
         } else if (line.startsWith('Physical Damage:')) {
           const ranges = parseDamageRanges(line);
           if (ranges[0]) properties.physicalDamage = ranges[0];
@@ -458,6 +508,8 @@ export function parsePoE2Item(rawText: string): ParsedItem | null {
     let hasNonMeta = false;
     for (const line of sec) {
       if (line === 'Corrupted') corrupted = true;
+      else if (line === 'Mirrored') mirrored = true;
+      else if (line === 'Sanctified') sanctified = true;
       else if (line === 'Unidentified') unidentified = true;
       else if (line.startsWith('Item Level:')) itemLevel = parseFirstNumber(line) ?? itemLevel;
       else if (line.startsWith('Sockets:')) {
@@ -489,9 +541,12 @@ export function parsePoE2Item(rawText: string): ParsedItem | null {
     return true;
   });
 
-  // Parse modifiers from modSections
+  // Parse modifiers from modSections. Every Ctrl+Alt+C header starts a new group so hybrid
+  // affixes (two lines, one affix) are counted once; plain Ctrl+C lines get one group each.
+  let nextGroupId = 1;
   for (const sec of filteredModSections) {
-    let currentHeader: ReturnType<typeof parseAdvancedModHeader> = null;
+    let currentHeader: AdvancedModHeader | null = null;
+    let currentGroupId = 0;
 
     for (const line of sec) {
       if (isMetaLine(line)) continue;
@@ -501,6 +556,7 @@ export function parsePoE2Item(rawText: string): ParsedItem | null {
       if (headerInfo) {
         hasAdvancedModInfo = true;
         currentHeader = headerInfo;
+        currentGroupId = nextGroupId++;
         continue;
       }
 
@@ -508,24 +564,16 @@ export function parsePoE2Item(rawText: string): ParsedItem | null {
       let affixType: AffixType = currentHeader?.affixType ?? 'unknown';
 
       let cleanLine = line;
-      if (/\(implicit\)\s*$/i.test(cleanLine)) {
+      const tagMatch = cleanLine.match(/\((implicit|rune|enchant|fractured|crafted|desecrated)\)\s*$/i);
+      if (tagMatch) {
+        const tag = tagMatch[1].toLowerCase() as ModKind;
+        kind = tag;
+        if (tag === 'implicit' || tag === 'rune' || tag === 'enchant') affixType = 'implicit';
+        cleanLine = cleanLine.slice(0, tagMatch.index).trim();
+      } else if (!currentHeader && /^Grants Skill:/i.test(cleanLine)) {
+        // A base item's granted skill (wands, sceptres, staves) is not an affix.
         kind = 'implicit';
         affixType = 'implicit';
-        cleanLine = cleanLine.replace(/\(implicit\)\s*$/i, '').trim();
-      } else if (/\(rune\)\s*$/i.test(cleanLine)) {
-        kind = 'rune';
-        affixType = 'implicit';
-        cleanLine = cleanLine.replace(/\(rune\)\s*$/i, '').trim();
-      } else if (/\(enchant\)\s*$/i.test(cleanLine)) {
-        kind = 'enchant';
-        affixType = 'implicit';
-        cleanLine = cleanLine.replace(/\(enchant\)\s*$/i, '').trim();
-      } else if (/\(fractured\)\s*$/i.test(cleanLine)) {
-        kind = 'fractured';
-        cleanLine = cleanLine.replace(/\(fractured\)\s*$/i, '').trim();
-      } else if (/\(crafted\)\s*$/i.test(cleanLine)) {
-        kind = 'crafted';
-        cleanLine = cleanLine.replace(/\(crafted\)\s*$/i, '').trim();
       }
 
       const normalizedMod = stripRollRanges(cleanLine);
@@ -538,6 +586,7 @@ export function parsePoE2Item(rawText: string): ParsedItem | null {
         affixType,
         tier: currentHeader?.tier,
         name: currentHeader?.name,
+        groupId: currentHeader ? currentGroupId : nextGroupId++,
         tags: currentHeader?.tags ?? [],
         values: extractNumbers(normalizedMod),
       });
@@ -574,7 +623,7 @@ export function parsePoE2Item(rawText: string): ParsedItem | null {
     isWeapon,
     isTwoHanded,
     isCasterWeapon: CASTER_WEAPON_CLASSES.has(lowerClass),
-    isArmour: ARMOUR_CLASSES.has(lowerClass),
+    isArmour: ARMOUR_CLASSES.has(lowerClass) || isShieldClass(lowerClass),
     isJewellery: JEWELLERY_CLASSES.has(lowerClass),
     rarity,
     name,
@@ -585,7 +634,10 @@ export function parsePoE2Item(rawText: string): ParsedItem | null {
     requirements,
     mods,
     corrupted,
+    mirrored,
+    sanctified,
     unidentified,
+    isGradable: isGradableItem(slot, isWeapon, rarity),
     hasAdvancedModInfo,
     parsedAt: Date.now(),
   };

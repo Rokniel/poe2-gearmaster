@@ -31,7 +31,14 @@ export type EquippedSlotKey =
 
 export type WeaponSet = 1 | 2;
 
-export type ModKind = 'implicit' | 'explicit' | 'rune' | 'enchant' | 'fractured' | 'crafted';
+export type ModKind =
+  | 'implicit'
+  | 'explicit'
+  | 'rune'
+  | 'enchant'
+  | 'fractured'
+  | 'crafted'
+  | 'desecrated';
 
 export type AffixType = 'prefix' | 'suffix' | 'implicit' | 'unknown';
 
@@ -42,6 +49,8 @@ export interface ParsedMod {
   affixType: AffixType;
   tier?: number;
   name?: string;
+  /** Ctrl+Alt+C header occurrence this line belongs to (hybrid affixes share one group). */
+  groupId?: number;
   tags: string[];
   values: number[];
 }
@@ -62,6 +71,10 @@ export interface ItemProperties {
   critChance?: number;
   attacksPerSecond?: number;
   reloadTime?: number;
+  /** Traps: seconds per throw (they have no Attacks per Second line). */
+  throwTime?: number;
+  /** Belts: number of charm slots. */
+  charmSlots?: number;
   armour: number;
   evasion: number;
   energyShield: number;
@@ -110,7 +123,12 @@ export interface ParsedItem {
   requirements: ItemRequirements;
   mods: ParsedMod[];
   corrupted: boolean;
+  /** Mirrored and Sanctified items cannot be modified (like Corrupted, but also no runes). */
+  mirrored: boolean;
+  sanctified: boolean;
   unidentified: boolean;
+  /** False for anything GearMaster does not grade (currency, gems, waystones, tablets, relics...). */
+  isGradable: boolean;
   hasAdvancedModInfo: boolean;
   parsedAt: number;
 }
