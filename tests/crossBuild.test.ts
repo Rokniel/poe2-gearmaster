@@ -120,6 +120,67 @@ Item Level: 25
     expect(enhanced.verdict).toContain('Stash for Frost Sorc');
   });
 
+  it('does not call a staff an upgrade for an alt when it pushes out their strong focus', () => {
+    const wand = parsePoE2Item(SAMPLE_ITEMS.find((s) => s.id === 'wand_mediocre_rare')!.rawText)!;
+    const focus = parsePoE2Item(`Item Class: Foci
+Rarity: Rare
+Ward Eye
+Runed Focus
+--------
+Energy Shield: 40
+--------
+Requires: Level 24
+--------
+Item Level: 26
+--------
++80 to maximum Life
++30% to Fire Resistance
++30% to Lightning Resistance`)!;
+    const staff = parsePoE2Item(`Item Class: Staves
+Rarity: Rare
+Storm Pillar
+Voltaic Staff
+--------
+Requires: Level 24
+--------
+Item Level: 26
+--------
++3 to Level of all Spell Skills
+80% increased Spell Damage
+20% increased Cast Speed`)!;
+
+    const bowChar: CharacterLoadout = {
+      id: 'char-bow',
+      name: 'Bow Ranger',
+      poeClass: 'Ranger',
+      ascendancy: 'Deadeye',
+      profileId: 'playstyle_ele_bow',
+      priorities: { ...DEFAULT_PRIORITIES, characterLevel: 30 },
+      activeWeaponSet: 1,
+      equipped: {},
+    };
+    const casterAlt: CharacterLoadout = {
+      id: 'char-caster',
+      name: 'Caster alt',
+      poeClass: 'Sorceress',
+      ascendancy: 'Stormweaver',
+      profileId: 'playstyle_ele_caster',
+      priorities: { ...DEFAULT_PRIORITIES, characterLevel: 26 },
+      activeWeaponSet: 1,
+      equipped: { weapon1: wand, offhand1: focus },
+    };
+
+    const keepAdvice = (alt: CharacterLoadout) =>
+      attachKeepForOthers(evaluateItem(staff, getProfileById('playstyle_ele_bow'), bowChar.priorities), {
+        activeCharacterId: bowChar.id,
+        characters: [bowChar, alt],
+        customProfiles: [],
+      }).keepForOthers;
+
+    expect(keepAdvice({ ...casterAlt, equipped: { weapon1: wand } })?.kind).toBe('alt_upgrade');
+    expect(keepAdvice(casterAlt)?.kind).not.toBe('alt_upgrade');
+  });
+
   it('flags a 4/4 Bow Jewel as Keep for Trade / Alts when playing Minion Witch', () => {
     const jewel = parsePoE2Item(GREAT_BOW_JEWEL)!;
     const minionProfile = getProfileById('playstyle_minion_army');

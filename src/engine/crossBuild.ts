@@ -3,6 +3,7 @@ import {
   ArchetypeMatch,
   ItemEvaluation,
   KeepForOthersRecommendation,
+  ParsedItem,
 } from '../types/item';
 import {
   AscendancyOverrideMap,
@@ -11,8 +12,9 @@ import {
   LevelingPriorities,
 } from '../types/profile';
 import { BUILTIN_PROFILES, DEFAULT_PRIORITIES, getProfileById } from './profiles';
+import { compareEvaluations } from './comparator';
 import { comparisonLevel, evaluateItem } from './evaluator';
-import { getSlotShortLabel, pickComparisonSlot } from './slots';
+import { getDisplacedOffhand, getSlotShortLabel, pickComparisonSlot } from './slots';
 
 function extractTopReason(ev: ItemEvaluation): string {
   const gemOrGood = ev.callouts.find((c) => c.severity === 'gem' || c.severity === 'good');
@@ -55,6 +57,7 @@ export function analyzeKeepForTradeOrAlts(
     const altEval = evaluateItem(item, altProfile, alt.priorities, alt.ascendancy, options.ascendancyOverrides);
 
     let upgradeDelta: number | undefined;
+    let comparedAsUpgrade = false;
     let slotLabel: string | undefined;
     const slotPick = pickComparisonSlot(
       item,
@@ -69,17 +72,23 @@ export function analyzeKeepForTradeOrAlts(
     const altEq = slotPick.selectedKey ? alt.equipped[slotPick.selectedKey] : undefined;
     if (slotPick.selectedKey && altEq && altEq.rawText !== item.rawText) {
       // Both sides at one level, so identical stats compare equal.
-      const level = comparisonLevel(item, altEq, alt.priorities.characterLevel);
-      const opts = { benchmarkLevel: level };
-      const candidate = evaluateItem(item, altProfile, alt.priorities, alt.ascendancy, options.ascendancyOverrides, opts);
-      const equipped = evaluateItem(altEq, altProfile, alt.priorities, alt.ascendancy, options.ascendancyOverrides, opts);
-      upgradeDelta = candidate.score - equipped.score;
+      const opts = { benchmarkLevel: comparisonLevel(item, altEq, alt.priorities.characterLevel) };
+      const evaluate = (it: ParsedItem) =>
+        evaluateItem(it, altProfile, alt.priorities, alt.ascendancy, options.ascendancyOverrides, opts);
+      const displaced = getDisplacedOffhand(item, slotPick.selectedKey, alt.equipped, alt.ascendancy);
+      const comparison = compareEvaluations(evaluate(altEq), evaluate(item), altProfile, alt.priorities, {
+        displacedOffhand: displaced && evaluate(displaced),
+      });
+      upgradeDelta = comparison.scoreDelta;
+      comparedAsUpgrade = comparison.verdict === 'Upgrade' || comparison.verdict === 'Strong Upgrade';
       slotLabel = getSlotShortLabel(slotPick.selectedKey);
     }
 
-    // An occupied slot needs a real as-is gain; an empty one a strong item.
+    // An occupied slot needs a real as-is gain the comparison agrees with; an empty one a strong item.
     const isStrongForAlt =
-      upgradeDelta !== undefined ? altEval.score >= 58 && upgradeDelta >= 5 : altEval.score >= 70;
+      upgradeDelta !== undefined
+        ? comparedAsUpgrade && altEval.score >= 58 && upgradeDelta >= 5
+        : altEval.score >= 70;
 
     if (isStrongForAlt && (currentEval.score < 68 || altEval.score >= currentEval.score + 12)) {
       altMatches.push({
