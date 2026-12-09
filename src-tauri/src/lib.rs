@@ -108,7 +108,8 @@ fn set_display_mode(app: AppHandle, mode: String) -> Result<(), String> {
         .ok_or_else(|| "Main window not found".to_string())?;
 
     if mode == "companion" {
-        win.set_ignore_cursor_events(false).map_err(|e| e.to_string())?;
+        win.set_ignore_cursor_events(false)
+            .map_err(|e| e.to_string())?;
         win.set_always_on_top(false).map_err(|e| e.to_string())?;
         win.set_decorations(true).map_err(|e| e.to_string())?;
         win.set_min_size(Some(LogicalSize::new(560.0, 560.0)))
@@ -167,30 +168,30 @@ fn register_default_hotkeys(app: &AppHandle) -> Vec<String> {
     let mut failures = Vec::new();
     for (combo, event_name) in shortcuts {
         let evt = event_name.to_string();
-        let registered = app
-            .global_shortcut()
-            .on_shortcut(combo, move |app_handle, _shortcut, event| {
-                if event.state == ShortcutState::Pressed {
-                    if evt == "hotkey-toggle-visibility" {
-                        if let Some(win) = app_handle.get_webview_window("main") {
-                            if win.is_visible().unwrap_or(false) {
-                                let _ = win.hide();
-                            } else {
+        let registered =
+            app.global_shortcut()
+                .on_shortcut(combo, move |app_handle, _shortcut, event| {
+                    if event.state == ShortcutState::Pressed {
+                        if evt == "hotkey-toggle-visibility" {
+                            if let Some(win) = app_handle.get_webview_window("main") {
+                                if win.is_visible().unwrap_or(false) {
+                                    let _ = win.hide();
+                                } else {
+                                    let _ = win.show();
+                                }
+                            }
+                            return;
+                        }
+
+                        let clipboard_text = read_system_clipboard();
+                        if evt == "hotkey-inspect" {
+                            if let Some(win) = app_handle.get_webview_window("main") {
                                 let _ = win.show();
                             }
                         }
-                        return;
+                        let _ = app_handle.emit(&evt, clipboard_text);
                     }
-
-                    let clipboard_text = read_system_clipboard();
-                    if evt == "hotkey-inspect" {
-                        if let Some(win) = app_handle.get_webview_window("main") {
-                            let _ = win.show();
-                        }
-                    }
-                    let _ = app_handle.emit(&evt, clipboard_text);
-                }
-            });
+                });
         if registered.is_err() {
             failures.push(combo.to_string());
         }
@@ -264,10 +265,7 @@ fn start_client_log_watcher(
                     let _ = app.emit("poe2-game-context", initial);
                 }
             } else if let Some(ref p) = active_path {
-                let mut current = shared_ctx
-                    .lock()
-                    .map(|g| g.clone())
-                    .unwrap_or_default();
+                let mut current = shared_ctx.lock().map(|g| g.clone()).unwrap_or_default();
                 if poll_log_updates(p, &mut offset, &mut current) {
                     if let Ok(mut g) = shared_ctx.lock() {
                         *g = current.clone();
@@ -298,8 +296,13 @@ pub fn run() {
         .plugin(tauri_plugin_opener::init())
         .manage(runtime_state)
         .setup(move |app| {
-            let show_item =
-                MenuItem::with_id(app, "show", "Show / Hide GearMaster (Alt+G)", true, None::<&str>)?;
+            let show_item = MenuItem::with_id(
+                app,
+                "show",
+                "Show / Hide GearMaster (Alt+G)",
+                true,
+                None::<&str>,
+            )?;
             let toggle_mode_item = MenuItem::with_id(
                 app,
                 "toggle_mode",
