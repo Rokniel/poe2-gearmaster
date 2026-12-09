@@ -65,29 +65,28 @@ describe('Decoupled Profiles, Class/Ascendancy, and Export/Import Codec', () => 
     expect(getProfileById('witch_minions').id).toBe('playstyle_minion_army');
   });
 
-  it('scores both Bows and Quarterstaves with zero off-archetype penalty under Hybrid Bow + Melee', () => {
-    const hybrid = getProfileById('playstyle_hybrid_bow_melee');
-    const qstaffRaw = `Item Class: Quarterstaves
+  it.each([
+    ['Bows', 'Recurve Bow', 'Projectile'],
+    ['Quarterstaves', 'Long Quarterstaff', 'Melee'],
+  ])('accepts %s under Hybrid Bow + Melee and counts its skill levels', (itemClass, base, skills) => {
+    const item = parsePoE2Item(`Item Class: ${itemClass}
 Rarity: Rare
 Oblivion Mast
-Long Quarterstaff
+${base}
 --------
 Physical Damage: 9-18
-Elemental Damage: 2-5 (cold), 1-14 (lightning)
-Critical Hit Chance: 10.00%
+Critical Hit Chance: 5.00%
 Attacks per Second: 1.40
 --------
-Requires: Level 4, 9 Dex
+Requires: Level 4
 --------
 Item Level: 7
 --------
-+2 to Level of all Melee Skills`;
++2 to Level of all ${skills} Skills`)!;
+    const ev = evaluateItem(item, getProfileById('playstyle_hybrid_bow_melee'), { ...DEFAULT_PRIORITIES, characterLevel: 6 });
 
-    const item = parsePoE2Item(qstaffRaw)!;
-    const ev = evaluateItem(item, hybrid, { ...DEFAULT_PRIORITIES, characterLevel: 6 });
-
-    expect(ev.callouts.some((c) => c.title.includes('Off-Archetype'))).toBe(false);
-    expect(ev.modContributions.find((m) => m.text.includes('Melee Skills'))?.impact).toBe('high');
+    expect(ev.incompatibleReason).toBeUndefined();
+    expect(ev.modContributions.find((m) => m.text.includes(`${skills} Skills`))?.impact).toBe('high');
   });
 
   it('provides ascendancy lists per class and formats identity cleanly', () => {
