@@ -130,32 +130,11 @@ fn set_display_mode(app: AppHandle, mode: String) -> Result<(), String> {
 }
 
 #[tauri::command]
-fn set_click_through(app: AppHandle, enabled: bool) -> Result<(), String> {
-    let win = app
-        .get_webview_window("main")
-        .ok_or_else(|| "Main window not found".to_string())?;
-    win.set_ignore_cursor_events(enabled)
-        .map_err(|e| e.to_string())
-}
-
-#[tauri::command]
 fn hide_window(app: AppHandle) -> Result<(), String> {
     let win = app
         .get_webview_window("main")
         .ok_or_else(|| "Main window not found".to_string())?;
     win.hide().map_err(|e| e.to_string())
-}
-
-#[tauri::command]
-fn show_window(app: AppHandle, focus: bool) -> Result<(), String> {
-    let win = app
-        .get_webview_window("main")
-        .ok_or_else(|| "Main window not found".to_string())?;
-    win.show().map_err(|e| e.to_string())?;
-    if focus {
-        let _ = win.set_focus();
-    }
-    Ok(())
 }
 
 #[tauri::command]
@@ -393,9 +372,7 @@ pub fn run() {
             get_game_context,
             set_client_log_path,
             set_display_mode,
-            set_click_through,
             hide_window,
-            show_window,
             get_hotkey_failures,
             open_reference_url,
         ])
