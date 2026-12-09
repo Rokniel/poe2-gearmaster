@@ -10,10 +10,14 @@ Emerald
 --------
 Item Level: 42
 --------
-14% increased Bow Damage
-8% increased Attack Speed with Bows
-15% increased Critical Hit Chance
-16% increased Evasion Rating`;
+{ Prefix Modifier "Perforating" — Damage, Attack }
+15(6-16)% increased Damage with Bows
+{ Prefix Modifier "Evasive" — Defences }
+19(10-20)% increased Evasion Rating
+{ Suffix Modifier "of Alacrity" — Attack, Speed }
+4(2-4)% increased Attack Speed
+{ Suffix Modifier "of Potency" — Damage, Critical }
+19(10-20)% increased Critical Damage Bonus`;
 
 const MAGIC_CASTER_JEWEL = `Item Class: Jewels
 Rarity: Magic
@@ -64,7 +68,7 @@ Gains 0.25 Charges per Second
 22% reduced Charges used`;
 
 describe('Standalone Jewel, Flask, and Charm Evaluators', () => {
-  it('scores a 4-mod matching Rare Jewel as S-tier for Bow and D-tier for Minions', () => {
+  it('scores a 4-mod matching Rare Jewel with near-top rolls as S-tier for Bow and D-tier for Minions', () => {
     const jewel = parsePoE2Item(STRONG_BOW_JEWEL)!;
     expect(jewel.slot).toBe('jewel');
 
@@ -190,27 +194,39 @@ Item Level: 60
 --------
 ${lines.join('\n')}`)!;
 
+  // A Ctrl+Alt+C copy of three caster affixes, each rolled at `pick` of its shown range.
+  const casterJewel = (pick: (min: number, max: number) => number) =>
+    jewel(
+      [
+        ['Mystic', 'Spell Damage', 5, 15],
+        ['of Enchanting', 'Cast Speed', 2, 4],
+        ['of Potency', 'Critical Damage Bonus', 10, 20],
+      ].flatMap(([name, stat, min, max]) => [
+        `{ ${String(name).startsWith('of') ? 'Suffix' : 'Prefix'} Modifier "${name}" }`,
+        `${pick(Number(min), Number(max))}(${min}-${max})% increased ${stat}`,
+      ])
+    );
+
   it('grades the same jewel mods by how well they rolled', () => {
-    const min = evaluateItem(jewel(['5% increased Spell Damage', '2% increased Cast Speed', '5% increased Critical Hit Chance']), caster, prio);
-    const max = evaluateItem(jewel(['15% increased Spell Damage', '4% increased Cast Speed', '15% increased Critical Hit Chance']), caster, prio);
+    const min = evaluateItem(casterJewel((min) => min), caster, prio);
+    const max = evaluateItem(casterJewel((_, max) => max), caster, prio);
     expect(min.grade).toBe('C');
     expect(max.grade).toBe('A');
     expect(min.modContributions[0].reason).toContain('rolled 5 of 5–15');
   });
 
-  it('takes a jewel roll range from a Ctrl+Alt+C copy over the offline table', () => {
-    const roll = (value: number) =>
-      evaluateItem(
-        jewel([`{ Prefix Modifier "Mystic" — Caster }`, `${value}(4-8)% increased Spell Damage`]),
-        caster,
-        prio
-      ).modContributions[0];
-    expect(roll(8).reason).toContain('rolled 8 of 4–8');
-    expect(roll(8).score).toBeGreaterThan(roll(4).score);
+  it('counts jewel lines as mid-roll on a plain copy, which shows no range', () => {
+    const plain = (spell: number) => evaluateItem(jewel([`${spell}% increased Spell Damage`]), caster, prio);
+    expect(plain(5).score).toBe(plain(15).score);
+    expect(plain(5).modContributions[0].reason).toContain('copy with Ctrl+Alt+C');
   });
 
-  it('counts a two-line hybrid affix once on a plain copy', () => {
-    const ev = evaluateItem(jewel(['6% increased Armour', '7% increased Attack Damage']), getProfileById('playstyle_phys_melee'), prio);
+  it('counts a two-line desecrated affix once on a plain copy', () => {
+    const ev = evaluateItem(
+      jewel(['6% increased Armour (desecrated)', '7% increased Attack Damage (desecrated)']),
+      getProfileById('playstyle_phys_melee'),
+      prio
+    );
     expect(ev.summary).toBe('1 high-impact & 0 utility match(es) out of 1 mod(s)');
     expect(ev.stats.estimatedOpenAffixes).toBe(3);
     expect(ev.modContributions[0].reason).toContain('half weight');

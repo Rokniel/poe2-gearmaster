@@ -66,9 +66,9 @@ const CASES: GoldenCase[] = [
   { file: 'flask_mana_normal_act2', profile: 'playstyle_ele_caster', level: 12, itemClass: 'Mana Flasks', slot: 'flask', grade: 'C' },
   { file: 'flask_life_magic_act4', profile: 'playstyle_general', level: 32, itemClass: 'Life Flasks', slot: 'flask', grade: 'A' },
   { file: 'charm_thawing_magic_act3', profile: 'playstyle_general', level: 24, itemClass: 'Charms', slot: 'charm', grade: 'B' },
-  // A, not S: lines count by how well they rolled. 12% Melee is 70% of its 5–15 range; Two Handed
-  // attack speed and Fire Resistance aren't jewel affixes in poe2db's list and 6% Armour is below
-  // its 10–20 range, so those three count as mid-roll.
+  // A, not S: a plain copy shows no roll ranges and 1.0 has no published jewel range table, so
+  // every line counts as mid-roll. Two Handed attack speed is a legacy (pre-1.0) jewel mod,
+  // graded as it is.
   { file: 'jewel_ruby_rare_act6', profile: 'playstyle_phys_melee', level: 58, itemClass: 'Jewels', slot: 'jewel', grade: 'A' },
   // Uniques
   { file: 'unique_wanderlust', profile: 'playstyle_general', level: 15, itemClass: 'Boots', slot: 'boots', grade: 'S' },

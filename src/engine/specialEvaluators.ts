@@ -13,14 +13,7 @@ import {
   StatWeights,
 } from '../types/profile';
 import { resolveEffectiveWeights } from './ascendancies';
-import {
-  CHARM_RANGES,
-  JEWEL_RANGES,
-  describeRoll,
-  groupJewelAffixes,
-  rollFactor,
-  rollQuality,
-} from './rollQuality';
+import { charmRoll, describeRoll, groupJewelAffixes, jewelRoll, rollFactor } from './rollQuality';
 
 function clamp(n: number, min: number, max: number): number {
   return Math.max(min, Math.min(max, n));
@@ -255,10 +248,10 @@ export function evaluateJewel(
   // Build-relevant lines scale with how well they rolled; a two-line hybrid affix counts once.
   const affixes = groupJewelAffixes(explicitMods, item.hasAdvancedModInfo);
   for (const affix of affixes) {
-    const lines = affix.lines.map(({ mod, range }) => {
+    const lines = affix.lines.map((mod) => {
       const res = evaluateJewelMod(mod.text, profile, w);
       const scales = res.impact === 'high' || res.impact === 'medium';
-      const roll = rollQuality(mod, JEWEL_RANGES, { known: range });
+      const roll = jewelRoll(mod);
       return { mod, res, scales, roll, score: scales ? res.score * rollFactor(roll.q) : res.score };
     });
     const best = lines.reduce((a, b) => (b.score > a.score ? b : a));
@@ -642,7 +635,7 @@ export function evaluateCharm(
 
     // Charm affixes are scored by value (a top-tier 40% Duration beats a 16% one), measured
     // across all their tiers. Lines the table doesn't know, such as a base's own effect, aren't rolls.
-    const roll = rollQuality(mod, CHARM_RANGES, { useShown: false });
+    const roll = charmRoll(mod);
     if (mScore > 0 && roll.range) {
       mScore *= rollFactor(roll.q);
       reason += describeRoll(roll);
