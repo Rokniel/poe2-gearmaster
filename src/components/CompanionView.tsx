@@ -31,6 +31,7 @@ import { AppSettings, GameContext } from '../types/settings';
 import { getAscendanciesForClass, POE2_CLASSES } from '../engine/classes';
 import { ALL_EQUIPPED_SLOTS, getSlotShortLabel } from '../engine/slots';
 import { CraftPlan, CraftStepSnapshot } from '../engine/crafting';
+import { isOffhandBlockedByTwoHand } from '../lib/offhandSlot';
 import { EvalCard } from './EvalCard';
 import { ComparePanel } from './ComparePanel';
 import { GearScanBanner } from './GearScanBanner';
@@ -77,6 +78,7 @@ interface CompanionViewProps {
   onResetCraft: () => void;
   onStopCraft: () => void;
   onParseRawText: (raw: string, asEquipped?: boolean, forcedSlot?: EquippedSlotKey | null) => void;
+  onInspectSavedItem: (raw: string) => void;
   onInspectClipboard: () => void;
   onPinEquipped: (forcedSlot?: EquippedSlotKey | null) => void;
   onClearSlot: (slot: EquippedSlotKey) => void;
@@ -128,6 +130,7 @@ export const CompanionView: React.FC<CompanionViewProps> = ({
   onResetCraft,
   onStopCraft,
   onParseRawText,
+  onInspectSavedItem,
   onInspectClipboard,
   onPinEquipped,
   onClearSlot,
@@ -196,9 +199,7 @@ export const CompanionView: React.FC<CompanionViewProps> = ({
         </div>
         {slots.map(({ key, shortLabel }) => {
           const eq = equippedBySlot[key];
-          const blockedBy2H =
-            (key === 'offhand1' && equippedBySlot.weapon1?.isTwoHanded) ||
-            (key === 'offhand2' && equippedBySlot.weapon2?.isTwoHanded);
+          const blockedBy2H = isOffhandBlockedByTwoHand(key, equippedBySlot, activeCharacter.ascendancy);
           const isTargeted = scanMode && scanTargetSlot === key;
 
           return (
@@ -224,7 +225,7 @@ export const CompanionView: React.FC<CompanionViewProps> = ({
                     type="button"
                     onClick={(e) => {
                       e.stopPropagation();
-                      onParseRawText(eq.rawText);
+                      onInspectSavedItem(eq.rawText);
                     }}
                     className="truncate block text-left text-amber-200 hover:underline w-full"
                   >
@@ -637,6 +638,7 @@ export const CompanionView: React.FC<CompanionViewProps> = ({
             {scanMode && (
               <GearScanBanner
                 equipped={equippedBySlot}
+                ascendancy={activeCharacter.ascendancy}
                 scannedSession={scannedSession}
                 scanWeaponSet={scanWeaponSet}
                 targetSlot={scanTargetSlot}

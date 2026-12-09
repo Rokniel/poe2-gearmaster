@@ -5,18 +5,12 @@ import {
   AscendancyOverrideMap,
   BuildProfile,
   CharacterLoadout,
-  LevelingPriorities,
   PoE2Class,
 } from './types/profile';
 import { AppSettings, GameContext } from './types/settings';
-import { parsePoE2Item, refreshStoredItem } from './engine/parser';
-import { migrateAscendancyName, POE2_CLASSES } from './engine/classes';
-import {
-  BUILTIN_PROFILES,
-  DEFAULT_PRIORITIES,
-  getProfileById,
-  LEGACY_PROFILE_MIGRATION,
-} from './engine/profiles';
+import { parsePoE2Item } from './engine/parser';
+import { POE2_CLASSES } from './engine/classes';
+import { BUILTIN_PROFILES, DEFAULT_PRIORITIES, getProfileById } from './engine/profiles';
 import { comparisonLevel, evaluateItem } from './engine/evaluator';
 import { compareEvaluations } from './engine/comparator';
 import { attachKeepForOthers } from './engine/crossBuild';
@@ -35,8 +29,8 @@ import {
   resolvePinTargetSlot,
 } from './engine/slots';
 import {
-  DEFAULT_SETTINGS,
   getGameContext,
+  getHotkeyFailures,
   hideNativeWindow,
   listenDesktopEvent,
   listenGameContext,
@@ -45,147 +39,23 @@ import {
   setNativeAutoWatch,
   setNativeDisplayMode,
 } from './lib/bridge';
+import { resolveManualPinSlot } from './lib/pinSlot';
+import { loadPersistedState, STORAGE_KEYS } from './lib/storage';
 import { OverlayView } from './components/OverlayView';
 import { CompanionView } from './components/CompanionView';
 import { SettingsModal } from './components/SettingsModal';
 import { ProfileEditorModal } from './components/ProfileEditorModal';
 import { ProfileImportModal } from './components/ProfileImportModal';
 
-const STORAGE_KEYS = {
-  settings: 'poe2gm_settings_v1',
-  characters: 'poe2gm_characters_v2',
-  activeCharId: 'poe2gm_active_char_v2',
-  customProfiles: 'poe2gm_custom_profiles_v1',
-  ascendancyOverrides: 'poe2gm_ascendancy_overrides_v1',
-  legacyPriorities: 'poe2gm_priorities_v1',
-  legacyEquipped: 'poe2gm_equipped_v1',
-};
-
-function loadJson<T>(key: string, fallback: T): T {
-  try {
-    const raw = localStorage.getItem(key);
-    if (!raw) return fallback;
-    return { ...fallback, ...JSON.parse(raw) };
-  } catch {
-    return fallback;
-  }
-}
-
-function loadCustomProfiles(): BuildProfile[] {
-  try {
-    const raw = localStorage.getItem(STORAGE_KEYS.customProfiles);
-    if (!raw) return [];
-    const parsed = JSON.parse(raw) as BuildProfile[];
-    return Array.isArray(parsed)
-      ? parsed.map((p) => ({
-          ...p,
-          isCustom: true,
-          ...(p.suggestedAscendancy ? { suggestedAscendancy: migrateAscendancyName(p.suggestedAscendancy) } : {}),
-        }))
-      : [];
-  } catch {
-    return [];
-  }
-}
-
-function loadAscendancyOverrides(): AscendancyOverrideMap {
-  try {
-    const raw = localStorage.getItem(STORAGE_KEYS.ascendancyOverrides);
-    if (!raw) return {};
-    const parsed = JSON.parse(raw) as AscendancyOverrideMap;
-    if (!parsed || typeof parsed !== 'object') return {};
-    return Object.fromEntries(
-      Object.entries(parsed).map(([name, o]) => [migrateAscendancyName(name), o])
-    );
-  } catch {
-    return {};
-  }
-}
-
-function normalizeCharacter(raw: Partial<CharacterLoadout>, fallbackProfileId: string): CharacterLoadout {
-  const rawProfileId = raw.profileId || fallbackProfileId || 'playstyle_general';
-  const legacyMap = LEGACY_PROFILE_MIGRATION[rawProfileId];
-
-  const poeClass: PoE2Class = raw.poeClass ?? legacyMap?.poeClass ?? 'Any';
-  const profileId = legacyMap ? legacyMap.profileId : rawProfileId;
-
-  return {
-    id: raw.id || `char-${Date.now()}`,
-    name: raw.name || 'Main Character',
-    poeClass,
-    ascendancy: migrateAscendancyName(raw.ascendancy ?? ''),
-    profileId,
-    priorities: { ...DEFAULT_PRIORITIES, ...(raw.priorities ?? {}) },
-    activeWeaponSet: raw.activeWeaponSet === 2 ? 2 : 1,
-    equipped: Object.fromEntries(
-      Object.entries(raw.equipped ?? {}).map(([slot, item]) => [slot, item && refreshStoredItem(item)])
-    ),
-  };
-}
-
-function createDefaultCharacter(settings: AppSettings): CharacterLoadout {
-  const legacyPriorities = loadJson<LevelingPriorities>(
-    STORAGE_KEYS.legacyPriorities,
-    DEFAULT_PRIORITIES
-  );
-  const migratedEquipped: Partial<Record<EquippedSlotKey, ParsedItem>> = {};
-  try {
-    const rawEq = localStorage.getItem(STORAGE_KEYS.legacyEquipped);
-    if (rawEq) {
-      const legacy = JSON.parse(rawEq) as Record<string, ParsedItem>;
-      if (legacy.weapon) migratedEquipped.weapon1 = legacy.weapon;
-      if (legacy.offhand) migratedEquipped.offhand1 = legacy.offhand;
-      if (legacy.ring) migratedEquipped.ring1 = legacy.ring;
-      for (const k of ['helmet', 'body', 'gloves', 'boots', 'amulet', 'belt'] as const) {
-        if (legacy[k]) migratedEquipped[k] = legacy[k];
-      }
-    }
-  } catch {
-    // ignore migration issues
-  }
-
-  return normalizeCharacter(
-    {
-      id: 'char-main',
-      name: 'Main Character',
-      profileId: settings.activeProfileId || 'playstyle_general',
-      priorities: legacyPriorities,
-      activeWeaponSet: 1,
-      equipped: migratedEquipped,
-    },
-    'playstyle_general'
-  );
-}
-
-function loadInitialCharacters(settings: AppSettings): CharacterLoadout[] {
-  try {
-    const raw = localStorage.getItem(STORAGE_KEYS.characters);
-    if (raw) {
-      const parsed = JSON.parse(raw) as Partial<CharacterLoadout>[];
-      if (Array.isArray(parsed) && parsed.length > 0) {
-        return parsed.map((c) => normalizeCharacter(c, settings.activeProfileId));
-      }
-    }
-  } catch {
-    // fall through
-  }
-  return [createDefaultCharacter(settings)];
-}
-
 export default function App() {
-  const [settings, setSettings] = useState<AppSettings>(() =>
-    loadJson(STORAGE_KEYS.settings, DEFAULT_SETTINGS)
+  const [persisted] = useState(() => loadPersistedState(localStorage));
+  const [settings, setSettings] = useState<AppSettings>(persisted.settings);
+  const [customProfiles, setCustomProfiles] = useState<BuildProfile[]>(persisted.customProfiles);
+  const [ascendancyOverrides, setAscendancyOverrides] = useState<AscendancyOverrideMap>(
+    persisted.ascendancyOverrides
   );
-  const [customProfiles, setCustomProfiles] = useState<BuildProfile[]>(() => loadCustomProfiles());
-  const [ascendancyOverrides, setAscendancyOverrides] = useState<AscendancyOverrideMap>(() =>
-    loadAscendancyOverrides()
-  );
-  const [characters, setCharacters] = useState<CharacterLoadout[]>(() =>
-    loadInitialCharacters(loadJson(STORAGE_KEYS.settings, DEFAULT_SETTINGS))
-  );
-  const [activeCharacterId, setActiveCharacterId] = useState<string>(() => {
-    return localStorage.getItem(STORAGE_KEYS.activeCharId) || 'char-main';
-  });
+  const [characters, setCharacters] = useState<CharacterLoadout[]>(persisted.characters);
+  const [activeCharacterId, setActiveCharacterId] = useState<string>(persisted.activeCharacterId);
 
   const activeCharacter = useMemo(
     () => characters.find((c) => c.id === activeCharacterId) ?? characters[0],
@@ -269,6 +139,19 @@ export default function App() {
       setToast(null);
     }, 2600);
   }, []);
+
+  useEffect(() => {
+    let cancelled = false;
+    getHotkeyFailures().then((failed) => {
+      if (cancelled || failed.length === 0) return;
+      showToast(
+        `Hotkeys unavailable: ${failed.join(', ')}. Another app may be using them.`
+      );
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [showToast]);
 
   // Re-evaluate live whenever item, profile, ascendancy, overrides, characters, or priorities change
   const evaluation = useMemo(() => {
@@ -405,6 +288,12 @@ export default function App() {
         return;
       }
 
+      const displacedOffhand = getDisplacedOffhand(
+        parsed,
+        target,
+        equippedBySlot,
+        activeCharacter.ascendancy
+      );
       updateActiveCharacter((c) => ({
         ...c,
         equipped: applyEquippedItem(c.equipped, target, parsed, c.ascendancy),
@@ -419,29 +308,66 @@ export default function App() {
         setScanTargetSlot(null);
       }
 
-      const twoHandNote =
-        (target === 'weapon1' || target === 'weapon2') && parsed.isTwoHanded
-          ? ' (2H — offhand cleared)'
-          : '';
+      const twoHandNote = displacedOffhand ? ' (2H — offhand cleared)' : '';
       showToast(`Pinned "${parsed.name}" → ${getSlotShortLabel(target)}${twoHandNote}`);
     },
     [
       scanWeaponSet,
       activeWeaponSet,
       equippedBySlot,
+      activeCharacter.ascendancy,
       scannedSession,
       updateActiveCharacter,
       showToast,
     ]
   );
 
+  const parseItemText = useCallback(
+    (rawText: string) => {
+      const parsed = parsePoE2Item(rawText);
+      if (!parsed) showToast('Clipboard text does not look like a Path of Exile 2 item.');
+      return parsed;
+    },
+    [showToast]
+  );
+
+  const showInspectedItem = useCallback(
+    (parsed: ParsedItem) => {
+      setCurrentItem(parsed);
+      setCompareSlotOverride(null);
+      const baseEv = evaluateItem(
+        parsed,
+        profile,
+        priorities,
+        activeCharacter.ascendancy,
+        ascendancyOverrides
+      );
+      const ev = attachKeepForOthers(baseEv, {
+        activeCharacterId: activeCharacter.id,
+        characters,
+        customProfiles,
+        ascendancyOverrides,
+      });
+      setHistory((prev) =>
+        [ev, ...prev.filter((h) => h.item.rawText !== parsed.rawText)].slice(0, 15)
+      );
+    },
+    [
+      profile,
+      priorities,
+      activeCharacter.id,
+      activeCharacter.ascendancy,
+      characters,
+      customProfiles,
+      ascendancyOverrides,
+    ]
+  );
+
+  /** Copied or pasted item text: captured by Quick Gear Scan or Crafting Mode when active. */
   const handleParseRawText = useCallback(
     (rawText: string, asEquipped = false, forcedSlot?: EquippedSlotKey | null) => {
-      const parsed = parsePoE2Item(rawText);
-      if (!parsed) {
-        showToast('Clipboard text does not look like a Path of Exile 2 item.');
-        return;
-      }
+      const parsed = parseItemText(rawText);
+      if (!parsed) return;
 
       if (asEquipped || scanMode) {
         pinItemToEquipped(parsed, forcedSlot ?? (scanMode ? scanTargetSlot : null), scanMode);
@@ -465,40 +391,27 @@ export default function App() {
         }
       }
 
-      setCurrentItem(parsed);
-      setCompareSlotOverride(null);
-      const baseEv = evaluateItem(
-        parsed,
-        profile,
-        priorities,
-        activeCharacter.ascendancy,
-        ascendancyOverrides
-      );
-      const ev = attachKeepForOthers(baseEv, {
-        activeCharacterId: activeCharacter.id,
-        characters,
-        customProfiles,
-        ascendancyOverrides,
-      });
-      setHistory((prev) =>
-        [ev, ...prev.filter((h) => h.item.rawText !== parsed.rawText)].slice(0, 15)
-      );
+      showInspectedItem(parsed);
     },
     [
+      parseItemText,
       scanMode,
       scanTargetSlot,
       craftMode,
       craftItems,
       pinItemToEquipped,
-      profile,
-      priorities,
-      activeCharacter.id,
-      activeCharacter.ascendancy,
-      characters,
-      customProfiles,
-      ascendancyOverrides,
+      showInspectedItem,
       showToast,
     ]
+  );
+
+  /** A saved item (history entry or equipped slot) opened for a look: never pinned or added to a craft. */
+  const handleInspectSavedItem = useCallback(
+    (rawText: string) => {
+      const parsed = parseItemText(rawText);
+      if (parsed) showInspectedItem(parsed);
+    },
+    [parseItemText, showInspectedItem]
   );
 
   const handleInspectClipboard = useCallback(async () => {
@@ -513,9 +426,16 @@ export default function App() {
   const handlePinCurrentItem = useCallback(
     (forcedSlot?: EquippedSlotKey | null) => {
       if (!currentItem) return;
-      pinItemToEquipped(currentItem, forcedSlot, false);
+      const target = resolveManualPinSlot(
+        currentItem,
+        activeWeaponSet,
+        equippedBySlot,
+        forcedSlot,
+        comparisonSlotInfo.selectedKey
+      );
+      pinItemToEquipped(currentItem, target, false);
     },
-    [currentItem, pinItemToEquipped]
+    [currentItem, activeWeaponSet, equippedBySlot, comparisonSlotInfo.selectedKey, pinItemToEquipped]
   );
 
   const handleStartScan = useCallback(() => {
@@ -560,6 +480,16 @@ export default function App() {
     setCraftItems([]);
   }, []);
 
+  /** Each character keeps its own gear, so a scan session never carries over to another one. */
+  const selectCharacter = useCallback(
+    (id: string) => {
+      setActiveCharacterId(id);
+      setCompareSlotOverride(null);
+      handleStopScan();
+    },
+    [handleStopScan]
+  );
+
   const handleCreateCharacter = useCallback(
     (name: string, poeClass: PoE2Class, level: number) => {
       const clsInfo = POE2_CLASSES.find((c) => c.id === poeClass);
@@ -574,11 +504,10 @@ export default function App() {
         equipped: {},
       };
       setCharacters((prev) => [...prev, newChar]);
-      setActiveCharacterId(newChar.id);
-      setCompareSlotOverride(null);
+      selectCharacter(newChar.id);
       showToast(`Created loadout "${newChar.name}".`);
     },
-    [characters.length, showToast]
+    [characters.length, selectCharacter, showToast]
   );
 
   const handleRenameCharacter = useCallback(
@@ -599,11 +528,11 @@ export default function App() {
       const remaining = characters.filter((c) => c.id !== id);
       setCharacters(remaining);
       if (activeCharacterId === id) {
-        setActiveCharacterId(remaining[0].id);
+        selectCharacter(remaining[0].id);
       }
       showToast('Deleted character loadout.');
     },
-    [characters, activeCharacterId, showToast]
+    [characters, activeCharacterId, selectCharacter, showToast]
   );
 
   const handleSaveCustomProfile = useCallback(
@@ -627,25 +556,6 @@ export default function App() {
         )
       );
       showToast('Deleted custom profile.');
-    },
-    [showToast]
-  );
-
-  const handleSaveAscendancyOverride = useCallback(
-    (ascendancy: string, override: AscendancyOverride) => {
-      setAscendancyOverrides((prev) => ({ ...prev, [ascendancy]: override }));
-    },
-    []
-  );
-
-  const handleResetAscendancyOverride = useCallback(
-    (ascendancy: string) => {
-      setAscendancyOverrides((prev) => {
-        const next = { ...prev };
-        delete next[ascendancy];
-        return next;
-      });
-      showToast(`Reset ${ascendancy} modifiers to defaults.`);
     },
     [showToast]
   );
@@ -830,10 +740,7 @@ export default function App() {
           craftMode={craftMode}
           craftSteps={craftSteps}
           craftPlan={craftPlan}
-          onSelectCharacter={(id) => {
-            setActiveCharacterId(id);
-            setCompareSlotOverride(null);
-          }}
+          onSelectCharacter={selectCharacter}
           onSelectProfile={(id) => updateActiveCharacter((c) => ({ ...c, profileId: id }))}
           onUpdateLevel={(lvl) =>
             updateActiveCharacter((c) => ({
@@ -890,10 +797,7 @@ export default function App() {
           craftSteps={craftSteps}
           craftPlan={craftPlan}
           history={history}
-          onSelectCharacter={(id) => {
-            setActiveCharacterId(id);
-            setCompareSlotOverride(null);
-          }}
+          onSelectCharacter={selectCharacter}
           onCreateCharacter={handleCreateCharacter}
           onRenameCharacter={handleRenameCharacter}
           onDeleteCharacter={handleDeleteCharacter}
@@ -924,10 +828,11 @@ export default function App() {
           onInspectClipboard={handleInspectClipboard}
           onPinEquipped={handlePinCurrentItem}
           onClearSlot={handleClearSlot}
+          onInspectSavedItem={handleInspectSavedItem}
           onSelectHistoryItem={(raw) => {
-            setScanMode(false);
+            handleStopScan();
             setCraftMode(false);
-            handleParseRawText(raw, false);
+            handleInspectSavedItem(raw);
           }}
           onOpenProfileEditor={() => setShowProfileEditor(true)}
           onOpenProfileImport={() => setShowProfileImport(true)}
@@ -955,8 +860,7 @@ export default function App() {
           currentAscendancy={activeCharacter.ascendancy}
           onSaveProfile={handleSaveCustomProfile}
           onDeleteProfile={handleDeleteCustomProfile}
-          onSaveAscendancyOverride={handleSaveAscendancyOverride}
-          onResetAscendancyOverride={handleResetAscendancyOverride}
+          onSaveAscendancyOverrides={setAscendancyOverrides}
           onOpenImport={() => setShowProfileImport(true)}
           onClose={() => setShowProfileEditor(false)}
         />

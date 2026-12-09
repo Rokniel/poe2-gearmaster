@@ -4,6 +4,7 @@ import { AscendancyOverride, BuildProfile } from '../types/profile';
 import { importProfileFromString } from '../engine/profileCodec';
 import { formatNudgeLabel } from '../engine/ascendancies';
 import { readClipboardText } from '../lib/bridge';
+import { useModalFocus } from '../lib/useModalFocus';
 
 interface ProfileImportModalProps {
   onImportProfile: (
@@ -18,6 +19,7 @@ export const ProfileImportModal: React.FC<ProfileImportModalProps> = ({
   onImportProfile,
   onClose,
 }) => {
+  const dialogRef = useModalFocus<HTMLDivElement>();
   const [rawCode, setRawCode] = useState('');
   const [applyClass, setApplyClass] = useState(true);
   const [applyAscOverride, setApplyAscOverride] = useState(true);
@@ -44,12 +46,21 @@ export const ProfileImportModal: React.FC<ProfileImportModalProps> = ({
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 backdrop-blur-sm p-3">
-      <div className="w-full max-w-lg rounded-xl border border-stone-700 bg-stone-950 text-stone-100 shadow-2xl overflow-hidden">
+      <div
+        ref={dialogRef}
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="profile-import-title"
+        tabIndex={-1}
+        className="w-full max-w-lg rounded-xl border border-stone-700 bg-stone-950 text-stone-100 shadow-2xl overflow-hidden outline-none"
+      >
         <div className="flex items-center justify-between border-b border-stone-800 px-4 py-3">
           <div className="flex items-center gap-2">
             <Download className="w-4 h-4 text-sky-400" />
             <div>
-              <h2 className="text-sm font-bold text-amber-300">Import Playstyle Profile</h2>
+              <h2 id="profile-import-title" className="text-sm font-bold text-amber-300">
+                Import Playstyle Profile
+              </h2>
               <p className="text-[11px] text-stone-400">
                 Paste a shared <code className="text-sky-300">POE2GM1:...</code> profile string
               </p>
@@ -58,6 +69,7 @@ export const ProfileImportModal: React.FC<ProfileImportModalProps> = ({
           <button
             type="button"
             onClick={onClose}
+            aria-label="Close import"
             className="rounded-md p-1 text-stone-400 hover:bg-stone-800 hover:text-stone-100"
           >
             <X className="w-4 h-4" />
@@ -78,7 +90,7 @@ export const ProfileImportModal: React.FC<ProfileImportModalProps> = ({
 
           <textarea
             rows={4}
-            autoFocus
+            data-autofocus
             value={rawCode}
             onChange={(e) => setRawCode(e.target.value)}
             placeholder="POE2GM1:eyJ2IjoxLC..."

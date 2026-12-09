@@ -330,6 +330,7 @@ export const OverlayView: React.FC<OverlayViewProps> = ({
         {scanMode && (
           <GearScanBanner
             equipped={activeCharacter.equipped}
+            ascendancy={activeCharacter.ascendancy}
             scannedSession={scannedSession}
             scanWeaponSet={scanWeaponSet}
             targetSlot={scanTargetSlot}

@@ -93,6 +93,16 @@ export async function hideNativeWindow(): Promise<void> {
   }
 }
 
+/** Global hotkeys (e.g. "Alt+D") that could not be registered, usually because another app holds them. */
+export async function getHotkeyFailures(): Promise<string[]> {
+  if (!isTauriRuntime()) return [];
+  try {
+    return await tauriInvoke<string[]>('get_hotkey_failures');
+  } catch {
+    return [];
+  }
+}
+
 export async function openReferenceUrl(url: string): Promise<void> {
   if (isTauriRuntime()) {
     await tauriInvoke('open_reference_url', { url });

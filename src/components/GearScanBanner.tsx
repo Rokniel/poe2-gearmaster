@@ -2,9 +2,11 @@ import React from 'react';
 import { Check, Radio, X } from 'lucide-react';
 import { EquippedSlotKey, ParsedItem, WeaponSet } from '../types/item';
 import { ALL_EQUIPPED_SLOTS } from '../engine/slots';
+import { isOffhandBlockedByTwoHand } from '../lib/offhandSlot';
 
 interface GearScanBannerProps {
   equipped: Partial<Record<EquippedSlotKey, ParsedItem>>;
+  ascendancy: string;
   scannedSession: Set<EquippedSlotKey>;
   scanWeaponSet: WeaponSet;
   targetSlot: EquippedSlotKey | null;
@@ -15,6 +17,7 @@ interface GearScanBannerProps {
 
 export const GearScanBanner: React.FC<GearScanBannerProps> = ({
   equipped,
+  ascendancy,
   scannedSession,
   scanWeaponSet,
   targetSlot,
@@ -22,9 +25,6 @@ export const GearScanBanner: React.FC<GearScanBannerProps> = ({
   onSelectTargetSlot,
   onStopScan,
 }) => {
-  const set1TwoHand = Boolean(equipped.weapon1?.isTwoHanded);
-  const set2TwoHand = Boolean(equipped.weapon2?.isTwoHanded);
-
   return (
     <div className="rounded-lg border border-emerald-400/50 bg-emerald-950/35 p-2.5 space-y-2 shadow-[0_0_20px_rgba(16,185,129,0.12)]">
       <div className="flex items-center justify-between gap-2">
@@ -86,8 +86,7 @@ export const GearScanBanner: React.FC<GearScanBannerProps> = ({
       {/* Interactive Slot Checklist */}
       <div className="grid grid-cols-4 gap-1">
         {ALL_EQUIPPED_SLOTS.map((slot) => {
-          const isOccupiedBy2H =
-            (slot.key === 'offhand1' && set1TwoHand) || (slot.key === 'offhand2' && set2TwoHand);
+          const isOccupiedBy2H = isOffhandBlockedByTwoHand(slot.key, equipped, ascendancy);
           const hasItem = Boolean(equipped[slot.key]);
           const justScanned = scannedSession.has(slot.key);
           const isTargeted = targetSlot === slot.key;
