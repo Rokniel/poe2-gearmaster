@@ -904,7 +904,7 @@ export function evaluateItem(
   if (item.slot === 'flask') return evaluateFlask(item, stats, profile, priorities, level);
   if (item.slot === 'charm') return evaluateCharm(item, stats, profile, priorities, level);
 
-  const { weights: w, modifier: ascMod } = resolveEffectiveWeights(profile, ascendancy, ascendancyOverrides);
+  const { weights: w, modifier: ascMod } = resolveEffectiveWeights(profile, ascendancy, ascendancyOverrides, priorities.buildFocus);
   const callouts: EvalCallout[] = [];
   const craftingAdvice: string[] = [];
   const relevantLevels = getRelevantSkillLevels(stats, profile);

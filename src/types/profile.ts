@@ -56,6 +56,8 @@ export interface LevelingPriorities {
   needChaosRes: boolean;
   prioritizeSurvivability: boolean;
   prioritizeMovementSpeed: boolean;
+  /** Up to two stats the build likes, scored as highly as the playstyle's main stats. */
+  buildFocus: (keyof StatWeights)[];
 }
 
 export interface CharacterLoadout {

@@ -8,6 +8,7 @@ export const DEFAULT_PRIORITIES: LevelingPriorities = {
   needChaosRes: false,
   prioritizeSurvivability: false,
   prioritizeMovementSpeed: true,
+  buildFocus: [],
 };
 
 /**

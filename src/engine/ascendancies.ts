@@ -31,20 +31,46 @@ export const STAT_WEIGHT_LABELS: Record<keyof StatWeights, string> = {
 /** Stats every leveling build wants; the values line names them after the build-defining ones. */
 const UNIVERSAL_STATS: (keyof StatWeights)[] = ['life', 'elementalRes', 'movementSpeed'];
 
+/** A short name for a stat, as the values line and the build focus picker show it. */
+export function statLabel(k: keyof StatWeights): string {
+  return k === 'spellDamage' ? 'Spell Damage' : k === 'crit' ? 'Crit' : STAT_WEIGHT_LABELS[k];
+}
+
+export const MAX_BUILD_FOCUS = 2;
+/** Stats a build can focus on. Resistances and Movement Speed have their own "Need right now" toggles. */
+export const FOCUS_STATS: (keyof StatWeights)[] = (Object.keys(STAT_WEIGHT_LABELS) as (keyof StatWeights)[]).filter(
+  (k) => k !== 'elementalRes' && k !== 'chaosRes' && k !== 'movementSpeed'
+);
+
+/**
+ * Raises each build focus stat to the weight of the playstyle's strongest build-defining stat, so a
+ * pick always matters: a stat the playstyle ignores becomes a main stat, and a main stat stays one.
+ */
+export function applyBuildFocus(weights: StatWeights, focus: readonly (keyof StatWeights)[] = []): StatWeights {
+  const picks = focus.filter((k) => FOCUS_STATS.includes(k));
+  if (picks.length === 0) return weights;
+  const main = Math.max(
+    ...(Object.entries(weights) as [keyof StatWeights, number][]).filter(([k]) => !UNIVERSAL_STATS.includes(k)).map(([, v]) => v)
+  );
+  const lifted = { ...weights };
+  for (const k of picks) lifted[k] = Math.max(lifted[k], main);
+  return lifted;
+}
+
 /**
  * What a playstyle values most, strongest first: up to four build-defining stats, then the
- * universal ones it leans on (Life, Res, Movement Speed).
+ * universal ones it leans on (Life, Res, Movement Speed). Stats in `omit` (the build focus, shown
+ * beside it) are left out.
  */
-export function describePlaystyleValues(weights: StatWeights): string {
-  const label = (k: keyof StatWeights) =>
-    k === 'spellDamage' ? 'Spell Damage' : k === 'crit' ? 'Crit' : STAT_WEIGHT_LABELS[k];
+export function describePlaystyleValues(weights: StatWeights, omit: readonly (keyof StatWeights)[] = []): string {
   const leading = (Object.entries(weights) as [keyof StatWeights, number][])
-    .filter(([k, v]) => !UNIVERSAL_STATS.includes(k) && v >= 0.7)
+    .filter(([k, v]) => !UNIVERSAL_STATS.includes(k) && !omit.includes(k) && v >= 0.7)
     .sort((a, b) => b[1] - a[1])
     .slice(0, 4)
-    .map(([k]) => label(k));
+    .map(([k]) => statLabel(k));
   const universal = [
-    ...(weights.life >= 0.8 && weights.elementalRes >= 0.8 ? ['Life', 'Res'] : []),
+    ...(weights.life >= 0.8 && !omit.includes('life') ? ['Life'] : []),
+    ...(weights.elementalRes >= 0.8 ? ['Res'] : []),
     ...(weights.movementSpeed >= 0.8 ? ['Movement Speed'] : []),
   ];
   const tail =
@@ -308,14 +334,15 @@ export interface ResolvedProfileWeights {
 export function resolveEffectiveWeights(
   profile: BuildProfile,
   ascendancy?: string,
-  customOverrides?: AscendancyOverrideMap
+  customOverrides?: AscendancyOverrideMap,
+  buildFocus?: readonly (keyof StatWeights)[]
 ): ResolvedProfileWeights {
   const modifier = profile.disableAscendancyModifiers
     ? null
     : getAscendancyModifier(ascendancy, customOverrides);
 
   if (!modifier) {
-    return { weights: profile.weights, modifier: null, appliedDeltas: [] };
+    return { weights: applyBuildFocus(profile.weights, buildFocus), modifier: null, appliedDeltas: [] };
   }
 
   const weights: StatWeights = { ...profile.weights };
@@ -332,5 +359,5 @@ export function resolveEffectiveWeights(
     }
   }
 
-  return { weights, modifier, appliedDeltas };
+  return { weights: applyBuildFocus(weights, buildFocus), modifier, appliedDeltas };
 }

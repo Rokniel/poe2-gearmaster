@@ -15,7 +15,7 @@ import { AppSettings, DisplayMode } from '../types/settings';
 import { parsePoE2Item } from '../engine/parser';
 import { POE2_CLASSES } from '../engine/classes';
 import { BUILTIN_PROFILES, DEFAULT_PRIORITIES } from '../engine/profiles';
-import { STAT_WEIGHT_LABELS } from '../engine/ascendancies';
+import { FOCUS_STATS, MAX_BUILD_FOCUS, STAT_WEIGHT_LABELS } from '../engine/ascendancies';
 import { ALL_EQUIPPED_SLOTS } from '../engine/slots';
 import { DEFAULT_SETTINGS } from './bridge';
 
@@ -131,6 +131,9 @@ function normalizePriorities(value: unknown): LevelingPriorities {
     needChaosRes: booleanOr(raw.needChaosRes, d.needChaosRes),
     prioritizeSurvivability: booleanOr(raw.prioritizeSurvivability, d.prioritizeSurvivability),
     prioritizeMovementSpeed: booleanOr(raw.prioritizeMovementSpeed, d.prioritizeMovementSpeed),
+    buildFocus: Array.isArray(raw.buildFocus)
+      ? [...new Set(raw.buildFocus.filter((k): k is keyof StatWeights => FOCUS_STATS.includes(k)))].slice(0, MAX_BUILD_FOCUS)
+      : d.buildFocus,
   };
 }
 

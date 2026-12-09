@@ -253,7 +253,7 @@ export function evaluateJewel(
   ascendancy?: string,
   ascendancyOverrides?: AscendancyOverrideMap
 ): ItemEvaluation {
-  const { weights: w } = resolveEffectiveWeights(profile, ascendancy, ascendancyOverrides);
+  const { weights: w } = resolveEffectiveWeights(profile, ascendancy, ascendancyOverrides, priorities.buildFocus);
   const callouts: EvalCallout[] = [];
   const modContributions: ModContribution[] = [];
   const craftingAdvice: string[] = [];
