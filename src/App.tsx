@@ -718,7 +718,8 @@ export default function App() {
     };
   }, []);
 
-  // Escape closes modals -> exits Scan Mode -> hides Overlay
+  // Escape closes modals -> exits Scan/Craft Mode -> hides Overlay;
+  // Ctrl+C / Ctrl+Alt+C while app is focused with no text selected reminds user to focus PoE 2 first.
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
@@ -735,6 +736,18 @@ export default function App() {
         } else if (settings.displayMode === 'overlay') {
           hideNativeWindow().catch(() => {});
         }
+        return;
+      }
+
+      if ((e.ctrlKey || e.metaKey) && !e.shiftKey && e.key.toLowerCase() === 'c') {
+        const selectedText = window.getSelection()?.toString().trim() ?? '';
+        if (selectedText.length > 0) return;
+
+        const target = e.target as HTMLElement | null;
+        const tag = target?.tagName;
+        if (tag === 'INPUT' || tag === 'TEXTAREA' || target?.isContentEditable) return;
+
+        showToast('Click back into Path of Exile 2 before pressing Ctrl+C to copy an item.');
       }
     };
     window.addEventListener('keydown', onKeyDown);
@@ -748,6 +761,7 @@ export default function App() {
     craftMode,
     handleStopCraft,
     settings.displayMode,
+    showToast,
   ]);
 
   const handleClearSlot = useCallback(
@@ -924,7 +938,7 @@ export default function App() {
       )}
 
       {toast && (
-        <div className="fixed bottom-3 left-1/2 -translate-x-1/2 z-50 rounded-lg border border-amber-500/40 bg-stone-900/95 px-3 py-1.5 text-xs font-medium text-amber-200 shadow-lg max-w-[92%] truncate">
+        <div className="fixed bottom-3 left-1/2 -translate-x-1/2 z-50 rounded-lg border border-amber-500/40 bg-stone-900/95 px-3 py-1.5 text-xs font-medium text-amber-200 shadow-lg max-w-[92%] text-center">
           {toast}
         </div>
       )}
