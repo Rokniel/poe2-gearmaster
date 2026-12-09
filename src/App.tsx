@@ -188,6 +188,8 @@ export default function App() {
   const [showProfileEditor, setShowProfileEditor] = useState(false);
   const [showProfileImport, setShowProfileImport] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
+  const [toastVisible, setToastVisible] = useState(false);
+  const toastTimersRef = useRef<{ fade?: number; clear?: number }>({});
 
   // Quick Gear Scan state
   const [scanMode, setScanMode] = useState(false);
@@ -244,8 +246,16 @@ export default function App() {
   }, [settings.displayMode]);
 
   const showToast = useCallback((msg: string) => {
+    if (toastTimersRef.current.fade) window.clearTimeout(toastTimersRef.current.fade);
+    if (toastTimersRef.current.clear) window.clearTimeout(toastTimersRef.current.clear);
     setToast(msg);
-    setTimeout(() => setToast((curr) => (curr === msg ? null : curr)), 2600);
+    requestAnimationFrame(() => setToastVisible(true));
+    toastTimersRef.current.fade = window.setTimeout(() => {
+      setToastVisible(false);
+    }, 2400);
+    toastTimersRef.current.clear = window.setTimeout(() => {
+      setToast(null);
+    }, 2600);
   }, []);
 
   // Re-evaluate live whenever item, profile, ascendancy, overrides, characters, or priorities change
@@ -938,7 +948,11 @@ export default function App() {
       )}
 
       {toast && (
-        <div className="fixed bottom-3 left-1/2 -translate-x-1/2 z-50 rounded-lg border border-amber-500/40 bg-stone-900/95 px-3 py-1.5 text-xs font-medium text-amber-200 shadow-lg max-w-[92%] text-center">
+        <div
+          className={`pointer-events-none fixed bottom-3 left-1/2 -translate-x-1/2 z-50 rounded-lg border border-amber-500/40 bg-stone-900/95 px-3 py-1.5 text-xs font-medium text-amber-200 shadow-lg max-w-[92%] text-center transition-all duration-200 ease-out ${
+            toastVisible ? 'opacity-100 translate-y-0' : 'opacity-0 translate-y-1.5'
+          }`}
+        >
           {toast}
         </div>
       )}
