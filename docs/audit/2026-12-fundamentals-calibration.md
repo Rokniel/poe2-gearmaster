@@ -18,6 +18,11 @@ A council of five models, each on the tracks it is best at, then two rounds of c
 | Opus 5.5 | Coordinator | Probes, merge, implementation |
 
 Every claim about engine behaviour was reproduced with a bundled probe before it was accepted.
+
+Game facts were first checked against poe2db, which still served 0.x data, and web-search summaries. After the
+review the item-relevant sections of the official 1.0.0 patch notes were read in full (see
+[Checked against the official 1.0.0 patch notes](#checked-against-the-official-100-patch-notes)); where they
+disagree, the notes win.
 Game facts marked *unverified for 1.0* come from 0.x sources and are not quoted in any user-facing string.
 
 ## 1. Critical bugs — wrong advice on the core use case
@@ -62,7 +67,7 @@ Game facts marked *unverified for 1.0* come from 0.x sources and are not quoted 
 | K9 | Verdict, callouts and craft plan disagreed ("Mostly Filler" + "huge multiplier"; C + "Exalt Worthy"). | One as-is score drives the grade; the craft plan never sits above the grade. |
 | K10 | Crossbow reload ignored. | **Deferred** — scored as burst DPS and labelled so. |
 | K11 | Ascendancy twists: Smith of Kitava fire multiplier; Invoker Spirit; Disciple of Varashta (Staff + Focus); Ritualist third ring. | Smith Fire Res ×2 (Coal Stoker grants Cold and Lightning at 50%, poe2db); Invoker ignores Spirit on gear ("Cannot gain Spirit from Equipment"); Varashta keeps a focus beside a staff when pinning; Ritualist and finer ascendancy slots deferred. |
-| K12 | `Witch Hunter` spelling; Master-at-Arms availability at launch disputed. | `Witchhunter` (poe2db spelling), with migration of saved characters, custom profiles and overrides. Master-at-Arms kept and noted as "launch availability unconfirmed": poe2db lists no Duelist ascendancies yet, so neither claim could be verified. |
+| K12 | Ascendancy spelling; Master at Arms availability at launch disputed. | The 1.0.0 patch notes settle both: Duelist launches with "The Knight" and "The Master at Arms", and the Mercenary ascendancy is spelled "Witch Hunter". Names follow the notes; saved characters, custom profiles and overrides using `Witchhunter` (poe2db's 0.x spelling) or `Master-at-Arms` are migrated. |
 | K13 | Found by the golden suite: strong foci graded C (spell damage on the amulet scale, no Life to roll); staff skill-level points saturated at +4. | Foci measured against the one-hand caster reference with a smaller budget; staff level cap 48. |
 
 ## 3. Missing high-value mods
@@ -79,7 +84,8 @@ Game facts marked *unverified for 1.0* come from 0.x sources and are not quoted 
 Verdict copy rewritten (no "Secret Magic Leveling Gem!", "Crusher DPS", "+3 +Skill Levels", "slam", "whiff");
 decimal values in mods; verdicts name every unmet requirement ("Needs Lv.42, 79 Dex"); README note that
 only English clients are supported; patch metadata corrected (reworked-unique count, Essence rules,
-provisional benchmarks, Master-at-Arms availability).
+provisional benchmarks, ascendancy names from the 1.0 notes). Vitest is scoped to `tests/` so agent worktrees
+under `.claude/` are not run twice.
 
 ## Regression coverage
 
@@ -89,6 +95,41 @@ to a reviewed class, slot and grade. `tests/golden.test.ts` also checks invarian
 same-slot pair: no grade/keep/orbs/pin on ungraded items; deterministic scores; no Exalt above the grade and no
 orbs on locked items; no keep flag beside vendor advice; a swap scores the exact negation of the swap back; no
 upgrade verdict beside a major-loss warning.
+
+## Checked against the official 1.0.0 patch notes
+
+Source: [Content Update 1.0.0](https://pathofexile2.com/community/post/683), sections New Class, Player Changes,
+Ascendancy Changes, Unique Items and Item Changes. The page renders with JavaScript only, so it was read in a
+browser.
+
+Confirmed, no change needed:
+- Shields split into Tower Shields, Crest Shields and Targes, all still Shields, with Bucklers: the parser already
+  treats all four as armour offhands.
+- Staff, wand and focus skill-level mods are prefixes in 1.0 (staff up to +4 to all spells or +5 to one tag;
+  wand +3/+4; focus +1). Affix sides are read only from advanced-copy headers, never guessed from mod text, so
+  open-affix counts stay correct. The staff level cap (K13) still lets a +5 roll score above +4.
+- Caster "increased Spell/element Damage" prefixes become "more" damage with values not yet final: parsed
+  separately with a provisional reference (K2).
+- Martial weapon crit mods are now local "increased Critical Hit Chance": already counted once, through the
+  displayed Critical Hit Chance.
+- Two-handed martial weapons deal about 1.3× a one-hander: the 2H DPS anchors already sit at 1.2–1.3× the 1H
+  anchors.
+- Up to 6 charm slots; belt implicits +1–2 charm slots: belt scoring rewards extra slots and assumes no limit.
+- Agnar and Windripper are new 1.0 uniques, as `uniques.json` already says.
+
+Changed:
+- Ascendancy names (K12, above).
+- Curated uniques reworked in 1.0: Radiant Grief (now grants the Radiance skill, +25–35% Fire Resistance,
+  +30–50 Life) and Lifesprig (Life Regeneration after a spell instead of leech on cast); Foxshade and Enfolding
+  Dawn values updated.
+
+Passed to the jewel roll-quality follow-up (K7): narrower 1.0 jewel ranges, and crit chance, weapon-specific
+attack speed and weapon-specific crit damage no longer rolling on jewels.
+
+Not modelled, noted for the retune: new 1.0 tiers for body armour Life (T1 +225–250), amulet Spell Damage
+(T1 39–45%), ring elemental damage (T1 35–40%), cast speed on jewellery and caster weapons, quiver mods, and the
+reduced 2H added damage (−9%); new crossbow implicits; Invoker's "...and Protect me from Harm" drawback (25%
+less Evasion Rating).
 
 ## Council disagreements and how they were settled
 
@@ -108,4 +149,5 @@ upgrade verdict beside a major-loss warning.
 Crossbow reload/bolt model (K10); jewel and charm roll-quality range tables (K7); Ritualist third ring and other
 ascendancy slot models (K11); Dex→Accuracy once a 1.0 value is confirmed (M1); per-tier rune tables for 1.0 (C13);
 retune DPS anchors, life/resistance budgets and flask base tiers from 1.0 tables once published (all calibrated on
-0.x data); confirm Master-at-Arms launch availability (K12).
+0.x data); re-check the caster "more damage" prefix values and the new staff/wand/focus suffixes once GGG
+publishes them (the 1.0 notes say both are not final).

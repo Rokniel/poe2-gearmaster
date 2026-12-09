@@ -3,7 +3,9 @@
 When syncing **PoE2 GearMaster** to a new patch, prioritize sources in this exact order of trustworthiness:
 
 ## 1. Primary Sources (Source of Truth)
-- **Official GGG Patch Notes Forum:** `https://www.pathofexile.com/forum/view-forum/2212`
+- **Official GGG Patch Notes:** `https://www.pathofexile.com/forum/view-forum/2212`, and posts on `pathofexile2.com/community` (1.0.0: `https://pathofexile2.com/community/post/683`)
+  - `pathofexile2.com` posts render with JavaScript only: a plain HTTP fetch returns just the site title. Read them in a browser.
+  - When the notes and PoE2DB disagree, the notes win: PoE2DB can lag a patch by days (it still served 0.x data two days before 1.0 launched).
   - Authoritative for every class, ascendancy, balance shift, crafting change, and reworked/new Unique.
   - Patch notes are huge (15,000–40,000 words). Search by section headings:
     - `New Content and Features`
