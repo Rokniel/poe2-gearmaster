@@ -37,6 +37,7 @@ import {
 import {
   DEFAULT_SETTINGS,
   getGameContext,
+  getHotkeyFailures,
   hideNativeWindow,
   listenDesktopEvent,
   listenGameContext,
@@ -269,6 +270,19 @@ export default function App() {
       setToast(null);
     }, 2600);
   }, []);
+
+  useEffect(() => {
+    let cancelled = false;
+    getHotkeyFailures().then((failed) => {
+      if (cancelled || failed.length === 0) return;
+      showToast(
+        `Hotkeys unavailable: ${failed.join(', ')}. Another app may be using them.`
+      );
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [showToast]);
 
   // Re-evaluate live whenever item, profile, ascendancy, overrides, characters, or priorities change
   const evaluation = useMemo(() => {
