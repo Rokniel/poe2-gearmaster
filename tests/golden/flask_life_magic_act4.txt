@@ -1,0 +1,14 @@
+Item Class: Life Flasks
+Rarity: Magic
+Concentrated Greater Life Flask of the Surgeon
+--------
+Recovers 594 Life over 3.00 Seconds (augmented)
+Consumes 10 of 60 Charges on use
+Currently has 60 Charges
+--------
+Requires: Level 30
+--------
+Item Level: 32
+--------
+32% increased Amount Recovered
+Gains 0.20 Charges per Second

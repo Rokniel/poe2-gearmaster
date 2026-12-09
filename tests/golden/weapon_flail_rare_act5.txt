@@ -1,0 +1,18 @@
+Item Class: Flails
+Rarity: Rare
+Ember Chain
+Iron Flail
+--------
+Physical Damage: 28-55
+Fire Damage: 18-29 (augmented)
+Critical Hit Chance: 5.00%
+Attacks per Second: 1.40
+--------
+Requires: Level 41, 52 Str, 42 Int
+--------
+Item Level: 43
+--------
+Adds 18 to 29 Fire Damage
+Gain 12% of Damage as Extra Fire Damage
++24 to Intelligence
++30% to Fire Resistance

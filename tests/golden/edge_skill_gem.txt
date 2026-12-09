@@ -1,0 +1,9 @@
+Item Class: Skill Gems
+Rarity: Gem
+Fireball
+--------
+Level: 5
+--------
+Requires: Level 11
+--------
+Launches a fiery projectile that explodes on impact.

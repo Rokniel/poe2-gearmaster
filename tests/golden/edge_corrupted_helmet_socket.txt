@@ -1,0 +1,18 @@
+Item Class: Helmets
+Rarity: Rare
+Hollow Crown
+Iron Cap
+--------
+Armour: 88
+--------
+Requires: Level 22, 34 Str
+--------
+Sockets: S
+--------
+Item Level: 24
+--------
++48 to maximum Life
++27% to Cold Resistance
++19% to Fire Resistance
+--------
+Corrupted

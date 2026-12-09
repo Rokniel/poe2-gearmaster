@@ -1,0 +1,12 @@
+Item Class: Gloves
+Rarity: Rare
+Riveted Mitts
+--------
+Armour: 40
+Evasion Rating: 36
+--------
+Requires: Level 21, 18 Str, 18 Dex
+--------
+Item Level: 23
+--------
+Unidentified

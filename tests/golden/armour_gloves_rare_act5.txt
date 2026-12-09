@@ -1,0 +1,16 @@
+Item Class: Gloves
+Rarity: Rare
+Grip of Ruin
+Riveted Mitts
+--------
+Armour: 61
+Evasion Rating: 55
+--------
+Requires: Level 43, 32 Str, 32 Dex
+--------
+Item Level: 45
+--------
+Adds 4 to 8 Physical Damage to Attacks
++48 to maximum Life
++33% to Cold Resistance
+9% increased Attack Speed

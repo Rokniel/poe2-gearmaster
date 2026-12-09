@@ -1,0 +1,20 @@
+Item Class: Crossbows
+Rarity: Rare
+Bolt Hammer
+Bombard Crossbow
+--------
+Physical Damage: 41-112 (augmented)
+Critical Hit Chance: 5.00%
+Attacks per Second: 1.60
+Reload Time: 0.80
+--------
+Requires: Level 36, 37 Str, 37 Dex
+--------
+Item Level: 38
+--------
+Grants Skill: Explosive Grenade
+--------
+82% increased Physical Damage
+Adds 8 to 22 Physical Damage
++21 to Dexterity
++16% to Chaos Resistance

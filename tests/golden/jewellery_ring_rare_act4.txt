@@ -1,0 +1,15 @@
+Item Class: Rings
+Rarity: Rare
+Rapture Loop
+Ruby Ring
+--------
+Requires: Level 32
+--------
+Item Level: 34
+--------
++24% to Fire Resistance
+--------
++44 to maximum Life
++31% to Cold Resistance
++27% to Lightning Resistance
+Adds 3 to 6 Physical Damage to Attacks

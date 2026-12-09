@@ -1,0 +1,15 @@
+Item Class: Wands
+Rarity: Rare
+Doom Twig
+Attuned Wand
+--------
+Requires: Level 52, 98 Int
+--------
+Item Level: 54
+--------
+Grants Skill: Level 13 Mana Drain
+--------
++3 to Level of all Lightning Spell Skills
+87% increased Spell Damage
+21% increased Cast Speed
++31 to maximum Mana

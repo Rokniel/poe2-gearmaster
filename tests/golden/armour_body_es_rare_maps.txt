@@ -1,0 +1,18 @@
+Item Class: Body Armours
+Rarity: Rare
+Soul Wrap
+Arcane Robe
+--------
+Energy Shield: 312 (augmented)
+--------
+Requires: Level 65, 121 Int
+--------
+Sockets: S S
+--------
+Item Level: 70
+--------
+96% increased Energy Shield
++74 to maximum Energy Shield
++41% to Cold Resistance
++38% to Lightning Resistance
++22 to Spirit

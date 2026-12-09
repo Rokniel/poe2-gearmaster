@@ -1,0 +1,15 @@
+Item Class: Traps
+Rarity: Rare
+Snare Coil
+Iron Trap
+--------
+Throw Time: 1.00
+Detonation Type: Trigger
+--------
+Requires: Level 26, 30 Dex, 30 Int
+--------
+Item Level: 28
+--------
++2 to Level of all Trap Skills
+18% increased Cooldown Recovery Rate
++12 to Dexterity

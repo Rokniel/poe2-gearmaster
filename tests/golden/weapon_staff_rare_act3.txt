@@ -1,0 +1,15 @@
+Item Class: Staves
+Rarity: Rare
+Blaze Spire
+Ashen Staff
+--------
+Requires: Level 29, 64 Int
+--------
+Item Level: 31
+--------
+Grants Skill: Level 9 Firebolt
+--------
++2 to Level of all Fire Spell Skills
+64% increased Spell Damage
++3 to Level of all Spell Skills
++19% to Cold Resistance

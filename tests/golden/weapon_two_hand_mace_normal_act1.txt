@@ -1,0 +1,11 @@
+Item Class: Two Hand Maces
+Rarity: Normal
+Felled Greatclub
+--------
+Physical Damage: 13-18
+Critical Hit Chance: 5.00%
+Attacks per Second: 1.10
+--------
+Requires: Level 5, 13 Str
+--------
+Item Level: 7

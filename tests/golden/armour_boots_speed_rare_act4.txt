@@ -1,0 +1,15 @@
+Item Class: Boots
+Rarity: Rare
+Gale Stride
+Laced Boots
+--------
+Evasion Rating: 97
+--------
+Requires: Level 36, 58 Dex
+--------
+Item Level: 38
+--------
+25% increased Movement Speed
++52 to maximum Life
++29% to Fire Resistance
++24% to Cold Resistance

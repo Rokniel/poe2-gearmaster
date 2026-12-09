@@ -1,0 +1,15 @@
+Item Class: Charms
+Rarity: Magic
+Thawing Charm of the Hare
+--------
+Lasts 3.00 Seconds
+Consumes 20 of 40 Charges on use
+--------
+Requires: Level 20
+--------
+Item Level: 24
+--------
+Used when you become Frozen
+Grants Immunity to Freeze
+--------
+24% increased Duration

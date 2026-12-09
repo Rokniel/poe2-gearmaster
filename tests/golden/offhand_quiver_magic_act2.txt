@@ -1,0 +1,12 @@
+Item Class: Quivers
+Rarity: Magic
+Serrated Broadhead Quiver of Skill
+--------
+Requires: Level 13
+--------
+Item Level: 15
+--------
+Adds 3 to 6 Physical Damage to Attacks
+--------
+Adds 2 to 5 Physical damage to Attacks
+8% increased Attack Speed

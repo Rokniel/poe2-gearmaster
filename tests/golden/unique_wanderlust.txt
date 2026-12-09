@@ -1,0 +1,15 @@
+Item Class: Boots
+Rarity: Unique
+Wanderlust
+Wrapped Sandals
+--------
+Energy Shield: 44 (augmented)
+--------
+Requires: Level 11, 17 Int
+--------
+Item Level: 15
+--------
+20% increased Movement Speed
++15 to maximum Energy Shield
++5 to Dexterity
+Your speed is unaffected by Slows

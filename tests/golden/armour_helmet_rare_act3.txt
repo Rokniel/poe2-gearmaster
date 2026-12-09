@@ -1,0 +1,17 @@
+Item Class: Helmets
+Rarity: Rare
+Storm Visor
+Soldier Greathelm
+--------
+Armour: 118
+--------
+Requires: Level 27, 47 Str
+--------
+Sockets: S
+--------
+Item Level: 29
+--------
++55 to maximum Life
++31% to Fire Resistance
++26% to Lightning Resistance
++18 to Strength

@@ -1,0 +1,16 @@
+Item Class: Belts
+Rarity: Rare
+Brood Cord
+Heavy Belt
+--------
+Charm Slots: 1
+--------
+Requires: Level 22
+--------
+Item Level: 24
+--------
++30 to Strength
+--------
++56 to maximum Life
++29% to Lightning Resistance
++90 to Armour

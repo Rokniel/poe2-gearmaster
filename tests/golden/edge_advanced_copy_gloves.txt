@@ -1,0 +1,18 @@
+Item Class: Gloves
+Rarity: Rare
+Doom Grasp
+Ringmail Gauntlets
+--------
+Armour: 74 (augmented)
+Energy Shield: 22 (augmented)
+--------
+Requires: Level 33, 31 Str, 31 Int
+--------
+Item Level: 35
+--------
+{ Fractured Prefix Modifier "Virile" (Tier: 5) — Life }
++51(45-59) to maximum Life (fractured)
+{ Desecrated Suffix Modifier "of the Kaleidoscope" (Tier: 4) — Elemental, Resistance }
++11(9-12)% to all Elemental Resistances (desecrated)
+{ Suffix Modifier "of Skill" (Tier: 3) — Attack, Speed }
+8(7-9)% increased Attack Speed

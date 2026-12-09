@@ -1,0 +1,11 @@
+Item Class: Jewels
+Rarity: Rare
+Blood Shard
+Ruby
+--------
+Item Level: 58
+--------
+12% increased Melee Damage
+8% increased Attack Speed with Two Handed Weapons
++12% to Fire Resistance
+6% increased Armour

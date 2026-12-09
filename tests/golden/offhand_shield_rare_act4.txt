@@ -1,0 +1,18 @@
+Item Class: Shields
+Rarity: Rare
+Bone Bulwark
+Braced Tower Shield
+--------
+Block chance: 26%
+Armour: 214 (augmented)
+--------
+Requires: Level 33, 66 Str
+--------
+Item Level: 35
+--------
+Grants Skill: Raise Shield
+--------
++62 to maximum Life
++29% to Fire Resistance
++24% to Cold Resistance
+35% increased Armour

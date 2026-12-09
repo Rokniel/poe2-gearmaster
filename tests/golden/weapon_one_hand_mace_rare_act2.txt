@@ -1,0 +1,17 @@
+Item Class: One Hand Maces
+Rarity: Rare
+Grim Knuckle
+Wooden Club
+--------
+Physical Damage: 14-23 (augmented)
+Critical Hit Chance: 5.00%
+Attacks per Second: 1.45
+--------
+Requires: Level 12, 22 Str
+--------
+Item Level: 14
+--------
+48% increased Physical Damage
+Adds 3 to 5 Physical Damage
++12 to Strength
++14% to Fire Resistance

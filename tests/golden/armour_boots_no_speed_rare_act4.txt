@@ -1,0 +1,15 @@
+Item Class: Boots
+Rarity: Rare
+Iron March
+Plated Sabatons
+--------
+Armour: 104
+--------
+Requires: Level 36, 58 Str
+--------
+Item Level: 38
+--------
++61 to maximum Life
++34% to Fire Resistance
++31% to Lightning Resistance
++19 to Strength

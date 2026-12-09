@@ -1,0 +1,14 @@
+Item Class: Rings
+Rarity: Unique
+Starlit Promise
+Iron Ring
+--------
+Requires: Level 25
+--------
+Item Level: 30
+--------
+Adds 1 to 4 Physical Damage to Attacks
+--------
++30 to maximum Life
+Your Critical Hits cannot be Blocked
+Gain 10% of Damage as Extra Chaos Damage

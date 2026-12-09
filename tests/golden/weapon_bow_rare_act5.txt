@@ -1,0 +1,19 @@
+Item Class: Bows
+Rarity: Rare
+Gale Song
+Recurve Bow
+--------
+Physical Damage: 32-60
+Cold Damage: 21-34 (augmented)
+Lightning Damage: 5-80 (augmented)
+Critical Hit Chance: 5.00%
+Attacks per Second: 1.25
+--------
+Requires: Level 44, 83 Dex
+--------
+Item Level: 46
+--------
+Adds 21 to 34 Cold Damage
+Adds 5 to 80 Lightning Damage
++2 to Level of all Projectile Skills
++28% to Lightning Resistance

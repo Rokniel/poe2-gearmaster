@@ -1,0 +1,17 @@
+Item Class: Two Hand Axes
+Rarity: Rare
+Gore Cleaver
+Splitting Greataxe
+--------
+Physical Damage: 52-96 (augmented)
+Critical Hit Chance: 5.00%
+Attacks per Second: 1.10
+--------
+Requires: Level 27, 55 Str, 24 Dex
+--------
+Item Level: 29
+--------
+72% increased Physical Damage
+Adds 9 to 16 Physical Damage
++28 to Strength
++40 to Accuracy Rating

@@ -1,0 +1,14 @@
+Item Class: Sceptres
+Rarity: Magic
+Commander's Rattling Sceptre of the Legion
+--------
+Spirit: 100
+--------
+Requires: Level 20, 20 Str, 20 Int
+--------
+Item Level: 22
+--------
+Grants Skill: Purity of Fire
+--------
++2 to Level of all Minion Skills
+Minions deal 24% increased Damage

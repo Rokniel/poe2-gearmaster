@@ -1,0 +1,17 @@
+Item Class: Amulets
+Rarity: Rare
+Echo Pendant
+Amber Amulet
+--------
+Requires: Level 30
+--------
+Item Level: 33
+--------
++18 to Strength
+--------
++51 to maximum Life
++30% to Fire Resistance
++28% to Cold Resistance
++26% to Lightning Resistance
+--------
+Mirrored

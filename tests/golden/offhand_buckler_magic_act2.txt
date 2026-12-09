@@ -1,0 +1,15 @@
+Item Class: Bucklers
+Rarity: Magic
+Lacquered Wooden Buckler of the Lynx
+--------
+Block chance: 20%
+Evasion Rating: 46
+--------
+Requires: Level 11, 21 Dex
+--------
+Item Level: 13
+--------
+Grants Skill: Parry
+--------
++31 to maximum Life
++14 to Dexterity

@@ -1,0 +1,15 @@
+Item Class: Foci
+Rarity: Rare
+Rune Mind
+Woven Focus
+--------
+Energy Shield: 41 (augmented)
+--------
+Requires: Level 24, 44 Int
+--------
+Item Level: 26
+--------
+41% increased Spell Damage
++31 to maximum Energy Shield
++22% to Fire Resistance
+13% increased Cast Speed

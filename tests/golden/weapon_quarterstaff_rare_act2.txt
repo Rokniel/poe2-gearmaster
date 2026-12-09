@@ -1,0 +1,17 @@
+Item Class: Quarterstaves
+Rarity: Rare
+Frost Branch
+Gnarled Quarterstaff
+--------
+Physical Damage: 15-31
+Cold Damage: 8-14 (augmented)
+Critical Hit Chance: 10.00%
+Attacks per Second: 1.40
+--------
+Requires: Level 16, 21 Dex, 21 Int
+--------
+Item Level: 18
+--------
+Adds 8 to 14 Cold Damage
++2 to Level of all Melee Skills
+8% increased Attack Speed

@@ -1,0 +1,19 @@
+Item Class: Spears
+Rarity: Rare
+Storm Prong
+Barbed Spear
+--------
+Physical Damage: 22-41
+Lightning Damage: 4-61 (augmented)
+Critical Hit Chance: 5.00%
+Attacks per Second: 1.50
+--------
+Requires: Level 31, 37 Str, 44 Dex
+--------
+Item Level: 33
+--------
+Grants Skill: Spear Throw
+--------
+Adds 4 to 61 Lightning Damage
+14% increased Attack Speed
++22% to Cold Resistance

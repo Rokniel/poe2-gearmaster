@@ -1,0 +1,14 @@
+Item Class: Daggers
+Rarity: Magic
+Glinting Glass Shank of Skill
+--------
+Physical Damage: 4-15
+Critical Hit Chance: 6.50%
+Attacks per Second: 1.55 (augmented)
+--------
+Requires: Level 5, 8 Dex, 8 Int
+--------
+Item Level: 6
+--------
++0.84% to Critical Hit Chance
+9% increased Attack Speed

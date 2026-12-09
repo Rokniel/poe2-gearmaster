@@ -1,0 +1,18 @@
+Item Class: One Hand Swords
+Rarity: Rare
+Viper Edge
+Arming Sword
+--------
+Physical Damage: 24-42 (augmented)
+Critical Hit Chance: 7.50% (augmented)
+Attacks per Second: 1.65 (augmented)
+--------
+Requires: Level 34, 41 Str, 41 Dex
+--------
+Item Level: 36
+--------
+Adds 6 to 11 Physical Damage
+12% increased Attack Speed
++1.50% to Critical Hit Chance
++18 to Dexterity
+Leeches 5% of Physical Damage as Life

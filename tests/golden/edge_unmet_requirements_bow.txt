@@ -1,0 +1,16 @@
+Item Class: Bows
+Rarity: Rare
+Long Reach
+Dualstring Bow
+--------
+Physical Damage: 41-76 (augmented)
+Critical Hit Chance: 5.00%
+Attacks per Second: 1.20
+--------
+Requires: Level 42 (unmet), 79 (unmet) Dex
+--------
+Item Level: 40
+--------
+68% increased Physical Damage
+Adds 6 to 11 Physical Damage
++1 to Level of all Projectile Skills

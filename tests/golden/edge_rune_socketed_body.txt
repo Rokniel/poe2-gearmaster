@@ -1,0 +1,18 @@
+Item Class: Body Armours
+Rarity: Rare
+Iron Shell
+Chain Mail
+--------
+Armour: 241 (augmented)
+--------
+Requires: Level 28, 58 Str
+--------
+Sockets: S S
+--------
+Item Level: 30
+--------
++12% to Fire Resistance (rune)
+--------
++66 to maximum Life
++28% to Cold Resistance
+41% increased Armour

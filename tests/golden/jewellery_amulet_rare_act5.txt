@@ -1,0 +1,15 @@
+Item Class: Amulets
+Rarity: Rare
+Glyph Torc
+Lapis Amulet
+--------
+Requires: Level 40
+--------
+Item Level: 42
+--------
++21 to Intelligence
+--------
++2 to Level of all Spell Skills
++48 to maximum Energy Shield
++33% to Fire Resistance
++20% to Chaos Resistance

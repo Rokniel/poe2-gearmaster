@@ -1,0 +1,19 @@
+Item Class: Claws
+Rarity: Rare
+Blood Talon
+Forked Claw
+--------
+Physical Damage: 16-29 (augmented)
+Critical Hit Chance: 5.00%
+Attacks per Second: 1.60
+--------
+Requires: Level 20, 30 Dex
+--------
+Item Level: 22
+--------
+Grants 4 Life per Enemy Hit
+--------
+41% increased Physical Damage
+Adds 2 to 4 Physical Damage
++21 to maximum Life
++11% to Lightning Resistance
