@@ -1,0 +1,396 @@
+mod ai;
+mod client_log;
+mod oauth;
+mod secrets;
+
+use ai::{discover_local_models, run_ai_coach, AIProviderConfig, CoachRequestPayload, CoachResponse};
+use client_log::{detect_poe2_client_log, poll_log_updates, read_initial_context, GameContext};
+use oauth::start_chatgpt_oauth_flow;
+use secrets::{clear_chatgpt_tokens, get_secret_status, set_secret, SecretStatus};
+use std::path::PathBuf;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex};
+use tauri::{
+    menu::{Menu, MenuItem},
+    tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent},
+    AppHandle, Emitter, LogicalSize, Manager, State,
+};
+use tauri_plugin_global_shortcut::{GlobalShortcutExt, ShortcutState};
+use tauri_plugin_opener::OpenerExt;
+
+struct AppRuntimeState {
+    auto_watch_clipboard: Arc<AtomicBool>,
+    game_context: Arc<Mutex<GameContext>>,
+    custom_log_path: Arc<Mutex<Option<PathBuf>>>,
+}
+
+fn looks_like_poe2_item(text: &str) -> bool {
+    text.len() >= 20
+        && (text.contains("Item Class:") || text.contains("Rarity:"))
+        && text.contains("--------")
+}
+
+fn read_system_clipboard() -> Option<String> {
+    let mut cb = arboard::Clipboard::new().ok()?;
+    cb.get_text().ok()
+}
+
+#[tauri::command]
+fn read_clipboard_item() -> Option<String> {
+    read_system_clipboard()
+}
+
+#[tauri::command]
+fn set_auto_watch_clipboard(enabled: bool, state: State<AppRuntimeState>) {
+    state.auto_watch_clipboard.store(enabled, Ordering::Relaxed);
+}
+
+#[tauri::command]
+fn get_game_context(state: State<AppRuntimeState>) -> GameContext {
+    state
+        .game_context
+        .lock()
+        .map(|g| g.clone())
+        .unwrap_or_default()
+}
+
+#[tauri::command]
+fn set_client_log_path(
+    app: AppHandle,
+    path: String,
+    state: State<AppRuntimeState>,
+) -> Result<GameContext, String> {
+    let trimmed = path.trim();
+    let target = if trimmed.is_empty() {
+        detect_poe2_client_log()
+    } else {
+        let pb = PathBuf::from(trimmed);
+        if !pb.is_file() {
+            return Err(format!("File not found: {trimmed}"));
+        }
+        Some(pb)
+    };
+
+    if let Ok(mut guard) = state.custom_log_path.lock() {
+        *guard = target.clone();
+    }
+
+    let fresh = match target {
+        Some(p) => read_initial_context(&p).0,
+        None => GameContext::default(),
+    };
+
+    if let Ok(mut ctx_guard) = state.game_context.lock() {
+        *ctx_guard = fresh.clone();
+    }
+    let _ = app.emit("poe2-game-context", fresh.clone());
+    Ok(fresh)
+}
+
+#[tauri::command]
+fn set_display_mode(app: AppHandle, mode: String) -> Result<(), String> {
+    let win = app
+        .get_webview_window("main")
+        .ok_or_else(|| "Main window not found".to_string())?;
+
+    if mode == "companion" {
+        win.set_ignore_cursor_events(false).map_err(|e| e.to_string())?;
+        win.set_always_on_top(false).map_err(|e| e.to_string())?;
+        win.set_decorations(true).map_err(|e| e.to_string())?;
+        win.set_size(LogicalSize::new(1120.0, 760.0))
+            .map_err(|e| e.to_string())?;
+        win.show().map_err(|e| e.to_string())?;
+        let _ = win.set_focus();
+    } else {
+        win.set_decorations(false).map_err(|e| e.to_string())?;
+        win.set_always_on_top(true).map_err(|e| e.to_string())?;
+        win.set_size(LogicalSize::new(440.0, 660.0))
+            .map_err(|e| e.to_string())?;
+        win.show().map_err(|e| e.to_string())?;
+    }
+    Ok(())
+}
+
+#[tauri::command]
+fn set_click_through(app: AppHandle, enabled: bool) -> Result<(), String> {
+    let win = app
+        .get_webview_window("main")
+        .ok_or_else(|| "Main window not found".to_string())?;
+    win.set_ignore_cursor_events(enabled)
+        .map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+fn hide_window(app: AppHandle) -> Result<(), String> {
+    let win = app
+        .get_webview_window("main")
+        .ok_or_else(|| "Main window not found".to_string())?;
+    win.hide().map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+fn show_window(app: AppHandle, focus: bool) -> Result<(), String> {
+    let win = app
+        .get_webview_window("main")
+        .ok_or_else(|| "Main window not found".to_string())?;
+    win.show().map_err(|e| e.to_string())?;
+    if focus {
+        let _ = win.set_focus();
+    }
+    Ok(())
+}
+
+#[tauri::command]
+fn save_api_key(provider: String, key: String) -> Result<SecretStatus, String> {
+    let secret_key = match provider.as_str() {
+        "openai_api" => "openai_api_key",
+        "gemini_api" => "gemini_api_key",
+        "anthropic_api" => "anthropic_api_key",
+        _ => return Err(format!("Unsupported API key provider: {provider}")),
+    };
+    set_secret(secret_key, &key)?;
+    Ok(get_secret_status())
+}
+
+#[tauri::command]
+fn get_secrets_status() -> SecretStatus {
+    get_secret_status()
+}
+
+#[tauri::command]
+async fn sign_in_with_chatgpt(app: AppHandle, client_id: String) -> Result<SecretStatus, String> {
+    let app_clone = app.clone();
+    start_chatgpt_oauth_flow(client_id, move |url| {
+        app_clone
+            .opener()
+            .open_url(url, None::<&str>)
+            .map_err(|e| format!("Failed to open browser: {e}"))
+    })
+    .await?;
+    Ok(get_secret_status())
+}
+
+#[tauri::command]
+fn sign_out_chatgpt() -> Result<SecretStatus, String> {
+    clear_chatgpt_tokens()?;
+    Ok(get_secret_status())
+}
+
+#[tauri::command]
+async fn ask_ai_coach(config: AIProviderConfig, payload: CoachRequestPayload) -> CoachResponse {
+    run_ai_coach(config, payload).await
+}
+
+#[tauri::command]
+async fn list_local_models(base_url: String) -> Result<Vec<String>, String> {
+    discover_local_models(base_url).await
+}
+
+fn register_default_hotkeys(app: &AppHandle) {
+    let shortcuts = [
+        ("Alt+D", "hotkey-inspect"),
+        ("Alt+E", "hotkey-pin-equipped"),
+        ("Alt+Q", "hotkey-ask-coach"),
+        ("Alt+Shift+M", "hotkey-toggle-mode"),
+        ("Alt+G", "hotkey-toggle-visibility"),
+    ];
+
+    for (combo, event_name) in shortcuts {
+        let evt = event_name.to_string();
+        let _ = app
+            .global_shortcut()
+            .on_shortcut(combo, move |app_handle, _shortcut, event| {
+                if event.state == ShortcutState::Pressed {
+                    if evt == "hotkey-toggle-visibility" {
+                        if let Some(win) = app_handle.get_webview_window("main") {
+                            if win.is_visible().unwrap_or(false) {
+                                let _ = win.hide();
+                            } else {
+                                let _ = win.show();
+                            }
+                        }
+                        return;
+                    }
+
+                    let clipboard_text = read_system_clipboard();
+                    if evt == "hotkey-inspect" || evt == "hotkey-ask-coach" {
+                        if let Some(win) = app_handle.get_webview_window("main") {
+                            let _ = win.show();
+                        }
+                    }
+                    let _ = app_handle.emit(&evt, clipboard_text);
+                }
+            });
+    }
+}
+
+fn start_passive_clipboard_watcher(app: AppHandle, auto_watch: Arc<AtomicBool>) {
+    std::thread::spawn(move || {
+        let mut last_seen = String::new();
+        loop {
+            std::thread::sleep(std::time::Duration::from_millis(350));
+            if !auto_watch.load(Ordering::Relaxed) {
+                continue;
+            }
+            if let Some(text) = read_system_clipboard() {
+                if text != last_seen && looks_like_poe2_item(&text) {
+                    last_seen = text.clone();
+                    if let Some(win) = app.get_webview_window("main") {
+                        let _ = win.show();
+                    }
+                    let _ = app.emit("poe2-clipboard-item", text);
+                }
+            }
+        }
+    });
+}
+
+fn start_client_log_watcher(
+    app: AppHandle,
+    shared_ctx: Arc<Mutex<GameContext>>,
+    custom_path: Arc<Mutex<Option<PathBuf>>>,
+) {
+    std::thread::spawn(move || {
+        let mut active_path: Option<PathBuf> = None;
+        let mut offset: u64 = 0;
+
+        loop {
+            let desired_path = custom_path
+                .lock()
+                .ok()
+                .and_then(|g| g.clone())
+                .or_else(detect_poe2_client_log);
+
+            if desired_path != active_path {
+                active_path = desired_path.clone();
+                if let Some(ref p) = active_path {
+                    let (initial, new_offset) = read_initial_context(p);
+                    offset = new_offset;
+                    if let Ok(mut g) = shared_ctx.lock() {
+                        *g = initial.clone();
+                    }
+                    let _ = app.emit("poe2-game-context", initial);
+                }
+            } else if let Some(ref p) = active_path {
+                let mut current = shared_ctx
+                    .lock()
+                    .map(|g| g.clone())
+                    .unwrap_or_default();
+                if poll_log_updates(p, &mut offset, &mut current) {
+                    if let Ok(mut g) = shared_ctx.lock() {
+                        *g = current.clone();
+                    }
+                    let _ = app.emit("poe2-game-context", current);
+                }
+            }
+
+            std::thread::sleep(std::time::Duration::from_millis(600));
+        }
+    });
+}
+
+#[cfg_attr(mobile, tauri::mobile_entry_point)]
+pub fn run() {
+    let auto_watch = Arc::new(AtomicBool::new(true));
+    let game_context = Arc::new(Mutex::new(GameContext::default()));
+    let custom_log_path = Arc::new(Mutex::new(None));
+
+    let runtime_state = AppRuntimeState {
+        auto_watch_clipboard: Arc::clone(&auto_watch),
+        game_context: Arc::clone(&game_context),
+        custom_log_path: Arc::clone(&custom_log_path),
+    };
+
+    tauri::Builder::default()
+        .plugin(tauri_plugin_global_shortcut::Builder::new().build())
+        .plugin(tauri_plugin_opener::init())
+        .manage(runtime_state)
+        .setup(move |app| {
+            // System tray setup with explicit app icon
+            let show_item =
+                MenuItem::with_id(app, "show", "Show / Hide GearMaster (Alt+G)", true, None::<&str>)?;
+            let toggle_mode_item = MenuItem::with_id(
+                app,
+                "toggle_mode",
+                "Toggle Overlay / Companion Mode (Alt+Shift+M)",
+                true,
+                None::<&str>,
+            )?;
+            let quit_item =
+                MenuItem::with_id(app, "quit", "Quit PoE2 GearMaster", true, None::<&str>)?;
+            let menu = Menu::with_items(app, &[&show_item, &toggle_mode_item, &quit_item])?;
+
+            let mut tray_builder = TrayIconBuilder::new()
+                .menu(&menu)
+                .tooltip("PoE2 GearMaster (Alt+G to toggle)")
+                .on_menu_event(|app, event| match event.id.as_ref() {
+                    "show" => {
+                        if let Some(win) = app.get_webview_window("main") {
+                            if win.is_visible().unwrap_or(false) {
+                                let _ = win.hide();
+                            } else {
+                                let _ = win.show();
+                            }
+                        }
+                    }
+                    "toggle_mode" => {
+                        let _ = app.emit("hotkey-toggle-mode", Option::<String>::None);
+                    }
+                    "quit" => {
+                        app.exit(0);
+                    }
+                    _ => {}
+                })
+                .on_tray_icon_event(|tray, event| {
+                    if let TrayIconEvent::Click {
+                        button: MouseButton::Left,
+                        button_state: MouseButtonState::Up,
+                        ..
+                    } = event
+                    {
+                        let app = tray.app_handle();
+                        if let Some(win) = app.get_webview_window("main") {
+                            if win.is_visible().unwrap_or(false) {
+                                let _ = win.hide();
+                            } else {
+                                let _ = win.show();
+                                let _ = win.set_focus();
+                            }
+                        }
+                    }
+                });
+
+            if let Some(icon) = app.default_window_icon() {
+                tray_builder = tray_builder.icon(icon.clone());
+            }
+            let _tray = tray_builder.build(app)?;
+
+            register_default_hotkeys(app.handle());
+            start_passive_clipboard_watcher(app.handle().clone(), Arc::clone(&auto_watch));
+            start_client_log_watcher(
+                app.handle().clone(),
+                Arc::clone(&game_context),
+                Arc::clone(&custom_log_path),
+            );
+
+            Ok(())
+        })
+        .invoke_handler(tauri::generate_handler![
+            read_clipboard_item,
+            set_auto_watch_clipboard,
+            get_game_context,
+            set_client_log_path,
+            set_display_mode,
+            set_click_through,
+            hide_window,
+            show_window,
+            save_api_key,
+            get_secrets_status,
+            sign_in_with_chatgpt,
+            sign_out_chatgpt,
+            ask_ai_coach,
+            list_local_models,
+        ])
+        .run(tauri::generate_context!())
+        .expect("error while running PoE2 GearMaster");
+}

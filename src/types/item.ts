@@ -1,0 +1,211 @@
+export type ItemRarity = 'Normal' | 'Magic' | 'Rare' | 'Unique' | 'Currency' | 'Gem' | 'Unknown';
+
+export type EquipSlot =
+  | 'weapon'
+  | 'offhand'
+  | 'helmet'
+  | 'body'
+  | 'gloves'
+  | 'boots'
+  | 'amulet'
+  | 'ring'
+  | 'belt'
+  | 'charm'
+  | 'flask'
+  | 'jewel'
+  | 'other';
+
+export type EquippedSlotKey =
+  | 'weapon1'
+  | 'offhand1'
+  | 'weapon2'
+  | 'offhand2'
+  | 'helmet'
+  | 'body'
+  | 'gloves'
+  | 'boots'
+  | 'amulet'
+  | 'ring1'
+  | 'ring2'
+  | 'belt';
+
+export type WeaponSet = 1 | 2;
+
+export type ModKind = 'implicit' | 'explicit' | 'rune' | 'enchant' | 'fractured' | 'crafted';
+
+export type AffixType = 'prefix' | 'suffix' | 'implicit' | 'unknown';
+
+export interface ParsedMod {
+  raw: string;
+  text: string; // normalized text without (min-max) roll range noise
+  kind: ModKind;
+  affixType: AffixType;
+  tier?: number;
+  name?: string;
+  tags: string[];
+  values: number[];
+}
+
+export interface DamageRange {
+  min: number;
+  max: number;
+}
+
+export interface ItemProperties {
+  quality: number;
+  physicalDamage?: DamageRange;
+  elementalDamages: DamageRange[];
+  fireDamage?: DamageRange;
+  coldDamage?: DamageRange;
+  lightningDamage?: DamageRange;
+  chaosDamage?: DamageRange;
+  critChance?: number;
+  attacksPerSecond?: number;
+  reloadTime?: number;
+  armour: number;
+  evasion: number;
+  energyShield: number;
+  blockChance: number;
+  spirit: number;
+}
+
+export interface ItemRequirements {
+  level: number;
+  str: number;
+  dex: number;
+  int: number;
+}
+
+export interface ParsedItem {
+  id: string;
+  rawText: string;
+  itemClass: string;
+  slot: EquipSlot;
+  isWeapon: boolean;
+  isTwoHanded: boolean;
+  isCasterWeapon: boolean;
+  isArmour: boolean;
+  isJewellery: boolean;
+  rarity: ItemRarity;
+  name: string;
+  baseType: string;
+  itemLevel: number;
+  sockets: number;
+  properties: ItemProperties;
+  requirements: ItemRequirements;
+  mods: ParsedMod[];
+  corrupted: boolean;
+  unidentified: boolean;
+  hasAdvancedModInfo: boolean;
+  parsedAt: number;
+}
+
+export interface DerivedStats {
+  pDps: number;
+  eDps: number;
+  cDps: number;
+  totalDps: number;
+  avgHit: number;
+  totalDefense: number;
+  totalLife: number; // flat life + life from strength (2 per str in PoE 2)
+  flatLife: number;
+  flatMana: number;
+  flatEnergyShield: number;
+  flatSpirit: number;
+  fireRes: number;
+  coldRes: number;
+  lightningRes: number;
+  chaosRes: number;
+  totalElementalRes: number;
+  totalAllRes: number;
+  movementSpeed: number;
+  attackSpeedPct: number;
+  castSpeedPct: number;
+  spellDamagePct: number;
+  elementalDamagePct: number;
+  physicalDamagePct: number;
+  minionDamagePct: number;
+  critChancePct: number;
+  critBonusPct: number;
+  plusSkillLevels: number;
+  plusSpellLevels: number;
+  plusMeleeLevels: number;
+  plusProjectileLevels: number;
+  plusMinionLevels: number;
+  totalAttributes: number;
+  strength: number;
+  dexterity: number;
+  intelligence: number;
+  rarityFindPct: number;
+  lifeRegen: number;
+  lifeOnKill: number;
+  manaRegenPct: number;
+  leechPct: number;
+  openPrefixes: number | null; // null when cannot determine
+  openSuffixes: number | null;
+  estimatedOpenAffixes: number;
+  explicitCount: number;
+  maxExplicitAffixes: number;
+  emptySockets: number;
+}
+
+export type Grade = 'S' | 'A' | 'B' | 'C' | 'D';
+
+export type CalloutSeverity = 'gem' | 'good' | 'craft' | 'warning' | 'trap';
+
+export interface EvalCallout {
+  severity: CalloutSeverity;
+  title: string;
+  detail: string;
+}
+
+export interface ModContribution {
+  text: string;
+  impact: 'high' | 'medium' | 'low' | 'neutral';
+  reason: string;
+  score: number;
+}
+
+export interface ItemEvaluation {
+  item: ParsedItem;
+  stats: DerivedStats;
+  profileId: string;
+  profileName: string;
+  score: number; // 0 - 100
+  grade: Grade;
+  verdict: string;
+  summary: string;
+  levelBenchmarkLabel: string;
+  callouts: EvalCallout[];
+  modContributions: ModContribution[];
+  craftingAdvice: string[];
+}
+
+export interface StatDelta {
+  key: string;
+  label: string;
+  equippedValue: number;
+  candidateValue: number;
+  delta: number;
+  deltaPct?: number;
+  unit?: string;
+  sentiment: 'upgrade' | 'downgrade' | 'neutral';
+}
+
+export type UpgradeVerdict =
+  | 'Strong Upgrade'
+  | 'Upgrade'
+  | 'Sidegrade / Situational'
+  | 'Craft Potential'
+  | 'Downgrade';
+
+export interface ComparisonResult {
+  equipped: ItemEvaluation;
+  candidate: ItemEvaluation;
+  scoreDelta: number;
+  verdict: UpgradeVerdict;
+  headline: string;
+  deltas: StatDelta[];
+  warnings: string[];
+  highlights: string[];
+}

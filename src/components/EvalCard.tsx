@@ -1,0 +1,266 @@
+import React from 'react';
+import {
+  AlertTriangle,
+  Flame,
+  Hammer,
+  Shield,
+  Sparkles,
+  Swords,
+  CheckCircle2,
+  XCircle,
+} from 'lucide-react';
+import { CalloutSeverity, Grade, ItemEvaluation, ItemRarity } from '../types/item';
+
+const GRADE_STYLES: Record<Grade, string> = {
+  S: 'bg-amber-500/20 text-amber-300 border-amber-400/60 shadow-[0_0_16px_rgba(245,158,11,0.25)]',
+  A: 'bg-emerald-500/20 text-emerald-300 border-emerald-400/50',
+  B: 'bg-sky-500/20 text-sky-300 border-sky-400/50',
+  C: 'bg-stone-700/60 text-stone-300 border-stone-500/50',
+  D: 'bg-rose-950/60 text-rose-300 border-rose-500/40',
+};
+
+const RARITY_TEXT: Record<ItemRarity, string> = {
+  Normal: 'text-stone-200',
+  Magic: 'text-sky-400',
+  Rare: 'text-amber-300',
+  Unique: 'text-orange-400',
+  Currency: 'text-yellow-200',
+  Gem: 'text-teal-300',
+  Unknown: 'text-stone-300',
+};
+
+const CALLOUT_STYLE: Record<CalloutSeverity, { box: string; icon: React.ReactNode }> = {
+  gem: {
+    box: 'bg-amber-500/12 border-amber-400/40 text-amber-200',
+    icon: <Sparkles className="w-3.5 h-3.5 text-amber-400 shrink-0 mt-0.5" />,
+  },
+  good: {
+    box: 'bg-emerald-500/10 border-emerald-500/35 text-emerald-200',
+    icon: <CheckCircle2 className="w-3.5 h-3.5 text-emerald-400 shrink-0 mt-0.5" />,
+  },
+  craft: {
+    box: 'bg-violet-500/12 border-violet-400/40 text-violet-200',
+    icon: <Hammer className="w-3.5 h-3.5 text-violet-400 shrink-0 mt-0.5" />,
+  },
+  warning: {
+    box: 'bg-orange-500/12 border-orange-400/35 text-orange-200',
+    icon: <AlertTriangle className="w-3.5 h-3.5 text-orange-400 shrink-0 mt-0.5" />,
+  },
+  trap: {
+    box: 'bg-rose-500/12 border-rose-400/40 text-rose-200',
+    icon: <XCircle className="w-3.5 h-3.5 text-rose-400 shrink-0 mt-0.5" />,
+  },
+};
+
+interface EvalCardProps {
+  evaluation: ItemEvaluation;
+  compact?: boolean;
+}
+
+export const EvalCard: React.FC<EvalCardProps> = ({ evaluation, compact = false }) => {
+  const { item, stats, score, grade, verdict, levelBenchmarkLabel, callouts, modContributions, craftingAdvice } =
+    evaluation;
+
+  return (
+    <div className="space-y-3">
+      {/* Item Header + Grade Badge */}
+      <div className="flex items-start justify-between gap-3">
+        <div className="min-w-0">
+          <div className="flex items-center gap-1.5 text-[11px] uppercase tracking-wider text-stone-400">
+            <span>{item.itemClass}</span>
+            <span>•</span>
+            <span>iLvl {item.itemLevel}</span>
+            {item.requirements.level > 1 && (
+              <>
+                <span>•</span>
+                <span>Req Lv.{item.requirements.level}</span>
+              </>
+            )}
+            {item.sockets > 0 && (
+              <>
+                <span>•</span>
+                <span className="text-amber-300/90">{item.sockets} Socket{item.sockets > 1 ? 's' : ''}</span>
+              </>
+            )}
+          </div>
+          <h2 className={`font-semibold truncate ${compact ? 'text-sm' : 'text-base'} ${RARITY_TEXT[item.rarity]}`}>
+            {item.name}
+          </h2>
+          {item.baseType !== item.name && (
+            <div className="text-xs text-stone-400 truncate">{item.baseType}</div>
+          )}
+        </div>
+
+        <div
+          className={`flex flex-col items-center justify-center rounded-lg border px-2.5 py-1 shrink-0 ${GRADE_STYLES[grade]}`}
+        >
+          <span className="text-lg font-bold leading-none">{grade}</span>
+          <span className="text-[10px] font-medium opacity-85">{score}/100</span>
+        </div>
+      </div>
+
+      {/* Verdict bar */}
+      <div className="rounded-lg bg-stone-900/90 border border-stone-800 px-3 py-2">
+        <div className="text-xs font-semibold text-stone-100">{verdict}</div>
+        <div className="text-[11px] text-stone-400 mt-0.5">{levelBenchmarkLabel}</div>
+      </div>
+
+      {/* Key Derived Metrics Grid */}
+      <div className="grid grid-cols-2 sm:grid-cols-3 gap-1.5">
+        {item.isWeapon && !item.isCasterWeapon && stats.totalDps > 0 && (
+          <MetricChip
+            icon={<Swords className="w-3.5 h-3.5 text-amber-400" />}
+            label="Weapon DPS"
+            value={`${stats.totalDps}`}
+            sub={`${stats.pDps}p / ${stats.eDps}e`}
+          />
+        )}
+        {stats.plusSkillLevels > 0 && (
+          <MetricChip
+            icon={<Sparkles className="w-3.5 h-3.5 text-amber-300" />}
+            label="+Skill Levels"
+            value={`+${stats.plusSkillLevels}`}
+          />
+        )}
+        {stats.totalLife > 0 && (
+          <MetricChip
+            icon={<Flame className="w-3.5 h-3.5 text-rose-400" />}
+            label="Effective Life"
+            value={`+${stats.totalLife}`}
+            sub={stats.strength > 0 ? `${stats.flatLife} + ${stats.strength} Str` : undefined}
+          />
+        )}
+        {stats.totalElementalRes > 0 && (
+          <MetricChip
+            icon={<Shield className="w-3.5 h-3.5 text-sky-400" />}
+            label="Ele Res"
+            value={`${stats.totalElementalRes}%`}
+            sub={`F:${stats.fireRes} C:${stats.coldRes} L:${stats.lightningRes}`}
+          />
+        )}
+        {stats.movementSpeed > 0 && (
+          <MetricChip label="Move Speed" value={`+${stats.movementSpeed}%`} />
+        )}
+        {stats.flatSpirit > 0 && (
+          <MetricChip label="Spirit" value={`+${stats.flatSpirit}`} />
+        )}
+        {stats.totalDefense > 0 && item.isArmour && (
+          <MetricChip
+            label="Base Def"
+            value={`${stats.totalDefense}`}
+            sub={[
+              item.properties.armour ? `AR ${item.properties.armour}` : '',
+              item.properties.evasion ? `EV ${item.properties.evasion}` : '',
+              item.properties.energyShield ? `ES ${item.properties.energyShield}` : '',
+            ]
+              .filter(Boolean)
+              .join(' / ')}
+          />
+        )}
+        {stats.castSpeedPct > 0 && (
+          <MetricChip label="Cast Speed" value={`+${stats.castSpeedPct}%`} />
+        )}
+        {stats.spellDamagePct > 0 && (
+          <MetricChip label="Spell Dmg" value={`+${Math.round(stats.spellDamagePct)}%`} />
+        )}
+        {stats.minionDamagePct > 0 && (
+          <MetricChip label="Minion Dmg" value={`+${stats.minionDamagePct}%`} />
+        )}
+        {stats.estimatedOpenAffixes > 0 && !item.corrupted && item.rarity !== 'Unique' && (
+          <MetricChip
+            label="Open Affixes"
+            value={
+              stats.openPrefixes !== null && stats.openSuffixes !== null
+                ? `${stats.openPrefixes}P / ${stats.openSuffixes}S`
+                : `~${stats.estimatedOpenAffixes}`
+            }
+          />
+        )}
+      </div>
+
+      {/* Smart Callouts (Gems / Crafts / Traps) */}
+      {callouts.length > 0 && (
+        <div className="space-y-1.5">
+          {(compact ? callouts.slice(0, 3) : callouts).map((c, idx) => {
+            const st = CALLOUT_STYLE[c.severity];
+            return (
+              <div
+                key={idx}
+                className={`flex items-start gap-2 rounded-md border px-2.5 py-1.5 text-xs ${st.box}`}
+              >
+                {st.icon}
+                <div>
+                  <span className="font-semibold">{c.title}</span>
+                  <p className="text-[11px] opacity-85 leading-snug mt-0.5">{c.detail}</p>
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      )}
+
+      {/* Detailed Mod Impact Breakdown (shown in Companion Mode or full view) */}
+      {!compact && modContributions.length > 0 && (
+        <div className="rounded-lg border border-stone-800 bg-stone-950/60 p-2.5 space-y-1.5">
+          <div className="text-[11px] font-semibold uppercase tracking-wider text-stone-400">
+            Modifier Breakdown
+          </div>
+          <div className="space-y-1">
+            {modContributions.map((m, i) => (
+              <div
+                key={i}
+                className="flex items-start justify-between gap-2 text-xs py-0.5 border-b border-stone-800/60 last:border-0"
+              >
+                <span
+                  className={
+                    m.impact === 'high'
+                      ? 'text-amber-200 font-medium'
+                      : m.impact === 'medium'
+                        ? 'text-stone-200'
+                        : 'text-stone-500'
+                  }
+                >
+                  {m.text}
+                </span>
+                <span className="text-[10px] text-stone-400 text-right shrink-0 max-w-[45%]">
+                  {m.reason}
+                </span>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+
+      {/* Crafting Tips */}
+      {!compact && craftingAdvice.length > 0 && (
+        <div className="rounded-lg border border-violet-500/30 bg-violet-950/20 p-2.5 space-y-1">
+          <div className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider text-violet-300">
+            <Hammer className="w-3.5 h-3.5" />
+            Crafting Potential
+          </div>
+          {craftingAdvice.map((tip, i) => (
+            <p key={i} className="text-xs text-violet-100/90 leading-snug">
+              • {tip}
+            </p>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+};
+
+const MetricChip: React.FC<{
+  icon?: React.ReactNode;
+  label: string;
+  value: string;
+  sub?: string;
+}> = ({ icon, label, value, sub }) => (
+  <div className="rounded-md bg-stone-900/80 border border-stone-800/90 px-2 py-1.5">
+    <div className="flex items-center gap-1 text-[10px] text-stone-400">
+      {icon}
+      <span className="truncate">{label}</span>
+    </div>
+    <div className="text-xs font-semibold text-stone-100 mt-0.5">{value}</div>
+    {sub && <div className="text-[10px] text-stone-500 truncate">{sub}</div>}
+  </div>
+);
