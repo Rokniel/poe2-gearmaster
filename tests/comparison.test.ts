@@ -311,6 +311,19 @@ Item Level: 30
     expect(cmp.deltas.find((d) => d.key === 'castSpeed')!.delta).toBe(-5);
   });
 
+  it("compares a chaos caster's weapons on spell and chaos damage, not elemental damage", () => {
+    const wand = (mod: string) =>
+      parse(`Item Class: Wands
+Rarity: Magic
+Plain Wand
+--------
+Item Level: 30
+--------
+${mod}`);
+    const cmp = compareFor(getProfileById('playstyle_chaos_dot'), 30, wand('40% increased Chaos Damage'), wand('40% increased Cold Damage'));
+    expect(cmp.deltas.find((d) => d.key === 'spellDmg')).toMatchObject({ label: 'Spell / Chaos Damage %', delta: -40 });
+  });
+
   it('caps a unique that loses most of the weapon DPS at Trade-off', () => {
     const rare = parse(`Item Class: Daggers
 Rarity: Rare

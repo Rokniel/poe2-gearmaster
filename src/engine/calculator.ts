@@ -212,7 +212,7 @@ export function calculateDerivedStats(item: ParsedItem): DerivedStats {
     if ((m = t.match(/(\d+)%\s+more (?:Spell|Fire|Cold|Lightning|Chaos|Elemental) Damage/i))) {
       moreSpellDamagePct += Number(m[1]);
     }
-    if ((m = t.match(/(\d+)%\s+increased (?:Elemental |Physical |Fire |Cold |Lightning )?Damage with Attacks|(\d+)%\s+increased Attack Damage/i))) {
+    if ((m = t.match(/(\d+)%\s+increased (?:Elemental |Physical |Fire |Cold |Lightning |Chaos )?Damage with Attacks|(\d+)%\s+increased Attack Damage/i))) {
       attackDamagePct += Number(m[1] ?? m[2]);
     } else if ((m = t.match(/(\d+)%\s+increased (?:Elemental|Fire|Cold|Lightning) Damage/i))) {
       elementalDamagePct += Number(m[1]);

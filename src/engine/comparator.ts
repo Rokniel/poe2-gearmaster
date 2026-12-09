@@ -12,6 +12,7 @@ import {
   getUnmetAttributeLabels,
   getUnmetRequirementLabels,
 } from './evaluator';
+import { damageTypeOf, typedSpellDamagePct } from './buildSetup';
 
 function makeDelta(
   key: string,
@@ -196,9 +197,10 @@ export function compareEvaluations(
     pushIf(makeDelta('pDps', 'Physical DPS', eq.pDps, ca.pDps, ' pDPS'));
     pushIf(makeDelta('eDps', 'Elemental DPS', eq.eDps, ca.eDps, ' eDPS'));
   } else if (equipped.item.isCasterWeapon || candidate.item.isCasterWeapon) {
-    // A displaced focus's spell stats belong to the equipped side too.
-    const offSpell = (off?.spellDamagePct ?? 0) + (off?.elementalDamagePct ?? 0);
-    pushIf(makeDelta('spellDmg', 'Spell / Ele Damage %', eq.spellDamagePct + eq.elementalDamagePct + offSpell, ca.spellDamagePct + ca.elementalDamagePct, '%'));
+    // A displaced focus's spell stats belong to the equipped side too. Typed damage is the build's own.
+    const spellDmg = (s: typeof eq) => s.spellDamagePct + typedSpellDamagePct(s, profile);
+    const label = damageTypeOf(profile) === 'chaos' ? 'Spell / Chaos Damage %' : 'Spell / Ele Damage %';
+    pushIf(makeDelta('spellDmg', label, spellDmg(eq) + (off ? spellDmg(off) : 0), spellDmg(ca), '%'));
     pushIf(makeDelta('castSpeed', 'Cast Speed', eq.castSpeedPct + (off?.castSpeedPct ?? 0), ca.castSpeedPct, '%'));
   }
   // Minion damage rolls on attack weapons (talisman implicits), caster weapons and jewellery alike.
