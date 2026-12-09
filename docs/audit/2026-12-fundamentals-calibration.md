@@ -55,14 +55,15 @@ Game facts marked *unverified for 1.0* come from 0.x sources and are not quoted 
 | K2 | Caster/minion weapons ignored profile weights; staff levels divided by 4 from Act 1; ally damage unscored; 1.0 "more" spell-damage prefixes unparsed. | Weights applied (normalised); level-aware references (34/24/12 points for damage/levels/cast); "more" kept as its own provisional term, not ×1.5 of increased. |
 | K3 | Body/belt/focus graded C–D for good items; boots doctrine inconsistent. | Life and single-resistance budgets per level (H 15/24/48/75/105/130/145, E 8/10/18/23/28/33/38); boots movement points 0/14/18/22/40/52 at 0/10/15/20/25/30%; 0-MS boots capped at 67 (B). |
 | K4 | Quivers: two useful lines → D; full quiver → S. | Flat and bow-damage references per level, expected-arrow term counted once. |
-| K5 | Keep for Trade/Alts missed signature items (+2 Minion sceptre, 25%+ MS boots, +3 Melee mace) and suggested alt "upgrades" worse than what the alt wears. | Signature rules; alt upgrade needs as-is ≥58 and delta ≥5. |
+| K5 | Keep for Trade/Alts missed signature items (+2 Minion sceptre, 25%+ MS boots, +3 Melee mace) and suggested alt "upgrades" worse than what the alt wears. | Archetype scan at the item's natural level (bar 70 and +18 over the current build) instead of per-item signature rules; alt upgrade compares against the alt's equipped item at one level and needs as-is ≥58 and delta ≥5. |
 | K6 | Top-tier mana flasks flagged outdated. | Recovery compared against the best base available at the level. |
-| K7 | Jewels keyword-only: three minimum rolls scored 81/A + Keep. | Magic bonus 18→8; generic jewel Keep suppressed unless 4 explicits and 3 matching (roll-quality tables deferred). |
+| K7 | Jewels keyword-only: three minimum rolls scored 81/A + Keep. | Craft bonuses removed (scored as-is; craft upside shows only in advice); generic jewel Keep suppressed unless 4 explicits and 3 matching; charm role bases −8 and unrecognised text 0. Roll-quality tables deferred. |
 | K8 | Movement speed, chaos resistance and mana weights shown to users but unused. | Wired. |
 | K9 | Verdict, callouts and craft plan disagreed ("Mostly Filler" + "huge multiplier"; C + "Exalt Worthy"). | One as-is score drives the grade; the craft plan never sits above the grade. |
 | K10 | Crossbow reload ignored. | **Deferred** — scored as burst DPS and labelled so. |
-| K11 | Ascendancy twists: Smith of Kitava fire multiplier; Disciple of Varashta (Staff + Focus); Ritualist third ring. | Varashta keeps a focus beside a staff; Ritualist and finer ascendancy slots deferred. |
-| K12 | `Witch Hunter` spelling; Master-at-Arms is not playable at launch (post-launch update). | Spelling fixed with migration; Master-at-Arms labelled "post-launch". |
+| K11 | Ascendancy twists: Smith of Kitava fire multiplier; Invoker Spirit; Disciple of Varashta (Staff + Focus); Ritualist third ring. | Smith Fire Res ×2 (Coal Stoker grants Cold and Lightning at 50%, poe2db); Invoker ignores Spirit on gear ("Cannot gain Spirit from Equipment"); Varashta keeps a focus beside a staff when pinning; Ritualist and finer ascendancy slots deferred. |
+| K12 | `Witch Hunter` spelling; Master-at-Arms availability at launch disputed. | `Witchhunter` (poe2db spelling), with migration of saved characters, custom profiles and overrides. Master-at-Arms kept and noted as "launch availability unconfirmed": poe2db lists no Duelist ascendancies yet, so neither claim could be verified. |
+| K13 | Found by the golden suite: strong foci graded C (spell damage on the amulet scale, no Life to roll); staff skill-level points saturated at +4. | Foci measured against the one-hand caster reference with a smaller budget; staff level cap 48. |
 
 ## 3. Missing high-value mods
 
@@ -75,21 +76,36 @@ Game facts marked *unverified for 1.0* come from 0.x sources and are not quoted 
 
 ## 4. Nice-to-haves
 
-Verdict copy rewritten (no "Secret Magic Leveling Gem!", "Crusher DPS", "+3 +Skill Levels");
-decimal values in mods; README note that only English clients are supported;
-patch metadata corrected (Master-at-Arms, Essence rules).
+Verdict copy rewritten (no "Secret Magic Leveling Gem!", "Crusher DPS", "+3 +Skill Levels", "slam", "whiff");
+decimal values in mods; verdicts name every unmet requirement ("Needs Lv.42, 79 Dex"); README note that
+only English clients are supported; patch metadata corrected (reworked-unique count, Essence rules,
+provisional benchmarks, Master-at-Arms availability).
+
+## Regression coverage
+
+`tests/golden/` holds 42 real-format pastes (every weapon family, offhand, armour and jewellery slot, flasks,
+charms, jewels, uniques, and edge cases from unidentified to fractured/desecrated advanced copies), each pinned
+to a reviewed class, slot and grade. `tests/golden.test.ts` also checks invariants over every paste and every
+same-slot pair: no grade/keep/orbs/pin on ungraded items; deterministic scores; no Exalt above the grade and no
+orbs on locked items; no keep flag beside vendor advice; a swap scores the exact negation of the swap back; no
+upgrade verdict beside a major-loss warning.
 
 ## Council disagreements and how they were settled
 
 - **Comparison level.** Astra proposed raising each item to its own requirement; Sol showed two identical
-  maces (req 30 / 60) then score 74 vs 33. Settled: both sides of a comparison use the character's level;
-  an over-level item's standalone grade uses its requirement and says "Needs Lv.N".
+  maces (req 30 / 60) then score 74 vs 33. Settled: both sides of a comparison are evaluated at one level,
+  the higher of the two items' benchmark levels, so identical stats compare as equal; an over-level item's
+  standalone grade uses its requirement and says "Needs Lv.N".
 - **Warning caps.** Fable: label a capped verdict "Trade-off" and name the loss; never turn a Downgrade into
-  a Sidegrade (Sol); a displaced offhand nets out of the deltas but does not cap on its own.
+  a Sidegrade (Sol); a displaced offhand always nets out of the deltas and caps only when it grades B or better.
+- **Staff and focus grades.** Neon objected to leaving a +5-levels staff at 55/B and showed a focus fix limited
+  to the reference scale would not move it out of C; the K13 changes follow its suggestions.
 - **Unverified 1.0 numbers.** Neon and Fable: keep provisional constants internal, never quote them in copy;
   retune once 1.0 tables land.
 
 ## Deferred (tracked follow-ups)
 
 Crossbow reload/bolt model (K10); jewel and charm roll-quality range tables (K7); Ritualist third ring and other
-ascendancy slot models (K11); Dex→Accuracy once a 1.0 value is confirmed (M1); per-tier rune tables for 1.0 (C13).
+ascendancy slot models (K11); Dex→Accuracy once a 1.0 value is confirmed (M1); per-tier rune tables for 1.0 (C13);
+retune DPS anchors, life/resistance budgets and flask base tiers from 1.0 tables once published (all calibrated on
+0.x data); confirm Master-at-Arms launch availability (K12).
