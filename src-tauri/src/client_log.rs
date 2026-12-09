@@ -185,21 +185,30 @@ pub fn read_initial_context(path: &Path) -> (GameContext, u64) {
     }
 
     let mut buf = Vec::new();
-    if file.read_to_end(&mut buf).is_ok() {
-        let text = String::from_utf8_lossy(&buf);
-        let mut lines = text.lines();
-        if start > 0 {
-            let _ = lines.next();
-        }
-        for line in lines {
-            apply_log_line(line, &mut ctx);
-        }
+    if file.read_to_end(&mut buf).is_err() {
+        return (ctx, len);
+    }
+    let consumed = complete_records_len(&buf);
+    let text = String::from_utf8_lossy(&buf[..consumed]);
+    let mut lines = text.lines();
+    if start > 0 {
+        let _ = lines.next();
+    }
+    for line in lines {
+        apply_log_line(line, &mut ctx);
     }
 
-    (ctx, len)
+    (ctx, start + consumed as u64)
 }
 
-/// Reads any newly appended bytes from `offset` to EOF and updates `ctx`.
+/// Length of the leading part of `buf` made of complete, newline-terminated records.
+/// The game may be midway through writing the last line; that tail is left for the next read.
+fn complete_records_len(buf: &[u8]) -> usize {
+    buf.iter().rposition(|&b| b == b'\n').map_or(0, |i| i + 1)
+}
+
+/// Reads the complete lines appended since `offset`, updates `ctx`, and advances `offset`
+/// past them. An unfinished final line stays unread until the game completes it.
 pub fn poll_log_updates(path: &Path, offset: &mut u64, ctx: &mut GameContext) -> bool {
     let Ok(mut file) = File::open(path) else {
         return false;
@@ -224,9 +233,10 @@ pub fn poll_log_updates(path: &Path, offset: &mut u64, ctx: &mut GameContext) ->
     if file.read_to_end(&mut buf).is_err() {
         return false;
     }
-    *offset = len;
+    let consumed = complete_records_len(&buf);
+    *offset += consumed as u64;
 
-    let text = String::from_utf8_lossy(&buf);
+    let text = String::from_utf8_lossy(&buf[..consumed]);
     let mut changed = false;
     for line in text.lines() {
         if apply_log_line(line, ctx) {
@@ -234,4 +244,51 @@ pub fn poll_log_updates(path: &Path, offset: &mut u64, ctx: &mut GameContext) ->
         }
     }
     changed
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::io::Write;
+
+    fn append(path: &Path, text: &str) {
+        let mut file = fs::OpenOptions::new()
+            .create(true)
+            .append(true)
+            .open(path)
+            .unwrap();
+        file.write_all(text.as_bytes()).unwrap();
+    }
+
+    #[test]
+    fn half_written_log_line_is_applied_once_complete() {
+        let path =
+            std::env::temp_dir().join(format!("gearmaster-client-log-{}.txt", std::process::id()));
+        let _ = fs::remove_file(&path);
+        let entered = "2026/01/01 12:00:00 1 2 [INFO Client 1] : You have entered ";
+
+        // Startup read catches a zone line mid-write.
+        append(
+            &path,
+            &format!("{entered}Clearfell Encampment.\n{entered}The Grel"),
+        );
+        let (mut ctx, mut offset) = read_initial_context(&path);
+        assert_eq!(ctx.current_zone.as_deref(), Some("Clearfell Encampment"));
+        assert!(!poll_log_updates(&path, &mut offset, &mut ctx));
+
+        append(&path, "ling Fields.\n");
+        assert!(poll_log_updates(&path, &mut offset, &mut ctx));
+        assert_eq!(ctx.current_zone.as_deref(), Some("The Grelling Fields"));
+
+        // A later poll catches another zone line mid-write.
+        append(&path, &format!("{entered}The Mud"));
+        assert!(!poll_log_updates(&path, &mut offset, &mut ctx));
+        assert_eq!(ctx.current_zone.as_deref(), Some("The Grelling Fields"));
+
+        append(&path, " Burrow.\n");
+        assert!(poll_log_updates(&path, &mut offset, &mut ctx));
+        assert_eq!(ctx.current_zone.as_deref(), Some("The Mud Burrow"));
+
+        let _ = fs::remove_file(&path);
+    }
 }
