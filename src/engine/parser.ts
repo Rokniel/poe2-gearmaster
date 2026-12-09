@@ -47,6 +47,10 @@ const TWO_HAND_CLASSES = new Set([
   'traps',
 ]);
 
+export function isTwoHandedClass(itemClass: string): boolean {
+  return TWO_HAND_CLASSES.has(itemClass.trim().toLowerCase());
+}
+
 const CASTER_WEAPON_CLASSES = new Set(['wands', 'staves', 'sceptres']);
 
 const ARMOUR_CLASSES = new Set(['body armours', 'helmets', 'gloves', 'boots', 'focuses', 'foci']);

@@ -14,7 +14,7 @@ import {
   resolveSkillLevels,
   SkillCapability,
 } from './calculator';
-import { isShieldClass } from './parser';
+import { isShieldClass, isTwoHandedClass } from './parser';
 import { resolveEffectiveWeights } from './ascendancies';
 import { scoreToGrade } from './grade';
 import { evaluateCharm, evaluateFlask, evaluateJewel } from './specialEvaluators';
@@ -42,19 +42,6 @@ function normalizeClass(itemClass: string): string {
   const c = itemClass.trim().toLowerCase();
   return c === 'quarterstaff' ? 'quarterstaves' : c;
 }
-
-const TWO_HAND_WEAPON_SET = new Set([
-  'two hand swords',
-  'two hand axes',
-  'two hand maces',
-  'quarterstaves',
-  'warstaves',
-  'bows',
-  'crossbows',
-  'staves',
-  'talismans',
-  'traps',
-]);
 
 export interface CompatibilityCheck {
   compatible: boolean;
@@ -99,7 +86,7 @@ export function isItemCompatibleWithProfile(
       };
     }
     const isShieldOrFocus = isShieldClass(icl) || icl === 'focuses' || icl === 'foci';
-    if (isShieldOrFocus && preferred.every((pw) => TWO_HAND_WEAPON_SET.has(pw))) {
+    if (isShieldOrFocus && preferred.every(isTwoHandedClass)) {
       return {
         compatible: false,
         shortTitle: 'Wrong Offhand for This Playstyle',

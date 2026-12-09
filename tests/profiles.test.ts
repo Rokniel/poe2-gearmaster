@@ -7,7 +7,12 @@ import {
 } from '../src/engine/profileCodec';
 import { parsePoE2Item } from '../src/engine/parser';
 import { evaluateItem } from '../src/engine/evaluator';
-import { formatClassIdentity, getAscendanciesForClass, migrateAscendancyName } from '../src/engine/classes';
+import {
+  ALL_WEAPON_CLASSES,
+  formatClassIdentity,
+  getAscendanciesForClass,
+  migrateAscendancyName,
+} from '../src/engine/classes';
 
 describe('Decoupled Profiles, Class/Ascendancy, and Export/Import Codec', () => {
   it('round-trips a custom BuildProfile cleanly through POE2GM1 export/import strings', () => {
@@ -84,6 +89,11 @@ Item Level: 7
     expect(formatClassIdentity('Monk', '')).toBe('Monk');
     expect(formatClassIdentity('Any', '')).toBe('');
     expect(BUILTIN_PROFILES.length).toBeGreaterThanOrEqual(9);
+  });
+
+  it('offers every weapon class a built-in playstyle uses in the profile editor', () => {
+    const used = new Set(BUILTIN_PROFILES.flatMap((p) => p.preferredWeapons));
+    for (const weaponClass of used) expect(ALL_WEAPON_CLASSES).toContain(weaponClass);
   });
 });
 
