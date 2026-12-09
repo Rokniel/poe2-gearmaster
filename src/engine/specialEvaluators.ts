@@ -258,7 +258,7 @@ export function evaluateJewel(
     const lines = affix.lines.map(({ mod, range }) => {
       const res = evaluateJewelMod(mod.text, profile, w);
       const scales = res.impact === 'high' || res.impact === 'medium';
-      const roll = rollQuality(mod, JEWEL_RANGES, range);
+      const roll = rollQuality(mod, JEWEL_RANGES, { known: range });
       return { mod, res, scales, roll, score: scales ? res.score * rollFactor(roll.q) : res.score };
     });
     const best = lines.reduce((a, b) => (b.score > a.score ? b : a));
@@ -642,7 +642,7 @@ export function evaluateCharm(
 
     // Charm affixes are scored by value (a top-tier 40% Duration beats a 16% one), measured
     // across all their tiers. Lines the table doesn't know, such as a base's own effect, aren't rolls.
-    const roll = rollQuality(mod, CHARM_RANGES);
+    const roll = rollQuality(mod, CHARM_RANGES, { useShown: false });
     if (mScore > 0 && roll.range) {
       mScore *= rollFactor(roll.q);
       reason += describeRoll(roll);

@@ -198,10 +198,10 @@ ${lines.join('\n')}`)!;
     expect(min.modContributions[0].reason).toContain('rolled 5 of 5–15');
   });
 
-  it('uses the range a Ctrl+Alt+C copy shows for a mod the offline table does not know', () => {
+  it('takes a jewel roll range from a Ctrl+Alt+C copy over the offline table', () => {
     const roll = (value: number) =>
       evaluateItem(
-        jewel([`{ Prefix Modifier "Tested" (Tier: 1) — Caster }`, `${value}(4-8)% increased Spell Damage while Testing`]),
+        jewel([`{ Prefix Modifier "Mystic" — Caster }`, `${value}(4-8)% increased Spell Damage`]),
         caster,
         prio
       ).modContributions[0];
@@ -212,6 +212,7 @@ ${lines.join('\n')}`)!;
   it('counts a two-line hybrid affix once on a plain copy', () => {
     const ev = evaluateItem(jewel(['6% increased Armour', '7% increased Attack Damage']), getProfileById('playstyle_phys_melee'), prio);
     expect(ev.summary).toBe('1 high-impact & 0 utility match(es) out of 1 mod(s)');
+    expect(ev.stats.estimatedOpenAffixes).toBe(3);
     expect(ev.modContributions[0].reason).toContain('half weight');
   });
 
@@ -237,5 +238,9 @@ Grants Immunity to Freeze${lines.length ? `\n--------\n${lines.join('\n')}` : ''
     const graded = [[], ['16% increased Duration'], ['40% increased Duration'], ['38% increased Duration', 'Gains 0.25 Charges per Second']].map(charm);
     expect(graded.map((ev) => ev.grade)).toEqual(['C', 'B', 'B', 'S']);
     expect(graded[1].score).toBeLessThan(graded[2].score);
+    // A wording the table doesn't know is not scaled, whether or not the copy shows a range.
+    expect(charm(['40% increased Duration', '20(20-25)% reduced Charges used']).score).toBe(
+      charm(['40% increased Duration', '20% reduced Charges used']).score
+    );
   });
 });

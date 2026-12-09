@@ -3,8 +3,8 @@ import { ParsedMod } from '../types/item';
 
 /**
  * Roll quality: where a mod's value sits in its legal range (0 = minimum roll, 1 = maximum).
- * Ranges come from the offline poe2db table in data/rollRanges.json (provisional for 1.0); a
- * Ctrl+Alt+C range on the line is the fallback. A value no range explains counts as mid-roll.
+ * Ranges come from a Ctrl+Alt+C line itself or the offline poe2db table in data/rollRanges.json
+ * (provisional for 1.0). A value no range explains counts as mid-roll.
  */
 
 export interface RollRange {
@@ -70,12 +70,20 @@ function shownRange(raw: string): RollRange | undefined {
 
 const fits = (v: number, r: RollRange) => v >= r.min && v <= r.max;
 
-export function rollQuality(mod: ParsedMod, table: RangeTable, known?: RollRange): RollQuality {
+/**
+ * Jewel mods have one tier, so a range the copy shows is the mod's own and wins over the table
+ * (`known` is a hybrid line's range). Charm ranges span every tier (`useShown: false`): the range
+ * a copy shows is one tier's, and a wording the table doesn't know is not a roll.
+ */
+export function rollQuality(
+  mod: ParsedMod,
+  table: RangeTable,
+  { known, useShown = true }: { known?: RollRange; useShown?: boolean } = {}
+): RollQuality {
   const value = mod.values[0];
   if (value === undefined) return { q: 0.5 };
-  const offline = known ?? table.get(template(mod.text));
-  const shown = shownRange(mod.raw);
-  const range = offline && fits(value, offline) ? offline : shown && fits(value, shown) ? shown : undefined;
+  const candidates = [useShown ? shownRange(mod.raw) : undefined, known ?? table.get(template(mod.text))];
+  const range = candidates.find((r) => r && fits(value, r));
   if (!range) return { q: 0.5, value };
   return { q: range.max === range.min ? 1 : (value - range.min) / (range.max - range.min), value, range };
 }
