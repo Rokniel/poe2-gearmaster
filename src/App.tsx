@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { EquippedSlotKey, ItemEvaluation, ParsedItem, WeaponSet } from './types/item';
 import {
   AscendancyOverride,
@@ -680,23 +680,28 @@ export default function App() {
     }));
   }, []);
 
-  // Listen to native Tauri global shortcuts & passive clipboard watcher
+  const handleParseRawTextRef = useRef(handleParseRawText);
+  handleParseRawTextRef.current = handleParseRawText;
+  const handleToggleModeRef = useRef(handleToggleMode);
+  handleToggleModeRef.current = handleToggleMode;
+
+  // Listen to native Tauri global shortcuts & passive clipboard watcher once on mount
   useEffect(() => {
     const unlisteners: (() => void)[] = [];
     let cancelled = false;
 
     async function wire() {
       const u1 = await listenDesktopEvent('poe2-clipboard-item', (txt) => {
-        if (txt) handleParseRawText(txt, false);
+        if (txt) handleParseRawTextRef.current(txt, false);
       });
       const u2 = await listenDesktopEvent('hotkey-inspect', (txt) => {
-        if (txt) handleParseRawText(txt, false);
+        if (txt) handleParseRawTextRef.current(txt, false);
       });
       const u3 = await listenDesktopEvent('hotkey-pin-equipped', (txt) => {
-        if (txt) handleParseRawText(txt, true);
+        if (txt) handleParseRawTextRef.current(txt, true);
       });
       const u4 = await listenDesktopEvent('hotkey-toggle-mode', () => {
-        handleToggleMode();
+        handleToggleModeRef.current();
       });
 
       if (cancelled) {
@@ -711,7 +716,7 @@ export default function App() {
       cancelled = true;
       unlisteners.forEach((fn) => fn());
     };
-  }, [handleParseRawText, handleToggleMode]);
+  }, []);
 
   // Escape closes modals -> exits Scan Mode -> hides Overlay
   useEffect(() => {

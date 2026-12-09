@@ -455,28 +455,35 @@ export const CompanionView: React.FC<CompanionViewProps> = ({
           <button
             type="button"
             onClick={scanMode ? onStopScan : onStartScan}
-            className={`inline-flex items-center gap-1.5 rounded-md border px-2.5 py-1.5 text-xs font-semibold transition shrink-0 ${
+            aria-pressed={scanMode}
+            title={scanMode ? 'Click to exit Quick Gear Scan' : 'Quick Gear Scan — Ctrl+C worn items'}
+            className={`inline-flex items-center justify-center gap-1.5 rounded-md border px-2.5 py-1.5 text-xs font-semibold transition shrink-0 w-[98px] ${
               scanMode
-                ? 'border-emerald-400 bg-emerald-500/25 text-emerald-100'
+                ? 'border-emerald-400 bg-emerald-500/30 text-emerald-100 ring-1 ring-emerald-400/50'
                 : 'border-emerald-500/40 bg-emerald-500/15 hover:bg-emerald-500/25 text-emerald-200'
             }`}
           >
-            <Radio className="w-3.5 h-3.5" />
-            {scanMode ? 'Stop Scan' : 'Scan Gear'}
+            <Radio className={`w-3.5 h-3.5 shrink-0 ${scanMode ? 'animate-pulse' : ''}`} />
+            <span>Scan Gear</span>
           </button>
 
           <button
             type="button"
             onClick={craftMode ? onStopCraft : onStartCraft}
-            title="Crafting Mode — step-by-step orb & rune guidance as you craft"
-            className={`inline-flex items-center gap-1.5 rounded-md border px-2.5 py-1.5 text-xs font-semibold transition shrink-0 ${
+            aria-pressed={craftMode}
+            title={
               craftMode
-                ? 'border-violet-400 bg-violet-500/25 text-violet-100'
+                ? 'Click to exit Crafting Mode'
+                : 'Crafting Mode — step-by-step orb & rune guidance as you craft'
+            }
+            className={`inline-flex items-center justify-center gap-1.5 rounded-md border px-2.5 py-1.5 text-xs font-semibold transition shrink-0 w-[104px] ${
+              craftMode
+                ? 'border-violet-400 bg-violet-500/30 text-violet-100 ring-1 ring-violet-400/50'
                 : 'border-violet-500/40 bg-violet-500/15 hover:bg-violet-500/25 text-violet-200'
             }`}
           >
-            <Hammer className="w-3.5 h-3.5" />
-            {craftMode ? 'Stop Craft' : 'Craft Mode'}
+            <Hammer className="w-3.5 h-3.5 shrink-0" />
+            <span>Craft Mode</span>
           </button>
 
           <button

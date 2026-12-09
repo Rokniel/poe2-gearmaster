@@ -29,6 +29,23 @@ fn read_system_clipboard() -> Option<String> {
     cb.get_text().ok()
 }
 
+#[cfg(target_os = "windows")]
+#[link(name = "user32")]
+extern "system" {
+    fn GetClipboardSequenceNumber() -> u32;
+}
+
+fn current_clipboard_sequence() -> Option<u32> {
+    #[cfg(target_os = "windows")]
+    {
+        Some(unsafe { GetClipboardSequenceNumber() })
+    }
+    #[cfg(not(target_os = "windows"))]
+    {
+        None
+    }
+}
+
 #[tauri::command]
 fn read_clipboard_item() -> Option<String> {
     read_system_clipboard()
@@ -190,13 +207,31 @@ fn register_default_hotkeys(app: &AppHandle) {
 
 fn start_passive_clipboard_watcher(app: AppHandle, auto_watch: Arc<AtomicBool>) {
     std::thread::spawn(move || {
+        let mut last_seq = current_clipboard_sequence();
+        #[allow(unused_assignments)]
         let mut last_seen = String::new();
         loop {
-            std::thread::sleep(std::time::Duration::from_millis(350));
+            std::thread::sleep(std::time::Duration::from_millis(250));
             if !auto_watch.load(Ordering::Relaxed) {
+                last_seq = current_clipboard_sequence();
                 continue;
             }
-            if let Some(text) = read_system_clipboard() {
+
+            if let Some(seq) = current_clipboard_sequence() {
+                if Some(seq) == last_seq {
+                    continue;
+                }
+                last_seq = Some(seq);
+                if let Some(text) = read_system_clipboard() {
+                    if looks_like_poe2_item(&text) {
+                        last_seen = text.clone();
+                        if let Some(win) = app.get_webview_window("main") {
+                            let _ = win.show();
+                        }
+                        let _ = app.emit("poe2-clipboard-item", text);
+                    }
+                }
+            } else if let Some(text) = read_system_clipboard() {
                 if text != last_seen && looks_like_poe2_item(&text) {
                     last_seen = text.clone();
                     if let Some(win) = app.get_webview_window("main") {
