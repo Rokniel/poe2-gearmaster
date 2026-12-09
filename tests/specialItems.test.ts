@@ -181,6 +181,27 @@ Item Level: 40
   });
 });
 
+describe('Jewel mod matching', () => {
+  const profileFor = (id: string) =>
+    id === 'quarterstaves only'
+      ? { ...getProfileById('playstyle_ele_melee'), preferredWeapons: ['Quarterstaves'] }
+      : getProfileById(id);
+
+  it.each([
+    ['12% increased Damage with Maces', 'quarterstaves only', 'low'],
+    ['12% increased Damage with Maces', 'playstyle_phys_melee', 'high'],
+    ['12% increased Damage with Quarterstaves', 'quarterstaves only', 'high'],
+    ['15% increased Magnitude of Poison you inflict', 'playstyle_ele_caster', 'low'],
+    ['15% increased Magnitude of Poison you inflict', 'playstyle_chaos_dot', 'high'],
+    ['15% increased Magnitude of Bleeding you inflict', 'playstyle_ele_caster', 'low'],
+    ['15% increased Magnitude of Bleeding you inflict', 'playstyle_phys_melee', 'high'],
+  ])('rates "%s" for %s as %s impact', (line, profileId, impact) => {
+    const jewel = parsePoE2Item(`Item Class: Jewels\nRarity: Magic\nRuby\n--------\nItem Level: 40\n--------\n${line}`)!;
+    const ev = evaluateItem(jewel, profileFor(profileId), { ...DEFAULT_PRIORITIES, characterLevel: 40 });
+    expect(ev.modContributions[0].impact).toBe(impact);
+  });
+});
+
 describe('Roll quality', () => {
   const caster = getProfileById('playstyle_ele_caster');
   const prio = { ...DEFAULT_PRIORITIES, characterLevel: 60 };
