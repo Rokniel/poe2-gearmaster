@@ -29,7 +29,7 @@ export const POE2_CLASSES: PoE2ClassInfo[] = [
   {
     id: 'Huntress',
     label: 'Huntress',
-    ascendancies: ['Amazon', 'Ritualist'],
+    ascendancies: ['Amazon', 'Ritualist', 'Spirit Walker'],
     defaultPlaystyleId: 'playstyle_ele_melee',
   },
   {
@@ -53,7 +53,7 @@ export const POE2_CLASSES: PoE2ClassInfo[] = [
   {
     id: 'Monk',
     label: 'Monk',
-    ascendancies: ['Invoker', 'Acolyte of Chayula'],
+    ascendancies: ['Invoker', 'Acolyte of Chayula', 'Martial Artist'],
     defaultPlaystyleId: 'playstyle_ele_melee',
   },
   {

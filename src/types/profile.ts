@@ -80,5 +80,6 @@ export interface BuildProfile {
   weights: StatWeights;
   suggestedClass?: PoE2Class;
   suggestedAscendancy?: string;
+  disableAscendancyModifiers?: boolean;
   isCustom?: boolean;
 }

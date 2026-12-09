@@ -8,6 +8,7 @@ import {
 } from '../types/item';
 import { BuildProfile, LevelingPriorities } from '../types/profile';
 import { calculateDerivedStats } from './calculator';
+import { resolveEffectiveWeights } from './ascendancies';
 
 function clamp(n: number, min: number, max: number): number {
   return Math.max(min, Math.min(max, n));
@@ -112,10 +113,11 @@ function gradeToVerdict(grade: Grade, hasCraftUpside: boolean): string {
 export function evaluateItem(
   item: ParsedItem,
   profile: BuildProfile,
-  priorities: LevelingPriorities
+  priorities: LevelingPriorities,
+  ascendancy?: string
 ): ItemEvaluation {
   const stats = calculateDerivedStats(item);
-  const w = profile.weights;
+  const { weights: w, modifier: ascMod } = resolveEffectiveWeights(profile, ascendancy);
   const effLevel = clamp(
     Math.max(item.requirements.level || 1, Math.min(priorities.characterLevel, item.itemLevel || priorities.characterLevel)),
     1,
@@ -259,14 +261,17 @@ export function evaluateItem(
 
     const survMult = priorities.prioritizeSurvivability ? 1.2 : 1.0;
 
-    // Life score
-    const lifeScore = Math.min(30, (stats.totalLife / lifeBench) * 24 * w.life * survMult);
+    // Life score (Blood Mage Crimson Power adds Body Armour Energy Shield to effective Life)
+    const effectiveLifePool =
+      stats.totalLife +
+      (ascMod?.bodyEsAsLife && item.slot === 'body' ? item.properties.energyShield : 0);
+    const lifeScore = Math.min(34, (effectiveLifePool / lifeBench) * 24 * w.life * survMult);
 
-    // Weighted resistance score (boosts resistances the user marked as needed!)
-    const fireW = priorities.needFireRes ? 1.65 : 1.0;
+    // Weighted resistance score (boosts resistances marked as needed + ascendancy synergies!)
+    const fireW = (priorities.needFireRes ? 1.65 : 1.0) * (ascMod?.fireResMultiplier ?? 1.0);
     const coldW = priorities.needColdRes ? 1.65 : 1.0;
     const lightW = priorities.needLightningRes ? 1.65 : 1.0;
-    const chaosW = priorities.needChaosRes ? 1.8 : 0.8;
+    const chaosW = priorities.needChaosRes ? 1.8 : ascMod?.highlightChaosRes ? 1.5 : 0.8;
 
     const weightedRes =
       stats.fireRes * fireW +
@@ -343,14 +348,64 @@ export function evaluateItem(
       Math.min(10, stats.minionDamagePct * 0.25 * w.minionDamage) +
       Math.min(10, (stats.critChancePct + stats.critBonusPct) * 0.2 * w.crit);
 
-    const attrScore = Math.min(8, (stats.totalAttributes / 30) * 6 * w.attributes);
+    const attrCap = ascMod?.highlightAttributes ? 15 : 8;
+    const attrScore = Math.min(attrCap, (stats.totalAttributes / 30) * (ascMod?.highlightAttributes ? 10 : 6) * w.attributes);
+    const manaBonus = ascMod?.highlightMana
+      ? Math.min(12, ((stats.flatMana / (40 + effLevel * 1.5)) * 8 + stats.manaRegenPct * 0.1) * w.mana)
+      : 0;
     const sustainScore = Math.min(
       8,
       (stats.lifeRegen * 0.35 + stats.lifeOnKill * 0.25 + stats.manaRegenPct * 0.12 + stats.leechPct * 1.5) *
         w.leechAndSustain
     );
 
-    rawScore += lifeScore + resScore + defScore + slotBonus + offDmgScore + attrScore + sustainScore;
+    rawScore += lifeScore + resScore + defScore + slotBonus + offDmgScore + attrScore + manaBonus + sustainScore;
+
+    // Ascendancy-specific itemization callouts
+    if (ascMod) {
+      if (ascMod.fireResMultiplier && stats.fireRes >= 20) {
+        callouts.push({
+          severity: 'good',
+          title: `Smith of Kitava Synergy (+${stats.fireRes}% Fire Res)`,
+          detail: 'Coal Stoker scales Cold & Lightning Resistance from Fire Resistance — extra valuable here.',
+        });
+      }
+      if (ascMod.highlightNormalBody && item.slot === 'body' && item.rarity === 'Normal') {
+        callouts.push({
+          severity: 'craft',
+          title: 'Smith of Kitava — Normal Body Base',
+          detail: 'Eligible for Smith’s Masterwork custom body armour traits.',
+        });
+      }
+      if (ascMod.bodyEsAsLife && item.slot === 'body' && item.properties.energyShield >= 45) {
+        callouts.push({
+          severity: 'gem',
+          title: `Blood Mage Synergy (+${item.properties.energyShield} Body ES → Life)`,
+          detail: 'Crimson Power adds Energy Shield from your Body Armour directly to Maximum Life.',
+        });
+      }
+      if (ascMod.highlightChaosRes && stats.chaosRes >= 15) {
+        callouts.push({
+          severity: 'good',
+          title: `Acolyte of Chayula (+${stats.chaosRes}% Chaos Res)`,
+          detail: 'Chaos Resistance is a premium defensive scaling layer for your ascendancy.',
+        });
+      }
+      if (ascMod.highlightMana && (stats.flatMana >= 40 || stats.manaRegenPct >= 30)) {
+        callouts.push({
+          severity: 'good',
+          title: 'Stormweaver Mana Scaling',
+          detail: 'Strong Mana / Mana Regen directly supports Stormweaver spell throughput & sustain.',
+        });
+      }
+      if (ascMod.highlightAttributes && stats.totalAttributes >= 25) {
+        callouts.push({
+          severity: 'good',
+          title: `Gemling Attribute Value (+${stats.totalAttributes} Attributes)`,
+          detail: 'High Attributes scale strongly with Gemling Legionnaire’s bonuses and gem requirements.',
+        });
+      }
+    }
 
     if (stats.totalElementalRes >= resBench * 1.35) {
       callouts.push({

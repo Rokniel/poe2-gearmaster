@@ -213,11 +213,11 @@ export default function App() {
     setTimeout(() => setToast((curr) => (curr === msg ? null : curr)), 2600);
   }, []);
 
-  // Re-evaluate live whenever item, profile, or priorities change
+  // Re-evaluate live whenever item, profile, ascendancy, or priorities change
   const evaluation = useMemo(() => {
     if (!currentItem) return null;
-    return evaluateItem(currentItem, profile, priorities);
-  }, [currentItem, profile, priorities]);
+    return evaluateItem(currentItem, profile, priorities, activeCharacter.ascendancy);
+  }, [currentItem, profile, priorities, activeCharacter.ascendancy]);
 
   const comparisonSlotInfo = useMemo(() => {
     if (!evaluation) return { selectedKey: null, availableKeys: [] as EquippedSlotKey[] };
@@ -227,17 +227,33 @@ export default function App() {
       activeWeaponSet,
       profile,
       priorities,
-      compareSlotOverride
+      compareSlotOverride,
+      activeCharacter.ascendancy
     );
-  }, [evaluation, equippedBySlot, activeWeaponSet, profile, priorities, compareSlotOverride]);
+  }, [
+    evaluation,
+    equippedBySlot,
+    activeWeaponSet,
+    profile,
+    priorities,
+    compareSlotOverride,
+    activeCharacter.ascendancy,
+  ]);
 
   const comparison = useMemo(() => {
     if (!evaluation || !comparisonSlotInfo.selectedKey) return null;
     const eqItem = equippedBySlot[comparisonSlotInfo.selectedKey];
     if (!eqItem || eqItem.rawText === evaluation.item.rawText) return null;
-    const eqEval = evaluateItem(eqItem, profile, priorities);
+    const eqEval = evaluateItem(eqItem, profile, priorities, activeCharacter.ascendancy);
     return compareEvaluations(eqEval, evaluation, profile, priorities);
-  }, [evaluation, comparisonSlotInfo.selectedKey, equippedBySlot, profile, priorities]);
+  }, [
+    evaluation,
+    comparisonSlotInfo.selectedKey,
+    equippedBySlot,
+    profile,
+    priorities,
+    activeCharacter.ascendancy,
+  ]);
 
   const pinItemToEquipped = useCallback(
     (parsed: ParsedItem, forcedSlot?: EquippedSlotKey | null, fromScan = false) => {
@@ -302,12 +318,12 @@ export default function App() {
       setCurrentItem(parsed);
       setCompareSlotOverride(null);
       setCoachResponse(null);
-      const ev = evaluateItem(parsed, profile, priorities);
+      const ev = evaluateItem(parsed, profile, priorities, activeCharacter.ascendancy);
       setHistory((prev) =>
         [ev, ...prev.filter((h) => h.item.rawText !== parsed.rawText)].slice(0, 15)
       );
     },
-    [scanMode, scanTargetSlot, pinItemToEquipped, profile, priorities, showToast]
+    [scanMode, scanTargetSlot, pinItemToEquipped, profile, priorities, activeCharacter.ascendancy, showToast]
   );
 
   const handleInspectClipboard = useCallback(async () => {

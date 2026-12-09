@@ -75,6 +75,7 @@ interface EncodedProfileV1 {
   w: StatWeights;
   sc?: PoE2Class;
   sa?: string;
+  dam?: boolean; // disableAscendancyModifiers
 }
 
 function clampWeight(n: unknown, fallback: number): number {
@@ -118,6 +119,7 @@ export function exportProfileToString(profile: BuildProfile): string {
     ...(profile.suggestedAscendancy?.trim()
       ? { sa: profile.suggestedAscendancy.trim().slice(0, 40) }
       : {}),
+    ...(profile.disableAscendancyModifiers ? { dam: true } : {}),
   };
 
   return PROFILE_CODE_PREFIX + toBase64Url(JSON.stringify(payload));
@@ -217,6 +219,7 @@ export function importProfileFromString(rawCode: string): DecodeProfileResult {
       weights,
       suggestedClass,
       suggestedAscendancy,
+      ...(parsed.dam === true ? { disableAscendancyModifiers: true } : {}),
       isCustom: true,
     },
   };

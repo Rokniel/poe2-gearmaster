@@ -6,6 +6,7 @@ import {
   Plus,
   Share2,
   SlidersHorizontal,
+  Sparkles,
   Trash2,
   X,
 } from 'lucide-react';
@@ -18,6 +19,7 @@ import {
   StatWeights,
 } from '../types/profile';
 import { ALL_WEAPON_CLASSES, getAscendanciesForClass, POE2_CLASSES } from '../engine/classes';
+import { getAscendancyModifier, resolveEffectiveWeights } from '../engine/ascendancies';
 import { BUILTIN_PROFILES } from '../engine/profiles';
 import { exportProfileToString } from '../engine/profileCodec';
 
@@ -134,6 +136,21 @@ export const ProfileEditorModal: React.FC<ProfileEditorModalProps> = ({
 
   const isEditingExistingCustom = customProfiles.some((p) => p.id === draft.id);
   const ascendancies = getAscendanciesForClass(draft.suggestedClass ?? 'Any');
+  const previewAscendancy = draft.suggestedAscendancy?.trim() || currentAscendancy?.trim() || '';
+  const rawAscMod = getAscendancyModifier(previewAscendancy);
+  const resolvedWeights = useMemo(
+    () => resolveEffectiveWeights(draft, previewAscendancy),
+    [draft, previewAscendancy]
+  );
+
+  const handleBakeAscendancyIntoSliders = () => {
+    if (!rawAscMod) return;
+    setDraft((prev) => ({
+      ...prev,
+      weights: { ...resolvedWeights.weights },
+      disableAscendancyModifiers: true,
+    }));
+  };
 
   const handleSelectProfile = (p: BuildProfile) => {
     setSelectedId(p.id);
@@ -476,6 +493,79 @@ export const ProfileEditorModal: React.FC<ProfileEditorModalProps> = ({
               </div>
             </div>
 
+            {/* Ascendancy Modifier Layer Transparency & Control */}
+            <div className="rounded-lg border border-stone-800 bg-stone-900/60 p-3 space-y-2 text-xs">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="flex items-center gap-1.5">
+                  <Sparkles className="w-3.5 h-3.5 text-amber-400" />
+                  <span className="text-[11px] font-semibold uppercase tracking-wider text-stone-300">
+                    Ascendancy Modifier Layer
+                  </span>
+                  {previewAscendancy && (
+                    <span className="rounded bg-amber-500/15 border border-amber-400/30 px-1.5 py-0.5 text-[10px] font-medium text-amber-200">
+                      Previewing: {previewAscendancy}
+                    </span>
+                  )}
+                </div>
+                <label className="inline-flex items-center gap-1.5 text-[11px] text-stone-200 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={!draft.disableAscendancyModifiers}
+                    onChange={(e) =>
+                      setDraft({ ...draft, disableAscendancyModifiers: !e.target.checked })
+                    }
+                    className="accent-amber-500"
+                  />
+                  Apply automatic Ascendancy nudges
+                </label>
+              </div>
+
+              {rawAscMod ? (
+                <div className="space-y-1.5">
+                  <p className="text-[11px] text-stone-400">{rawAscMod.summary}</p>
+                  <div className="flex flex-wrap gap-1">
+                    {rawAscMod.weightDeltas.map((wd) => (
+                      <span
+                        key={wd.key}
+                        className={`rounded border px-1.5 py-0.5 text-[10px] font-medium ${
+                          draft.disableAscendancyModifiers
+                            ? 'border-stone-800 bg-stone-950 text-stone-500 line-through'
+                            : 'border-emerald-500/35 bg-emerald-500/12 text-emerald-200'
+                        }`}
+                      >
+                        {wd.label}
+                      </span>
+                    ))}
+                  </div>
+                  {rawAscMod.specialMechanics.map((mech, idx) => (
+                    <div
+                      key={idx}
+                      className={`text-[10px] ${
+                        draft.disableAscendancyModifiers ? 'text-stone-500 line-through' : 'text-amber-200/90'
+                      }`}
+                    >
+                      • {mech}
+                    </div>
+                  ))}
+                  {!draft.disableAscendancyModifiers && (
+                    <button
+                      type="button"
+                      onClick={handleBakeAscendancyIntoSliders}
+                      className="rounded border border-stone-700 bg-stone-800 hover:bg-stone-700 px-2 py-1 text-[10px] font-medium text-stone-200 transition"
+                    >
+                      Bake these nudges into sliders &amp; switch to manual weights
+                    </button>
+                  )}
+                </div>
+              ) : (
+                <p className="text-[11px] text-stone-400">
+                  {previewAscendancy
+                    ? `${previewAscendancy} uses standard playstyle stat weights (no special gear overrides).`
+                    : 'Ascendancies with unique gear scaling (Blood Mage, Smith of Kitava, Acolyte of Chayula, Stormweaver, Gemling, Infernalist, Spirit Walker, Pathfinder) automatically nudge weights on top of these sliders unless unchecked above.'}
+                </p>
+              )}
+            </div>
+
             {/* Stat Weight Sliders */}
             <div className="space-y-3">
               {WEIGHT_GROUPS.map((group) => (
@@ -489,12 +579,18 @@ export const ProfileEditorModal: React.FC<ProfileEditorModalProps> = ({
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-4 gap-y-2">
                     {group.fields.map((f) => {
                       const val = draft.weights[f.key];
+                      const ascDelta = resolvedWeights.appliedDeltas.find((d) => d.key === f.key);
                       return (
                         <div key={f.key} className="text-xs">
-                          <div className="flex justify-between text-[11px]">
-                            <span className="text-stone-300">{f.label}</span>
-                            <span className="font-mono text-amber-300">
+                          <div className="flex justify-between gap-2 text-[11px]">
+                            <span className="text-stone-300 truncate">{f.label}</span>
+                            <span className="font-mono text-amber-300 shrink-0">
                               {Math.round(val * 100)}%
+                              {ascDelta && (
+                                <span className="text-emerald-300 ml-1">
+                                  → {Math.round(ascDelta.effective * 100)}%
+                                </span>
+                              )}
                             </span>
                           </div>
                           <input

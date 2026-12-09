@@ -1,0 +1,80 @@
+import { describe, expect, it } from 'vitest';
+import { parsePoE2Item } from '../src/engine/parser';
+import { evaluateItem } from '../src/engine/evaluator';
+import { DEFAULT_PRIORITIES, getProfileById } from '../src/engine/profiles';
+import { resolveEffectiveWeights } from '../src/engine/ascendancies';
+import { exportProfileToString, importProfileFromString } from '../src/engine/profileCodec';
+
+const FIRE_RES_RING = `Item Class: Rings
+Rarity: Rare
+Ember Band
+Ruby Ring
+--------
+Requires: Level 24
+--------
+Item Level: 26
+--------
++32% to Fire Resistance
++30 to maximum Life`;
+
+const HIGH_ES_BODY = `Item Class: Body Armours
+Rarity: Rare
+Crimson Shroud
+Silk Robe
+--------
+Energy Shield: 115 (augmented)
+--------
+Requires: Level 26, 48 Int
+--------
+Item Level: 28
+--------
++45 to maximum Energy Shield
++22% to Cold Resistance`;
+
+describe('Ascendancy Modifier Layer', () => {
+  it('boosts Fire Resistance items for Smith of Kitava (Coal Stoker) and emits synergy callout', () => {
+    const profile = getProfileById('playstyle_phys_melee');
+    const ring = parsePoE2Item(FIRE_RES_RING)!;
+    const prio = { ...DEFAULT_PRIORITIES, characterLevel: 26 };
+
+    const baseEval = evaluateItem(ring, profile, prio, '');
+    const smithEval = evaluateItem(ring, profile, prio, 'Smith of Kitava');
+
+    expect(smithEval.score).toBeGreaterThan(baseEval.score);
+    expect(smithEval.callouts.some((c) => c.title.includes('Smith of Kitava'))).toBe(true);
+  });
+
+  it('scores high Energy Shield Body Armour higher for Blood Mage (Crimson Power)', () => {
+    const profile = getProfileById('playstyle_ele_caster');
+    const body = parsePoE2Item(HIGH_ES_BODY)!;
+    const prio = { ...DEFAULT_PRIORITIES, characterLevel: 26 };
+
+    const baseEval = evaluateItem(body, profile, prio, '');
+    const bloodEval = evaluateItem(body, profile, prio, 'Blood Mage');
+
+    expect(bloodEval.score).toBeGreaterThan(baseEval.score);
+    expect(bloodEval.callouts.some((c) => c.title.includes('Blood Mage'))).toBe(true);
+  });
+
+  it('respects disableAscendancyModifiers toggle and round-trips it in POE2GM1 export/import', () => {
+    const base = getProfileById('playstyle_ele_caster');
+    const manualOnly = {
+      ...base,
+      name: 'Exact Manual Blood Mage',
+      disableAscendancyModifiers: true,
+      isCustom: true,
+    };
+
+    const resolved = resolveEffectiveWeights(manualOnly, 'Blood Mage');
+    expect(resolved.modifier).toBeNull();
+    expect(resolved.appliedDeltas).toEqual([]);
+    expect(resolved.weights).toEqual(manualOnly.weights);
+
+    const code = exportProfileToString(manualOnly);
+    const decoded = importProfileFromString(code);
+    expect(decoded.ok).toBe(true);
+    if (decoded.ok) {
+      expect(decoded.profile.disableAscendancyModifiers).toBe(true);
+    }
+  });
+});

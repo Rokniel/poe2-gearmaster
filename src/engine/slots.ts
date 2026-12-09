@@ -162,7 +162,8 @@ export function pickComparisonSlot(
   activeWeaponSet: WeaponSet,
   profile: BuildProfile,
   priorities: LevelingPriorities,
-  overrideKey?: EquippedSlotKey | null
+  overrideKey?: EquippedSlotKey | null,
+  ascendancy?: string
 ): ComparisonCandidates {
   const candidateKeys: EquippedSlotKey[] = [];
 
@@ -216,8 +217,8 @@ export function pickComparisonSlot(
 
   // For rings with both slots equipped, default to comparing against the weaker ring!
   if (candidate.slot === 'ring' && candidateKeys.length === 2) {
-    const e1: ItemEvaluation = evaluateItem(equipped[candidateKeys[0]]!, profile, priorities);
-    const e2: ItemEvaluation = evaluateItem(equipped[candidateKeys[1]]!, profile, priorities);
+    const e1: ItemEvaluation = evaluateItem(equipped[candidateKeys[0]]!, profile, priorities, ascendancy);
+    const e2: ItemEvaluation = evaluateItem(equipped[candidateKeys[1]]!, profile, priorities, ascendancy);
     const weakerKey = e1.score <= e2.score ? candidateKeys[0] : candidateKeys[1];
     return { selectedKey: weakerKey, availableKeys: candidateKeys };
   }
