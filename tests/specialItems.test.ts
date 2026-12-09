@@ -80,13 +80,15 @@ describe('Standalone Jewel, Flask, and Charm Evaluators', () => {
     expect(minionEval.callouts.some((c) => c.severity === 'trap')).toBe(true);
   });
 
-  it('flags a 2/2 matching Magic Jewel as a Regal Candidate', () => {
+  it('suggests a Regal Orb for a Magic jewel whose two mods both fit the build', () => {
     const jewel = parsePoE2Item(MAGIC_CASTER_JEWEL)!;
     const caster = getProfileById('playstyle_ele_caster');
     const ev = evaluateItem(jewel, caster, { ...DEFAULT_PRIORITIES, characterLevel: 35 });
 
-    expect(ev.grade === 'A' || ev.grade === 'B').toBe(true);
-    expect(ev.callouts.some((c) => c.title.includes('Regal Candidate'))).toBe(true);
+    // Scored as it is (two modest mods); the craft upside shows in the advice, not the grade.
+    expect(ev.grade).toBe('C');
+    expect(ev.verdict).toBe('Decent Start — Worth a Regal Orb');
+    expect(ev.callouts.some((c) => c.title.includes('Worth a Regal Orb'))).toBe(true);
   });
 
   it('scores Instant Recovery + Charges/sec Life Flask highly and flags outdated flask tiers', () => {
@@ -120,5 +122,33 @@ describe('Standalone Jewel, Flask, and Charm Evaluators', () => {
     });
     expect(ev.grade).toBe('S');
     expect(ev.callouts.some((c) => c.title.includes('Anti-Freeze'))).toBe(true);
+  });
+});
+
+describe('Flask tiers and requirements', () => {
+  const general = getProfileById('playstyle_general');
+  const ultimateMana = parsePoE2Item(`Item Class: Mana Flasks
+Rarity: Normal
+Ultimate Mana Flask
+--------
+Recovers 310 Mana over 4.50 Seconds
+Consumes 15 of 75 Charges on use
+--------
+Requires: Level 60
+--------
+Item Level: 65`)!;
+
+  it('never calls the best mana flask base outdated, however far the character levels past it', () => {
+    for (const characterLevel of [60, 70, 80]) {
+      const ev = evaluateItem(ultimateMana, general, { ...DEFAULT_PRIORITIES, characterLevel });
+      expect(ev.score).toBe(48);
+      expect(ev.callouts.some((c) => c.title.startsWith('Outdated'))).toBe(false);
+    }
+  });
+
+  it('marks a flask the character is too low level to use', () => {
+    const ev = evaluateItem(ultimateMana, general, { ...DEFAULT_PRIORITIES, characterLevel: 50 });
+    expect(ev.verdict).toContain('Needs Lv.60');
+    expect(ev.callouts.some((c) => c.title === "Can't use yet — needs Lv.60")).toBe(true);
   });
 });

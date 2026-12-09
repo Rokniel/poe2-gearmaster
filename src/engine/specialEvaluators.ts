@@ -26,24 +26,39 @@ function scoreToGrade(score: number): Grade {
   return 'D';
 }
 
-function addLevelRequirementCallout(
+/** Requirements the character can't meet yet, as shown on the item ("Lv.40", "60 Dex"). */
+function blockingRequirements(item: ParsedItem, priorities: LevelingPriorities): string[] {
+  const req = item.requirements;
+  const unmet = req.unmet;
+  const out: string[] = [];
+  if (req.level > priorities.characterLevel || (unmet?.level && req.level > 1)) out.push(`Lv.${req.level}`);
+  if (unmet?.str && req.str > 0) out.push(`${req.str} Str`);
+  if (unmet?.dex && req.dex > 0) out.push(`${req.dex} Dex`);
+  if (unmet?.int && req.int > 0) out.push(`${req.int} Int`);
+  return out;
+}
+
+function addRequirementCallout(
   item: ParsedItem,
   priorities: LevelingPriorities,
   finalScore: number,
-  hasCraftUpside: boolean,
   callouts: EvalCallout[]
-) {
-  if (item.requirements.level > priorities.characterLevel) {
-    const levelsAway = item.requirements.level - priorities.characterLevel;
-    const worthStashing = finalScore >= 58 || (hasCraftUpside && finalScore >= 48);
-    callouts.push({
-      severity: 'warning',
-      title: `Requires Lv.${item.requirements.level} (You are Lv.${priorities.characterLevel})`,
-      detail: worthStashing
-        ? `Cannot use for ${levelsAway} more level(s) — strong enough to stash for later.`
-        : `Cannot use for ${levelsAway} more level(s) — not strong enough to bother stashing.`,
-    });
-  }
+): string[] {
+  const blockers = blockingRequirements(item, priorities);
+  if (blockers.length === 0) return blockers;
+  callouts.push({
+    severity: 'warning',
+    title: `Can't use yet — needs ${blockers.join(', ')}`,
+    detail:
+      finalScore >= 52
+        ? 'Strong enough to stash until you meet the requirement.'
+        : 'Not strong enough to bother stashing.',
+  });
+  return blockers;
+}
+
+function withNeeds(verdict: string, blockers: string[]): string {
+  return blockers.length > 0 ? `${verdict} · Needs ${blockers.join(', ')}` : verdict;
 }
 
 interface JewelModEval {
@@ -242,21 +257,20 @@ export function evaluateJewel(
     });
   }
 
+  // Scored as it is: craft upside changes the advice, never the points.
   let hasCraftUpside = false;
-  if (!item.corrupted && !item.unidentified) {
+  const locked = item.corrupted || item.mirrored || item.sanctified;
+  if (!locked && !item.unidentified) {
     if (item.rarity === 'Magic' && highMatches >= 2) {
       hasCraftUpside = true;
-      rawScore += 18;
       callouts.push({
-        severity: 'gem',
-        title: '2/2 Matching Magic Jewel — Regal Candidate!',
-        detail:
-          'Both blue mods fit your build. Use a Regal Orb (and Exalt if it hits) to turn this into a strong 3–4 mod passive-tree jewel.',
+        severity: 'craft',
+        title: 'Both Mods Fit — Worth a Regal Orb',
+        detail: 'Both mods fit your build. A Regal Orb adds a third; Exalt only if that one hits too.',
       });
       craftingAdvice.push('Apply a Regal Orb to upgrade this 2-mod Magic jewel to Rare.');
     } else if (item.rarity === 'Rare' && highMatches >= 2 && stats.estimatedOpenAffixes >= 1) {
       hasCraftUpside = true;
-      rawScore += 8;
       callouts.push({
         severity: 'craft',
         title: `Open Jewel Affix (${stats.estimatedOpenAffixes} open of 4)`,
@@ -264,11 +278,11 @@ export function evaluateJewel(
       });
       craftingAdvice.push('Has room for another modifier via an Exalted Orb.');
     }
-  } else if (item.corrupted) {
+  } else if (locked) {
     callouts.push({
       severity: 'warning',
-      title: 'Corrupted Jewel',
-      detail: 'Cannot be modified further with orbs.',
+      title: item.corrupted ? 'Corrupted Jewel' : item.mirrored ? 'Mirrored Jewel' : 'Sanctified Jewel',
+      detail: "Can't be changed with orbs.",
     });
   }
 
@@ -282,23 +296,29 @@ export function evaluateJewel(
     callouts.push({
       severity: 'trap',
       title: 'Off-Build Jewel',
-      detail: 'Most modifiers do not scale your active Playstyle — safe to reforge, trade, or stash for an alt.',
+      detail: "Most mods don't help this build — trade it or stash it for an alt.",
     });
   }
 
   const finalScore = Math.round(clamp(rawScore, 0, 100));
   const grade = scoreToGrade(finalScore);
-  addLevelRequirementCallout(item, priorities, finalScore, hasCraftUpside, callouts);
-  const verdict =
+  const blockers = addRequirementCallout(item, priorities, finalScore, callouts);
+  const verdict = withNeeds(
     grade === 'S'
-      ? 'Top-Tier Jewel — Socket Immediately'
+      ? 'Top-Tier Jewel — Socket It Now'
       : grade === 'A'
-        ? 'Strong Build Jewel — Worth Socketing'
+        ? 'Strong Jewel for This Build — Socket It'
         : grade === 'B'
           ? hasCraftUpside
-            ? 'Good Jewel Base — Worth Regaling / Exalting'
+            ? 'Good Jewel — Worth Crafting On'
             : 'Usable Filler Jewel'
-          : 'Weak / Off-Build Jewel — Reforge or Stash for Alt';
+          : grade === 'C'
+            ? hasCraftUpside
+              ? 'Decent Start — Worth a Regal Orb'
+              : 'Middling Jewel — Use Until Something Better Drops'
+            : 'Weak for This Build — Trade or Stash for an Alt',
+    blockers
+  );
 
   return {
     item,
@@ -317,10 +337,26 @@ export function evaluateJewel(
   };
 }
 
-function expectedFlaskRecovery(level: number, isMana: boolean): number {
-  const lvl = clamp(level, 1, 80);
-  const lifeCurve = 55 + lvl * 12 + Math.pow(lvl, 1.38) * 1.4;
-  return isMana ? lifeCurve * 0.45 : lifeCurve;
+/**
+ * Recovery of the best flask base a character can use at each required level (0.x base tables,
+ * provisional for 1.0). Life: Lesser … Ultimate; Mana: Lesser … Ultimate.
+ */
+const FLASK_BASE_TIERS: { level: number; life: number; mana: number }[] = [
+  { level: 1, life: 50, mana: 50 },
+  { level: 4, life: 90, mana: 70 },
+  { level: 10, life: 150, mana: 90 },
+  { level: 16, life: 260, mana: 110 },
+  { level: 23, life: 340, mana: 165 },
+  { level: 30, life: 450, mana: 165 },
+  { level: 40, life: 710, mana: 185 },
+  { level: 50, life: 840, mana: 285 },
+  { level: 60, life: 920, mana: 310 },
+];
+
+function bestFlaskBaseRecovery(level: number, isMana: boolean): number {
+  let best = FLASK_BASE_TIERS[0];
+  for (const tier of FLASK_BASE_TIERS) if (tier.level <= level) best = tier;
+  return isMana ? best.mana : best.life;
 }
 
 export function evaluateFlask(
@@ -337,20 +373,21 @@ export function evaluateFlask(
     item.itemClass.toLowerCase().includes('mana') ||
     item.properties.recoveryResource === 'Mana';
   const recovery = item.properties.recoveryAmount ?? 0;
-  const expectedRec = expectedFlaskRecovery(priorities.characterLevel, isMana);
+  const expectedRec = bestFlaskBaseRecovery(priorities.characterLevel, isMana);
 
   let rawScore = 24; // baseline usable flask
 
-  // Tier check relative to character level
+  // Displayed recovery (which already includes "increased amount recovered") vs. the best base
+  // at this level: an on-tier plain flask scores 48.
   if (recovery > 0) {
     const ratio = recovery / expectedRec;
-    rawScore += clamp(ratio * 24, 0, 30);
+    rawScore += Math.min(44, ratio * 24);
     if (ratio < 0.55 && priorities.characterLevel >= 12) {
       rawScore -= 14;
       callouts.push({
         severity: 'trap',
         title: `Outdated Flask Tier (${recovery} ${isMana ? 'Mana' : 'Life'})`,
-        detail: `Very low recovery for Lv.${priorities.characterLevel} (target ~${Math.round(expectedRec)}+). Grab a higher-level base from a vendor.`,
+        detail: `Low recovery for Lv.${priorities.characterLevel} (best base: ${expectedRec}). Buy a higher-level base from a vendor.`,
       });
     } else if (ratio >= 1.15) {
       callouts.push({
@@ -381,9 +418,10 @@ export function evaluateFlask(
       reason = 'Auto-refills during long PoE 2 boss fights';
       mScore = 22;
     } else if (t.includes('more recovery') || t.includes('increased amount recovered')) {
+      // Already counted through the displayed recovery amount.
       impact = 'high';
-      reason = 'Boosts total recovery per sip';
-      mScore = 18;
+      reason = 'Boosts total recovery per use (counted in the recovery amount)';
+      mScore = 0;
     } else if (
       t.includes('reduced charges used') ||
       t.includes('increased charges gained') ||
@@ -426,12 +464,10 @@ export function evaluateFlask(
     });
   }
 
-  let hasCraftUpside = false;
-  if (!item.corrupted && item.rarity === 'Normal') {
-    hasCraftUpside = true;
+  const flaskLocked = item.corrupted || item.mirrored || item.sanctified;
+  if (!flaskLocked && item.rarity === 'Normal') {
     craftingAdvice.push('Use an Orb of Transmutation + Orb of Augmentation to roll Instant Recovery or Charges per Second.');
-  } else if (!item.corrupted && item.rarity === 'Magic' && stats.estimatedOpenAffixes >= 1) {
-    hasCraftUpside = true;
+  } else if (!flaskLocked && item.rarity === 'Magic' && stats.estimatedOpenAffixes >= 1) {
     callouts.push({
       severity: 'craft',
       title: 'Open Flask Affix',
@@ -442,16 +478,18 @@ export function evaluateFlask(
 
   const finalScore = Math.round(clamp(rawScore, 0, 100));
   const grade = scoreToGrade(finalScore);
-  addLevelRequirementCallout(item, priorities, finalScore, hasCraftUpside, callouts);
+  const blockers = addRequirementCallout(item, priorities, finalScore, callouts);
 
-  const verdict =
+  const verdict = withNeeds(
     grade === 'S'
-      ? 'Top-Tier Leveling Flask — Keep & Use'
+      ? 'Top-Tier Flask — Keep and Use'
       : grade === 'A'
-        ? 'Strong Flask — Great Upgrade'
+        ? 'Strong Flask — Use It'
         : grade === 'B'
-          ? 'Solid Usable Flask'
-          : 'Mediocre or Outdated Flask — Upgrade Base / Reroll';
+          ? 'Solid Flask'
+          : 'Weak or Outdated Flask — Find a Better Base',
+    blockers
+  );
 
   const summaryParts = [
     recovery > 0 ? `${recovery} ${isMana ? 'Mana' : 'Life'}` : isMana ? 'Mana Flask' : 'Life Flask',
@@ -489,19 +527,19 @@ export function evaluateCharm(
   const combinedText = `${item.name} ${item.baseType} ${item.mods.map((m) => m.text).join(' ')}`.toLowerCase();
 
   let roleLabel = 'Utility Charm';
-  let rawScore = 36;
+  let rawScore = 28;
 
   if (combinedText.includes('freeze') || combinedText.includes('thawing')) {
     roleLabel = 'Anti-Freeze Charm (S-Tier Safety)';
-    rawScore = 54;
+    rawScore = 46;
     callouts.push({
       severity: 'gem',
       title: 'Anti-Freeze Protection',
-      detail: 'Thawing / Anti-Freeze is widely considered the #1 defensive charm while leveling.',
+      detail: 'Freeze protection is the most valuable defensive charm while leveling.',
     });
   } else if (combinedText.includes('stun') || combinedText.includes('stone charm')) {
     roleLabel = 'Anti-Stun Charm (S-Tier Safety)';
-    rawScore = 52;
+    rawScore = 44;
     callouts.push({
       severity: 'gem',
       title: 'Anti-Stun Protection',
@@ -509,10 +547,10 @@ export function evaluateCharm(
     });
   } else if (combinedText.includes('bleed') || combinedText.includes('staunching')) {
     roleLabel = 'Anti-Bleed Charm';
-    rawScore = 46;
+    rawScore = 38;
   } else if (combinedText.includes('golden charm') || combinedText.includes('rarity of items')) {
     roleLabel = 'Item Rarity Charm';
-    rawScore = 48;
+    rawScore = 40;
     callouts.push({
       severity: 'good',
       title: 'Bonus Item Rarity on Rare/Unique Kills',
@@ -520,13 +558,13 @@ export function evaluateCharm(
     });
   } else if (combinedText.includes('shock') || combinedText.includes('grounding')) {
     roleLabel = 'Anti-Shock Charm';
-    rawScore = 45;
+    rawScore = 37;
   } else if (combinedText.includes('poison') || combinedText.includes('antidote') || combinedText.includes('chaos') || combinedText.includes('amethyst')) {
     roleLabel = 'Anti-Poison / Chaos Charm';
-    rawScore = 45;
+    rawScore = 37;
   } else if (combinedText.includes('ignite') || combinedText.includes('dousing') || combinedText.includes('slow') || combinedText.includes('silver')) {
     roleLabel = 'Anti-Ignite / Slow Charm';
-    rawScore = 42;
+    rawScore = 34;
   }
 
   for (const mod of item.mods) {
@@ -544,7 +582,7 @@ export function evaluateCharm(
 
     let impact: ModContribution['impact'] = 'neutral';
     let reason = 'Situational charm modifier';
-    let mScore = 5;
+    let mScore = 0;
 
     if (t.includes('charges per second')) {
       impact = 'high';
@@ -577,12 +615,10 @@ export function evaluateCharm(
     });
   }
 
-  let hasCraftUpside = false;
-  if (!item.corrupted && item.rarity === 'Normal') {
-    hasCraftUpside = true;
+  const charmLocked = item.corrupted || item.mirrored || item.sanctified;
+  if (!charmLocked && item.rarity === 'Normal') {
     craftingAdvice.push('Use Transmutation + Augmentation Orbs to roll Charges per Second, Reduced Charges Used, or Duration.');
-  } else if (!item.corrupted && item.rarity === 'Magic' && stats.estimatedOpenAffixes >= 1) {
-    hasCraftUpside = true;
+  } else if (!charmLocked && item.rarity === 'Magic' && stats.estimatedOpenAffixes >= 1) {
     callouts.push({
       severity: 'craft',
       title: 'Open Charm Affix',
@@ -593,16 +629,18 @@ export function evaluateCharm(
 
   const finalScore = Math.round(clamp(rawScore, 0, 100));
   const grade = scoreToGrade(finalScore);
-  addLevelRequirementCallout(item, priorities, finalScore, hasCraftUpside, callouts);
+  const blockers = addRequirementCallout(item, priorities, finalScore, callouts);
 
-  const verdict =
+  const verdict = withNeeds(
     grade === 'S'
-      ? 'Top-Tier Utility Charm — Equip & Keep'
+      ? 'Top-Tier Charm — Equip and Keep'
       : grade === 'A'
-        ? 'Strong Charm — Great Belt Slot Choice'
+        ? 'Strong Charm — Worth a Belt Slot'
         : grade === 'B'
           ? 'Solid Situational Charm'
-          : 'Basic Charm — Roll Better Mods or Swap Base';
+          : 'Basic Charm — Look for Better Mods',
+    blockers
+  );
 
   return {
     item,
