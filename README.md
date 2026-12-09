@@ -13,7 +13,7 @@ Designed to answer the two hardest questions while leveling in PoE 2:
 - **Ultra-Lightweight Desktop Shell (Tauri v2):** Uses Windows' built-in Edge WebView2 instead of bundling Chromium (~5–10 MB installer, ~35–55 MB RAM).
 - **Local, Instant Evaluation Engine:** Every item score, comparison, and crafting tip runs locally (<10ms) using transparent, deterministic math and rules — no accounts, API keys, or external servers required to evaluate gear.
 - **Toggleable Display Modes (`Alt+Shift+M`):**
-  - **Single-Screen Overlay (Default):** Frameless, per-pixel transparent HUD card with live opacity control that floats cleanly over PoE 2 (*Windowed Fullscreen*). Press `Esc` to hide or `Alt+G` to toggle.
+  - **Single-Screen Overlay (Default):** Frameless, per-pixel transparent HUD card with live opacity control that floats cleanly over PoE 2 (*Windowed Fullscreen*). Press `Alt+G` to show or hide it during play, or `Esc` while GearMaster has focus.
   - **Dual-Monitor Companion Mode:** Responsive dashboard with all 12 worn gear slots (Weapon Set I & II, Ring 1 & 2), detailed modifier impact breakdowns, collapsible narrow-screen sections, and recent item history.
 - **100% Passive & GGG ToS-Safe:** Reads Path of Exile 2's built-in `Ctrl+C` / `Ctrl+Alt+C` clipboard text and passively tails `logs/Client.txt` for live Act, Zone, and Area Level tracking. Zero memory reading, zero game file modification, zero automated macros.
 - **Decoupled Class → Ascendancy → Playstyle Profiles + Sharing:**
@@ -24,6 +24,13 @@ Designed to answer the two hardest questions while leveling in PoE 2:
   - Dedicated standalone evaluators for **Jewels**, **Life/Mana Flasks**, and **Charms**.
 
 > **Game client language:** the clipboard parser reads item text from the **English** game client only. Items copied from other client languages are not recognised.
+
+### Privacy & Network Use
+
+GearMaster makes no network requests of its own: no telemetry, accounts or update checks. Item text and your profiles stay on your machine. Two things can go online:
+
+- The **Wiki** and **DB** lookup buttons on an evaluated item open your default browser at `poe2wiki.net` or `poe2db.tw`, with the item's name or base type in the address. They only run when you click them.
+- The Windows installer downloads Microsoft's WebView2 runtime if it isn't already installed (it ships with Windows 11).
 
 ---
 
@@ -36,7 +43,7 @@ Designed to answer the two hardest questions while leveling in PoE 2:
 | `Alt+E` | Pin clipboard item as your **Equipped Gear (Item A)** for that slot |
 | `Alt+G` | Toggle Show / Hide Overlay |
 | `Alt+Shift+M` | Toggle between **Single-Screen Overlay** and **Dual-Monitor Companion** mode |
-| `Esc` | Hide the Single-Screen Overlay to the system tray (or exit Scan Mode / modals) |
+| `Esc` | *Only while GearMaster has focus:* hide the Single-Screen Overlay to the system tray (or exit Scan Mode / modals). During play, use `Alt+G`. |
 
 ---
 
