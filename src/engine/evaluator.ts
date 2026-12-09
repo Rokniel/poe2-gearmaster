@@ -125,21 +125,35 @@ export function getUnmetRequirementLabels(req: ParsedItem['requirements']): stri
 // Level benchmarks. Provisional for 1.0: calibrated on 0.x base tables until 1.0 tables are published.
 // ---------------------------------------------------------------------------------------------
 
-type WeaponFamily = 'one_hand' | 'dagger' | 'two_hand' | 'quarterstaff' | 'bow' | 'crossbow';
+type WeaponFamily = 'one_hand' | 'dagger' | 'spear' | 'two_hand' | 'quarterstaff' | 'bow' | 'crossbow';
 
-const BENCH_LEVELS = [1, 10, 25, 40, 55, 70, 80] as const;
+/** Gear budgets (life, resistances, caster references, ...) stop rising at this level. */
+const GEAR_LEVEL_CAP = 80;
+/**
+ * Weapon DPS keeps rising through endgame: crafted weapons with quality and runes far outgrow
+ * what drops while levelling, so a level-90 character is judged against endgame weapons.
+ */
+const WEAPON_LEVEL_CAP = 90;
+
+const BENCH_LEVELS = [1, 10, 25, 40, 55, 70, 80, WEAPON_LEVEL_CAP] as const;
+// The level-90 column is provisional: estimated from typical good endgame weapons in 0.4-0.5
+// guides (two-handers ~750-950 DPS with +4 levels grade A, mirror-tier ones S). Recalibrate
+// against real 1.0 items.
 const DPS_ANCHORS: Record<WeaponFamily, readonly number[]> = {
-  one_hand: [16, 42, 76, 125, 185, 253, 300],
-  dagger: [15, 34, 65, 112, 162, 210, 255],
-  two_hand: [21, 50, 91, 157, 243, 327, 390],
-  quarterstaff: [18, 39, 86, 145, 219, 292, 350],
-  bow: [12, 29, 67, 113, 175, 218, 265],
-  crossbow: [20, 54, 86, 164, 230, 322, 385], // burst DPS: reload is not modelled
+  one_hand: [16, 42, 76, 125, 185, 253, 300, 600],
+  dagger: [15, 34, 65, 112, 162, 210, 255, 520],
+  // Spears level like other one-handers but reach two-hander DPS in endgame.
+  spear: [16, 42, 76, 125, 185, 253, 300, 850],
+  two_hand: [21, 50, 91, 157, 243, 327, 390, 1000],
+  quarterstaff: [18, 39, 86, 145, 219, 292, 350, 1100],
+  bow: [12, 29, 67, 113, 175, 218, 265, 460],
+  crossbow: [20, 54, 86, 164, 230, 322, 385, 1000], // burst DPS: reload is not modelled
 };
 
 function weaponFamily(item: ParsedItem): WeaponFamily {
   const c = normalizeClass(item.itemClass);
   if (c === 'daggers') return 'dagger';
+  if (c === 'spears') return 'spear';
   if (c === 'quarterstaves' || c === 'warstaves') return 'quarterstaff';
   if (c === 'bows') return 'bow';
   if (c === 'crossbows') return 'crossbow';
@@ -149,7 +163,7 @@ function weaponFamily(item: ParsedItem): WeaponFamily {
 /** Displayed DPS of a typical good weapon of this family at this level. */
 export function expectedWeaponDps(level: number, family: WeaponFamily): number {
   const values = DPS_ANCHORS[family];
-  return interpolate(clamp(level, 1, 80), BENCH_LEVELS.map((l, i) => [l, values[i]] as const));
+  return interpolate(clamp(level, 1, WEAPON_LEVEL_CAP), BENCH_LEVELS.map((l, i) => [l, values[i]] as const));
 }
 
 const LIFE_BUDGET: ReadonlyArray<readonly [number, number]> = [
@@ -266,9 +280,12 @@ function gradeToVerdict(grade: Grade, upside: CraftUpside): string {
   }
 }
 
-/** The level an item is judged against: the character's, or the item's requirement if higher. */
+/**
+ * The level an item is judged against: the character's, or the item's requirement if higher. Up to
+ * 90 so endgame weapons keep separating; everything else holds its level-80 budgets.
+ */
 export function benchmarkLevelFor(item: ParsedItem, characterLevel: number): number {
-  return clamp(Math.max(characterLevel, item.requirements.level || 1), 1, 80);
+  return clamp(Math.max(characterLevel, item.requirements.level || 1), 1, WEAPON_LEVEL_CAP);
 }
 
 /**
@@ -322,7 +339,10 @@ interface ScorerContext {
   profile: BuildProfile;
   priorities: LevelingPriorities;
   w: StatWeights;
+  /** Benchmark level for gear budgets, at most GEAR_LEVEL_CAP. */
   level: number;
+  /** Benchmark level for weapon DPS, at most WEAPON_LEVEL_CAP. */
+  weaponLevel: number;
   relevantLevels: number;
   callouts: EvalCallout[];
 }
@@ -399,9 +419,9 @@ function scoreTrap(ctx: ScorerContext): ScorerResult {
 }
 
 function scoreAttackWeapon(ctx: ScorerContext): ScorerResult & { dpsRatio: number; expectedDps: number } {
-  const { item, stats, profile, w, level, relevantLevels } = ctx;
+  const { item, stats, profile, w, level, weaponLevel, relevantLevels } = ctx;
   const family = weaponFamily(item);
-  const expectedDps = expectedWeaponDps(level, family);
+  const expectedDps = expectedWeaponDps(weaponLevel, family);
   const weightedDps =
     stats.pDps * Math.max(0.2, w.pDps) + stats.eDps * Math.max(0.2, w.eDps) + stats.cDps * Math.max(0.15, w.cDps);
   // Normalise against the primary weight so pure phys and hybrid builds score fairly.
@@ -452,14 +472,14 @@ function scoreAttackWeapon(ctx: ScorerContext): ScorerResult & { dpsRatio: numbe
   if (dpsRatio >= 1.25) {
     ctx.callouts.push({
       severity: 'gem',
-      title: `High DPS for Lv.${level}`,
+      title: `High DPS for Lv.${weaponLevel}`,
       detail: `${stats.totalDps} DPS vs ~${Math.round(expectedDps)} typical at this level.`,
     });
   } else if (dpsRatio < 0.65 && item.rarity === 'Rare') {
     ctx.callouts.push({
       severity: 'trap',
       title: 'Lots of Mods, Low Weapon DPS',
-      detail: `Only ${stats.totalDps} DPS vs ~${Math.round(expectedDps)} typical at Lv.${level}.`,
+      detail: `Only ${stats.totalDps} DPS vs ~${Math.round(expectedDps)} typical at Lv.${weaponLevel}.`,
     });
   }
 
@@ -469,7 +489,7 @@ function scoreAttackWeapon(ctx: ScorerContext): ScorerResult & { dpsRatio: numbe
     parts,
     dpsRatio,
     expectedDps,
-    benchmarkLabel: `${stats.totalDps}${burst} DPS vs ~${Math.round(expectedDps)} typical (Lv.${level})`,
+    benchmarkLabel: `${stats.totalDps}${burst} DPS vs ~${Math.round(expectedDps)} typical (Lv.${weaponLevel})`,
   };
 }
 
@@ -890,7 +910,8 @@ export function evaluateItem(
   if (!item.isGradable) return ungradedEvaluation(item, stats, profile, 'unsupported');
   if (item.unidentified) return ungradedEvaluation(item, stats, profile, 'unidentified');
 
-  const level = options.benchmarkLevel ?? benchmarkLevelFor(item, priorities.characterLevel);
+  const weaponLevel = clamp(options.benchmarkLevel ?? benchmarkLevelFor(item, priorities.characterLevel), 1, WEAPON_LEVEL_CAP);
+  const level = Math.min(weaponLevel, GEAR_LEVEL_CAP);
 
   if (item.slot === 'jewel') {
     return evaluateJewel(item, stats, profile, priorities, level, ascendancy, ascendancyOverrides);
@@ -907,10 +928,12 @@ export function evaluateItem(
   // Spell and minion builds get nothing from attack stats on their other gear.
   const isCasterProfile = !scalesAttacks(profile);
 
-  const ctx: ScorerContext = { item, stats, profile, priorities, w, level, relevantLevels, callouts };
+  const ctx: ScorerContext = { item, stats, profile, priorities, w, level, weaponLevel, relevantLevels, callouts };
 
   let result: ScorerResult;
   let noSpeedBoots = false;
+  // Only attack weapons are judged above level 80; report the level the item was scored at.
+  let scoredLevel = level;
   const isThrowOnlyTrap = normalizeClass(item.itemClass) === 'traps' && stats.totalDps === 0;
   if (isThrowOnlyTrap) {
     result = scoreTrap(ctx);
@@ -918,6 +941,7 @@ export function evaluateItem(
     result = scoreCasterWeapon(ctx);
   } else if (item.isWeapon) {
     result = scoreAttackWeapon(ctx);
+    scoredLevel = weaponLevel;
   } else {
     const defensive = scoreDefensive(ctx, ascMod, isCasterProfile);
     result = defensive;
@@ -1098,7 +1122,7 @@ export function evaluateItem(
     verdict,
     summary,
     levelBenchmarkLabel: result.benchmarkLabel,
-    benchmarkLevel: level,
+    benchmarkLevel: scoredLevel,
     callouts,
     modContributions,
     craftingAdvice,

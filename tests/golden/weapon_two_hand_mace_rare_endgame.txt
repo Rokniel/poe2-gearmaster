@@ -1,0 +1,19 @@
+Item Class: Two Hand Maces
+Rarity: Rare
+Doom Thunder
+Massive Greathammer
+--------
+Physical Damage: 540-780 (augmented)
+Critical Hit Chance: 5.00%
+Attacks per Second: 1.20 (augmented)
+--------
+Requires: Level 77, 180 Str
+--------
+Sockets: S S
+--------
+Item Level: 82
+--------
+160% increased Physical Damage
+Adds 40 to 70 Physical Damage
++4 to Level of all Melee Skills
++30 to Strength
