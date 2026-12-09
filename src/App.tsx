@@ -761,6 +761,7 @@ export default function App() {
           craftPlan={craftPlan}
           onSelectCharacter={selectCharacter}
           onSelectProfile={(id) => updateActiveCharacter((c) => withPlaystyle(c, id))}
+          onUpdateBuildSetup={(buildSetup) => updateActiveCharacter((c) => ({ ...c, buildSetup }))}
           onUpdateLevel={(lvl) =>
             updateActiveCharacter((c) => ({
               ...c,
