@@ -699,7 +699,7 @@ ${profile.description}`}
                   <ChevronDown className="w-3.5 h-3.5 text-stone-400" />
                 )}
               </span>
-              <span>Equipped Gear (Item A)</span>
+              <span>Equipped Gear</span>
               <span className="rounded bg-stone-800 px-1.5 py-0.5 text-[10px] font-normal text-stone-400 normal-case">
                 {equippedCount}/12
               </span>
@@ -809,7 +809,7 @@ ${profile.description}`}
                   <ChevronDown className="w-3.5 h-3.5 text-stone-400" />
                 )}
               </span>
-              <span>Candidate Evaluation (Item B)</span>
+              <span>Candidate Evaluation</span>
               {evalCollapsed && evaluation && (
                 <span className="lg:hidden rounded bg-stone-800 px-1.5 py-0.5 text-[10px] font-medium text-amber-300 normal-case">
                   {evaluation.item.name} · {evaluation.grade} ({evaluation.score})

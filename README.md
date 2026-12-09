@@ -4,7 +4,7 @@ A lightweight, **offline-first**, **ToS-safe** leveling & gear evaluator for **P
 
 Designed to answer the two hardest questions while leveling in PoE 2:
 1. **"Wait — is this seemingly mediocre item actually a great leveling stick?"**
-2. **"Is Item B actually better than the Item A I'm wearing right now?"**
+2. **"Is this item actually better than the one I'm wearing right now?"**
 
 ---
 
@@ -52,7 +52,7 @@ gh attestation verify path/to/downloaded-installer.exe --repo Rokniel/poe2-gearm
 |---|---|
 | `Ctrl+C` or `Ctrl+Alt+C` | Native PoE 2 copy (auto-evaluates when Auto-Watch is enabled; `Ctrl+Alt+C` adds mod tiers & exact open prefixes/suffixes) |
 | `Alt+D` | Evaluate current clipboard item |
-| `Alt+E` | Pin clipboard item as your **Equipped Gear (Item A)** for that slot |
+| `Alt+E` | Pin clipboard item as your **Equipped Gear** for that slot |
 | `Alt+G` | Toggle Show / Hide Overlay |
 | `Alt+Shift+M` | Toggle between **Single-Screen Overlay** and **Dual-Monitor Companion** mode |
 | `Esc` | *Only while GearMaster has focus:* hide the Single-Screen Overlay to the system tray (or exit Scan Mode / modals). During play, use `Alt+G`. |

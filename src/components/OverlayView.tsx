@@ -142,12 +142,12 @@ export const OverlayView: React.FC<OverlayViewProps> = ({
       style={{ opacity: settings.overlayOpacity }}
       className="h-full w-full flex flex-col rounded-xl border border-amber-500/35 bg-stone-950/92 shadow-[0_12px_40px_rgba(0,0,0,0.75)] overflow-hidden backdrop-blur-md transition-opacity duration-75"
     >
-      {/* Slim Draggable HUD Header */}
+      {/* Slim Draggable HUD Header: "deep" drags from anywhere in it except its buttons and selects */}
       <div
-        data-tauri-drag-region
+        data-tauri-drag-region="deep"
         className="flex items-center justify-between gap-2 border-b border-stone-800/90 bg-stone-950/75 px-3 py-2 cursor-move select-none"
       >
-        <div className="flex items-center gap-1.5 min-w-0" data-tauri-drag-region>
+        <div className="flex items-center gap-1.5 min-w-0">
           <GripHorizontal className="w-3.5 h-3.5 text-stone-500 shrink-0" />
           <span className="text-xs font-bold tracking-wide text-amber-400 truncate">
             PoE2 GearMaster
