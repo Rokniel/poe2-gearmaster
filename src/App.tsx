@@ -405,11 +405,17 @@ export default function App() {
     ]
   );
 
-  /** A saved item (history entry or equipped slot) opened for a look: never pinned or added to a craft. */
+  /**
+   * A saved item (history entry or equipped slot) opened for a look: never pinned or added to a craft.
+   * It ends any craft, whose panel compares and pins the item on screen.
+   */
   const handleInspectSavedItem = useCallback(
     (rawText: string) => {
       const parsed = parseItemText(rawText);
-      if (parsed) showInspectedItem(parsed);
+      if (!parsed) return;
+      setCraftMode(false);
+      setCraftItems([]);
+      showInspectedItem(parsed);
     },
     [parseItemText, showInspectedItem]
   );
@@ -831,7 +837,6 @@ export default function App() {
           onInspectSavedItem={handleInspectSavedItem}
           onSelectHistoryItem={(raw) => {
             handleStopScan();
-            setCraftMode(false);
             handleInspectSavedItem(raw);
           }}
           onOpenProfileEditor={() => setShowProfileEditor(true)}
