@@ -1,4 +1,4 @@
-import React, { useRef, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   ClipboardPaste,
   Download,
@@ -116,7 +116,15 @@ export const OverlayView: React.FC<OverlayViewProps> = ({
 }) => {
   const [buildOpen, setBuildOpen] = useState(false);
   const buildRef = useRef<HTMLDivElement>(null);
-  useDismiss(buildRef, buildOpen, () => setBuildOpen(false));
+  const buildButtonRef = useRef<HTMLButtonElement>(null);
+  useDismiss(buildRef, buildOpen, (reason) => {
+    setBuildOpen(false);
+    // Escape leaves keyboard focus where it started; an outside click keeps the clicked target's.
+    if (reason === 'escape') buildButtonRef.current?.focus();
+  });
+  useEffect(() => {
+    if (buildOpen) buildRef.current?.querySelector<HTMLElement>('[role="dialog"] select')?.focus();
+  }, [buildOpen]);
   const buildChanged = isBuildSetupChanged(activeCharacter.buildSetup);
 
   const locationParts = [
@@ -268,6 +276,7 @@ export const OverlayView: React.FC<OverlayViewProps> = ({
           {/* Build setup lives behind this button: it is set once, not while looting */}
           <div ref={buildRef} className="shrink-0">
             <button
+              ref={buildButtonRef}
               type="button"
               onClick={() => setBuildOpen((v) => !v)}
               aria-expanded={buildOpen}
