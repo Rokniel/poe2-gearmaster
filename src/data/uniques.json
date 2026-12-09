@@ -32,7 +32,7 @@
     "tier": "S",
     "archetypes": ["playstyle_ele_caster", "playstyle_chaos_dot", "playstyle_hybrid_caster"],
     "role": "Caster +Spell Level Leveling Wand",
-    "levelingNote": "+Spell Skill Levels, Cast Speed, and Life recovery on cast make this one of the smoothest early-campaign wands.",
+    "levelingNote": "+Spell Skill Levels and Cast Speed; 1.0 replaced the on-cast Life leech with 5–10 Life Regeneration per second after a spell, and an Overgrown plant skill after spending 200 Mana.",
     "watchOut": "Eventually outscaled mid-campaign by a +2/+3 Rare wand with high Spell Damage."
   },
   {
@@ -68,7 +68,7 @@
     "tier": "A",
     "archetypes": ["playstyle_ele_bow", "playstyle_phys_poison_ranged", "playstyle_crit_skirmisher"],
     "role": "Speed & Evasion Leveling Chest",
-    "levelingNote": "Extra Movement Speed while on Full Life + solid early Evasion makes campaign clearing fly.",
+    "levelingNote": "20% increased Movement Speed while on Full Life (1.0, up from 10%) and +80–120 Evasion make campaign clearing fly.",
     "watchOut": "Low Life/Resistances once you reach tougher Act 4–6 bosses."
   },
   {
@@ -77,7 +77,7 @@
     "tier": "A",
     "archetypes": ["playstyle_minion_army", "playstyle_hybrid_caster"],
     "role": "+100 Spirit Leveling Body Armour",
-    "levelingNote": "Huge flat Spirit lets Minion and aura-heavy builds summon extra minions or persistent buffs way earlier than normal.",
+    "levelingNote": "Huge flat Spirit lets Minion and aura-heavy builds summon extra minions or persistent buffs way earlier than normal; 1.0 raised its all Elemental Resistance roll to +10–20%.",
     "watchOut": "Gain no inherent bonus from Intelligence: you lose the Mana your Intelligence normally gives — check your mana before equipping."
   },
   {
@@ -130,9 +130,9 @@
     "slot": "helmet",
     "tier": "A",
     "archetypes": ["playstyle_ele_caster", "playstyle_ele_bow", "playstyle_trap_hazard"],
-    "role": "Auto-Ignite / Radiance Unique Helmet",
-    "levelingNote": "Ignites nearby enemies automatically and enables Gas/Explosion combos (e.g. Gas Arrow / Gas Trap).",
-    "watchOut": "Best paired with skills that detonate or scale off Ignited enemies."
+    "role": "Radiance Skill / Fire Resistance Unique Helmet",
+    "levelingNote": "Grants the Radiance skill, an area Ignite that scales with its gem level and supports, plus +25–35% Fire Resistance and +30–50 Life (1.0 rework).",
+    "watchOut": "Copies dropped before 1.0 keep the old auto-Ignite aura and lower Fire Resistance; a Divine Orb raises the resistance."
   },
   {
     "name": "Windripper",

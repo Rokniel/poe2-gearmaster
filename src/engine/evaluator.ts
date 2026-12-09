@@ -381,7 +381,8 @@ function scoreCasterWeapon(ctx: ScorerContext): ScorerResult {
     const moreRef = (isStaff ? 20 : 12) + level * 0.25;
     const dmgPts =
       Math.min(40, (34 * incDmg) / dmgRef + (34 * stats.moreSpellDamagePct) / moreRef) * (w.spellDamage / norm);
-    // Staves roll the most skill levels: a higher cap keeps each extra level worth points.
+    // Staves roll the most skill levels (1.0: up to +4 to all spells, +5 to one spell tag, as prefixes),
+    // so their cap leaves room for a +5 roll to score above a +4 at every level.
     const levelPts = Math.min(isStaff ? 48 : 32, (24 * relevantLevels) / levelRef) * (w.plusSkillLevels / norm);
     const castPts = Math.min(16, (12 * stats.castSpeedPct) / 22) * (w.castSpeed / norm);
     const critPts = Math.min(8, ((stats.critChancePct + stats.critBonusPct) / 60) * 8 * w.crit);

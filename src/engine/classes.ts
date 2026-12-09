@@ -8,11 +8,13 @@ export interface PoE2ClassInfo {
 }
 
 /**
- * Ascendancy names saved by earlier versions, mapped to their official spelling. Covers characters,
- * custom profiles and ascendancy overrides stored before 2026-12; safe to drop once those are rare.
+ * Ascendancy names saved by earlier versions, mapped to the spelling of the official 1.0.0 patch notes.
+ * Covers characters, custom profiles and ascendancy overrides stored before 2026-12; safe to drop once
+ * those are rare.
  */
 const LEGACY_ASCENDANCY_NAMES: Record<string, string> = {
-  'Witch Hunter': 'Witchhunter',
+  Witchhunter: 'Witch Hunter',
+  'Master-at-Arms': 'Master at Arms',
 };
 
 export function migrateAscendancyName(name: string): string {
@@ -47,7 +49,7 @@ export const POE2_CLASSES: PoE2ClassInfo[] = [
   {
     id: 'Mercenary',
     label: 'Mercenary',
-    ascendancies: ['Witchhunter', 'Gemling Legionnaire', 'Tactician'],
+    ascendancies: ['Witch Hunter', 'Gemling Legionnaire', 'Tactician'],
     defaultPlaystyleId: 'playstyle_ele_bow',
   },
   {
@@ -83,7 +85,7 @@ export const POE2_CLASSES: PoE2ClassInfo[] = [
   {
     id: 'Duelist',
     label: 'Duelist',
-    ascendancies: ['Knight', 'Master-at-Arms'],
+    ascendancies: ['Knight', 'Master at Arms'],
     defaultPlaystyleId: 'playstyle_phys_melee',
   },
 ];

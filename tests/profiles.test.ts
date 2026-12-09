@@ -7,7 +7,7 @@ import {
 } from '../src/engine/profileCodec';
 import { parsePoE2Item } from '../src/engine/parser';
 import { evaluateItem } from '../src/engine/evaluator';
-import { formatClassIdentity, getAscendanciesForClass } from '../src/engine/classes';
+import { formatClassIdentity, getAscendanciesForClass, migrateAscendancyName } from '../src/engine/classes';
 
 describe('Decoupled Profiles, Class/Ascendancy, and Export/Import Codec', () => {
   it('round-trips a custom BuildProfile cleanly through POE2GM1 export/import strings', () => {
@@ -84,5 +84,19 @@ Item Level: 7
     expect(formatClassIdentity('Monk', '')).toBe('Monk');
     expect(formatClassIdentity('Any', '')).toBe('');
     expect(BUILTIN_PROFILES.length).toBeGreaterThanOrEqual(9);
+  });
+});
+
+describe('Ascendancy names', () => {
+  it('offers the spellings of the official 1.0.0 patch notes', () => {
+    expect(getAscendanciesForClass('Mercenary')).toContain('Witch Hunter');
+    expect(getAscendanciesForClass('Duelist')).toEqual(['Knight', 'Master at Arms']);
+  });
+
+  // Covers names saved before 2026-12; can go once those saves are rare.
+  it('maps names saved by earlier versions to the 1.0 spelling', () => {
+    expect(migrateAscendancyName('Witchhunter')).toBe('Witch Hunter');
+    expect(migrateAscendancyName('Master-at-Arms')).toBe('Master at Arms');
+    expect(migrateAscendancyName('Invoker')).toBe('Invoker');
   });
 });
