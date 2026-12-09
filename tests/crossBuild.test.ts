@@ -3,7 +3,8 @@ import { parsePoE2Item } from '../src/engine/parser';
 import { evaluateItem } from '../src/engine/evaluator';
 import { attachKeepForOthers } from '../src/engine/crossBuild';
 import { DEFAULT_PRIORITIES, getProfileById } from '../src/engine/profiles';
-import { CharacterLoadout } from '../src/types/profile';
+import { BuildSetup, CharacterLoadout } from '../src/types/profile';
+import { applyBuildSetup } from '../src/engine/buildSetup';
 import { SAMPLE_ITEMS } from './fixtures';
 
 const JUNK_WAND = `Item Class: Wands
@@ -63,6 +64,23 @@ describe('Keep for Trade / Alts Cross-Build Engine', () => {
     expect(enhanced.keepForOthers?.headline).toContain('Good for an Alt');
     expect(enhanced.keepForOthers?.kind).toBe('trade_or_alt');
     expect(enhanced.keepForOthers?.archetypeMatches[0].profileId).toBe('playstyle_minion_army');
+  });
+
+  it("asks a character's own playstyle when the character's settings make it a different build", () => {
+    const sceptre = parsePoE2Item(SAMPLE_ITEMS.find((s) => s.id === 'sceptre_minion')!.rawText)!;
+    const priorities = { ...DEFAULT_PRIORITIES, characterLevel: 35 };
+    const keepFor = (buildSetup: BuildSetup) => {
+      const profile = applyBuildSetup(getProfileById('playstyle_minion_army'), buildSetup);
+      return attachKeepForOthers(evaluateItem(sceptre, profile, priorities), {
+        activeCharacterId: 'me',
+        characters: [
+          { id: 'me', name: 'Me', poeClass: 'Witch', ascendancy: '', profileId: profile.id, buildSetup, priorities, activeWeaponSet: 1, equipped: {} },
+        ],
+        customProfiles: [],
+      }).keepForOthers?.archetypeMatches.map((m) => m.profileId) ?? [];
+    };
+    expect(keepFor({})).not.toContain('playstyle_minion_army');
+    expect(keepFor({ delivery: 'spell' })).toContain('playstyle_minion_army');
   });
 
   it('highlights a saved Alt character with exact upgrade delta over their equipped slot', () => {

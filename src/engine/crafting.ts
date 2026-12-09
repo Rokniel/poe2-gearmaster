@@ -1,5 +1,6 @@
 import { ComparisonResult, ItemEvaluation, ParsedItem, ParsedMod } from '../types/item';
 import { BuildProfile, LevelingPriorities, StatWeights } from '../types/profile';
+import { deliveryOf, isMinionBuild } from './buildSetup';
 
 export type CraftStatus = 'keep_going' | 'finish_and_equip' | 'caution' | 'stop_abandon' | 'locked';
 
@@ -211,7 +212,7 @@ function getEssenceHintForItem(
 ): { essenceName: string; targetDesc: string } {
   if (item.isWeapon) {
     if (item.isCasterWeapon) {
-      return item.itemClass.toLowerCase() === 'sceptres' && profile.damageStyle === 'minion'
+      return item.itemClass.toLowerCase() === 'sceptres' && isMinionBuild(profile)
         ? { essenceName: 'Essence of Command', targetDesc: 'Minion stats' }
         : { essenceName: 'Essence of Sorcery', targetDesc: 'Spell Damage' };
     }
@@ -263,9 +264,9 @@ function buildTargetStats(
   priorities: LevelingPriorities
 ): string[] {
   const targets: string[] = [];
-  const isCaster =
-    profile.damageStyle === 'spell_caster' || profile.damageStyle === 'dot_chaos';
-  const isMinion = profile.damageStyle === 'minion';
+  // A hybrid's targets follow the weapon: spell targets on a caster weapon, attack targets otherwise.
+  const isCaster = deliveryOf(profile) === 'spell' || (deliveryOf(profile) === 'hybrid' && item.isCasterWeapon);
+  const isMinion = isMinionBuild(profile);
 
   if (item.slot === 'flask' || item.slot === 'charm') {
     if (item.slot === 'flask') {

@@ -17,6 +17,7 @@ import {
 } from './calculator';
 import { isShieldClass, isTwoHandedClass, offhandsKeptByTwoHand } from './parser';
 import { resolveEffectiveWeights } from './ascendancies';
+import { damageTypeOf, isMinionBuild, scalesAttacks, skillElementsOf } from './buildSetup';
 import { scoreToGrade } from './grade';
 import { evaluateCharm, evaluateFlask, evaluateJewel } from './specialEvaluators';
 import { enhanceUniqueEvaluation } from './uniqueEvaluator';
@@ -202,7 +203,8 @@ export function getSkillFocus(profile: BuildProfile): {
         { delivery: 'minion' },
         { delivery: 'trap', trap: true },
       ],
-      elements: ['fire', 'cold', 'lightning', 'chaos', 'physical'],
+      // A character who chose a damage type gets only its elements; otherwise every element counts.
+      elements: profile.damageType ? skillElementsOf(profile) : ['fire', 'cold', 'lightning', 'chaos', 'physical'],
     };
   }
   const capabilities: SkillCapability[] = [];
@@ -212,15 +214,7 @@ export function getSkillFocus(profile: BuildProfile): {
   if (tags.includes('minion')) capabilities.push({ delivery: 'minion' });
   if (usesTraps) capabilities.push({ delivery: 'trap', trap: true });
 
-  const elements: SkillElement[] =
-    profile.damageStyle === 'physical_attack'
-      ? ['physical']
-      : profile.damageStyle === 'dot_chaos'
-        ? ['chaos']
-        : profile.damageStyle === 'minion'
-          ? []
-          : ['fire', 'cold', 'lightning'];
-  return { capabilities, elements };
+  return { capabilities, elements: skillElementsOf(profile) };
 }
 
 /** Levels the build's best-served skill gains from this item. */
@@ -345,7 +339,7 @@ function scoreCasterWeapon(ctx: ScorerContext): ScorerResult {
   const { item, stats, profile, w, level, relevantLevels } = ctx;
   const isStaff = item.isTwoHanded;
   const levelRef = interpolate(level, CASTER_LEVEL_REF) + (isStaff ? 1 : 0);
-  const minionBuild = profile.damageStyle === 'minion';
+  const minionBuild = isMinionBuild(profile);
 
   let score: number;
   let parts: ScoreParts;
@@ -839,7 +833,7 @@ function describeMod(
       : { impact: 'low', reason: 'Elemental damage your build barely uses', score: 2 };
   }
   if (t.includes('chaos damage')) {
-    return w.cDps >= 0.5 || profile.damageStyle === 'dot_chaos'
+    return w.cDps >= 0.5 || damageTypeOf(profile) === 'chaos'
       ? { impact: 'high', reason: 'Scales chaos damage', score: 14 }
       : { impact: 'low', reason: 'Chaos damage your build barely uses', score: 2 };
   }
@@ -910,8 +904,8 @@ export function evaluateItem(
   const relevantLevels = getRelevantSkillLevels(stats, profile);
   const compat = isItemCompatibleWithProfile(item, profile, ascendancy);
   const isIncompatible = !compat.compatible;
-  const isCasterProfile =
-    profile.damageStyle === 'spell_caster' || profile.damageStyle === 'minion' || profile.damageStyle === 'dot_chaos';
+  // Spell and minion builds get nothing from attack stats on their other gear.
+  const isCasterProfile = !scalesAttacks(profile);
 
   const ctx: ScorerContext = { item, stats, profile, priorities, w, level, relevantLevels, callouts };
 
@@ -937,7 +931,7 @@ export function evaluateItem(
       detail: 'Skill levels are the strongest leveling multiplier in PoE 2.',
     });
   }
-  if (item.isWeapon && profile.damageStyle === 'minion' && stats.flatSpirit >= 120) {
+  if (item.isWeapon && isMinionBuild(profile) && stats.flatSpirit >= 120) {
     callouts.push({
       severity: 'gem',
       title: `High Spirit (${stats.flatSpirit})`,

@@ -14,6 +14,7 @@ import { BUILTIN_PROFILES, DEFAULT_PRIORITIES, getProfileById } from './engine/p
 import { comparisonLevel, evaluateItem } from './engine/evaluator';
 import { compareEvaluations } from './engine/comparator';
 import { resolveEffectiveWeights } from './engine/ascendancies';
+import { applyBuildSetup, withPlaystyle } from './engine/buildSetup';
 import { attachKeepForOthers } from './engine/crossBuild';
 import {
   buildCraftPlan,
@@ -84,9 +85,14 @@ export default function App() {
   const [craftMode, setCraftMode] = useState(false);
   const [craftItems, setCraftItems] = useState<ParsedItem[]>([]);
 
-  const profile = useMemo(
+  // The playstyle as saved, and as this character plays it (its weapon, delivery and damage type).
+  const playstyle = useMemo(
     () => getProfileById(activeCharacter.profileId, customProfiles),
     [activeCharacter.profileId, customProfiles]
+  );
+  const profile = useMemo(
+    () => applyBuildSetup(playstyle, activeCharacter.buildSetup),
+    [playstyle, activeCharacter.buildSetup]
   );
   // The weights every evaluation scores with: the playstyle's, after the ascendancy and the build focus.
   const effectiveWeights = useMemo(
@@ -555,7 +561,7 @@ export default function App() {
         const exists = prev.some((p) => p.id === saved.id);
         return exists ? prev.map((p) => (p.id === saved.id ? saved : p)) : [saved, ...prev];
       });
-      updateActiveCharacter((c) => ({ ...c, profileId: saved.id }));
+      updateActiveCharacter((c) => withPlaystyle(c, saved.id));
       showToast(`Saved & activated "${saved.name}".`);
     },
     [updateActiveCharacter, showToast]
@@ -566,7 +572,7 @@ export default function App() {
       setCustomProfiles((prev) => prev.filter((p) => p.id !== profileId));
       setCharacters((prev) =>
         prev.map((c) =>
-          c.profileId === profileId ? { ...c, profileId: 'playstyle_general' } : c
+          c.profileId === profileId ? withPlaystyle(c, 'playstyle_general') : c
         )
       );
       showToast('Deleted custom profile.');
@@ -588,8 +594,7 @@ export default function App() {
         }));
       }
       updateActiveCharacter((c) => ({
-        ...c,
-        profileId: imported.id,
+        ...withPlaystyle(c, imported.id),
         ...(applySuggestedClass && imported.suggestedClass && imported.suggestedClass !== 'Any'
           ? {
               poeClass: imported.suggestedClass,
@@ -738,7 +743,7 @@ export default function App() {
           settings={settings}
           characters={characters}
           activeCharacter={activeCharacter}
-          profile={profile}
+          profile={playstyle}
           builtinProfiles={BUILTIN_PROFILES}
           customProfiles={customProfiles}
           priorities={priorities}
@@ -755,7 +760,7 @@ export default function App() {
           craftSteps={craftSteps}
           craftPlan={craftPlan}
           onSelectCharacter={selectCharacter}
-          onSelectProfile={(id) => updateActiveCharacter((c) => ({ ...c, profileId: id }))}
+          onSelectProfile={(id) => updateActiveCharacter((c) => withPlaystyle(c, id))}
           onUpdateLevel={(lvl) =>
             updateActiveCharacter((c) => ({
               ...c,
@@ -793,8 +798,9 @@ export default function App() {
           settings={settings}
           characters={characters}
           activeCharacter={activeCharacter}
-          profile={profile}
+          profile={playstyle}
           playstyleWeights={effectiveWeights}
+          onUpdateBuildSetup={(buildSetup) => updateActiveCharacter((c) => ({ ...c, buildSetup }))}
           builtinProfiles={BUILTIN_PROFILES}
           customProfiles={customProfiles}
           priorities={priorities}
@@ -822,7 +828,7 @@ export default function App() {
           onSelectAscendancy={(ascendancy) =>
             updateActiveCharacter((c) => ({ ...c, ascendancy }))
           }
-          onSelectProfile={(id) => updateActiveCharacter((c) => ({ ...c, profileId: id }))}
+          onSelectProfile={(id) => updateActiveCharacter((c) => withPlaystyle(c, id))}
           onUpdatePriorities={(next) =>
             updateActiveCharacter((c) => ({ ...c, priorities: next }))
           }
@@ -867,7 +873,7 @@ export default function App() {
 
       {showProfileEditor && (
         <ProfileEditorModal
-          activeProfile={profile}
+          activeProfile={playstyle}
           customProfiles={customProfiles}
           ascendancyOverrides={ascendancyOverrides}
           currentClass={activeCharacter.poeClass}

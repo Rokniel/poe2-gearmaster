@@ -12,6 +12,7 @@ import {
   StatWeights,
 } from '../types/profile';
 import { resolveEffectiveWeights } from './ascendancies';
+import { damageTypeOf, isMinionBuild, scalesAttacks, scalesSpells } from './buildSetup';
 import { scoreToGrade } from './grade';
 import { charmRoll, describeRoll, groupJewelAffixes, jewelRoll, rollFactor } from './rollQuality';
 
@@ -90,11 +91,9 @@ function evaluateJewelMod(
   if (!usesNamedWeapon(t, profile)) {
     return { impact: 'low', score: 0, reason: "Scales a weapon this build doesn't use" };
   }
-  const isCaster =
-    profile.damageStyle === 'spell_caster' ||
-    profile.damageStyle === 'dot_chaos';
-  const isMinion = profile.damageStyle === 'minion';
-  const isAttack = !isCaster && !isMinion;
+  const isCaster = scalesSpells(profile);
+  const isMinion = isMinionBuild(profile);
+  const isAttack = scalesAttacks(profile);
   const tags = profile.skillTags;
   const wantsMelee = tags.length === 0 || tags.includes('melee');
   const wantsProj = tags.length === 0 || tags.includes('projectile');
@@ -186,7 +185,7 @@ function evaluateJewelMod(
     return { impact: 'low', score: 2, reason: 'Low impact for non-physical builds' };
   }
   if (t.includes('chaos damage') || t.includes('poison') || t.includes('wither')) {
-    if (w.cDps >= 0.5 || profile.damageStyle === 'dot_chaos') {
+    if (w.cDps >= 0.5 || damageTypeOf(profile) === 'chaos') {
       return { impact: 'high', score: 24, reason: 'Strong Chaos / Poison scaling' };
     }
     return { impact: 'low', score: 2, reason: 'Off-element Chaos/Poison mod' };

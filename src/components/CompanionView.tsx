@@ -26,10 +26,19 @@ import {
   ParsedItem,
   WeaponSet,
 } from '../types/item';
-import { BuildProfile, CharacterLoadout, LevelingPriorities, PoE2Class, StatWeights } from '../types/profile';
+import { BuildProfile, BuildSetup, CharacterLoadout, LevelingPriorities, PoE2Class, StatWeights } from '../types/profile';
 import { AppSettings, GameContext } from '../types/settings';
 import { FOCUS_STATS, MAX_BUILD_FOCUS, describePlaystyleValues, statLabel } from '../engine/ascendancies';
-import { getAscendanciesForClass, POE2_CLASSES } from '../engine/classes';
+import { ALL_WEAPON_CLASSES, getAscendanciesForClass, POE2_CLASSES } from '../engine/classes';
+import {
+  DAMAGE_TYPES,
+  DAMAGE_TYPE_LABELS,
+  DELIVERIES,
+  DELIVERY_LABELS,
+  damageTypeOf,
+  deliveryOf,
+  sameWeapons,
+} from '../engine/buildSetup';
 import { ALL_EQUIPPED_SLOTS, getSlotShortLabel } from '../engine/slots';
 import { CraftPlan, CraftStepSnapshot } from '../engine/crafting';
 import { isOffhandBlockedByTwoHand } from '../lib/offhandSlot';
@@ -69,6 +78,7 @@ interface CompanionViewProps {
   onSelectClass: (poeClass: PoE2Class) => void;
   onSelectAscendancy: (ascendancy: string) => void;
   onSelectProfile: (profileId: string) => void;
+  onUpdateBuildSetup: (setup: BuildSetup) => void;
   onUpdatePriorities: (next: LevelingPriorities) => void;
   onChangeActiveWeaponSet: (set: WeaponSet) => void;
   onSelectCompareSlot: (slot: EquippedSlotKey) => void;
@@ -122,6 +132,7 @@ export const CompanionView: React.FC<CompanionViewProps> = ({
   onSelectClass,
   onSelectAscendancy,
   onSelectProfile,
+  onUpdateBuildSetup,
   onUpdatePriorities,
   onChangeActiveWeaponSet,
   onSelectCompareSlot,
@@ -159,6 +170,38 @@ export const CompanionView: React.FC<CompanionViewProps> = ({
 
   const availableAscendancies = getAscendanciesForClass(activeCharacter.poeClass);
   const equippedCount = Object.keys(equippedBySlot).length;
+
+  // Build setup: the character's changes to the playstyle's weapons, delivery and damage type.
+  const setup = activeCharacter.buildSetup ?? {};
+  const ownDelivery = deliveryOf(profile);
+  const ownDamageType = damageTypeOf(profile);
+  const delivery = setup.delivery ?? ownDelivery;
+  const weapons = setup.weapons ?? profile.preferredWeapons;
+  const equippedWeaponClasses = new Set(
+    Object.values(equippedBySlot)
+      .filter((it): it is ParsedItem => Boolean(it?.isWeapon))
+      .map((it) => it.itemClass)
+  );
+  const updateSetup = (patch: BuildSetup) => {
+    const next: BuildSetup = { ...setup, ...patch };
+    // Picking the playstyle's own value clears the change.
+    if (next.weapons === undefined || sameWeapons(next.weapons, profile.preferredWeapons)) delete next.weapons;
+    if (next.delivery === undefined || next.delivery === ownDelivery) delete next.delivery;
+    if (next.damageType === undefined || next.damageType === ownDamageType) delete next.damageType;
+    onUpdateBuildSetup(next);
+  };
+  const weaponSummary =
+    profile.preferredWeapons.length === 0
+      ? 'Any weapon'
+      : profile.preferredWeapons.length === 1
+        ? profile.preferredWeapons[0]
+        : `${profile.preferredWeapons[0]} +${profile.preferredWeapons.length - 1}`;
+  const setupChip = (changed: boolean) =>
+    `shrink-0 cursor-pointer appearance-none rounded-md border px-2 py-1.5 text-[11px] font-medium [field-sizing:content] transition focus:outline-none focus:border-amber-500/60 [&_option]:bg-stone-900 [&_option]:text-stone-200 [&_optgroup]:bg-stone-900 [&_optgroup]:text-stone-500 ${
+      changed
+        ? 'border-amber-400/40 bg-amber-400/10 text-amber-200'
+        : 'border-stone-700 bg-stone-950 text-stone-300 hover:border-stone-600'
+    }`;
 
   const setBuildFocus = (slot: number, value: string) => {
     const picks = [...priorities.buildFocus];
@@ -445,6 +488,61 @@ export const CompanionView: React.FC<CompanionViewProps> = ({
               <Download className="w-3.5 h-3.5" />
               <span className="hidden xl:inline">Import</span>
             </button>
+          </div>
+
+          {/* Build setup: how this character plays the playstyle */}
+          <div className="inline-flex items-center gap-1 shrink-0" role="group" aria-label="Build setup">
+            <select
+              aria-label="Weapon"
+              value={setup.weapons === undefined ? '' : setup.weapons.length === 0 ? 'any' : setup.weapons[0]}
+              onChange={(e) => {
+                const v = e.target.value;
+                updateSetup({ weapons: v === '' ? undefined : v === 'any' ? [] : [v] });
+              }}
+              title={`Weapons that fit this build: ${weapons.length === 0 ? 'any' : weapons.join(', ')}. Other weapon types score much lower.`}
+              className={setupChip(setup.weapons !== undefined)}
+            >
+              <optgroup label="Playstyle's weapons">
+                <option value="">{weaponSummary}</option>
+              </optgroup>
+              <optgroup label="Use only">
+                {ALL_WEAPON_CLASSES.map((w) => (
+                  <option key={w} value={w}>
+                    {w}
+                    {equippedWeaponClasses.has(w) ? ' (equipped)' : ''}
+                  </option>
+                ))}
+                {profile.preferredWeapons.length > 0 && <option value="any">Any weapon</option>}
+              </optgroup>
+            </select>
+            <select
+              aria-label="Delivery"
+              value={delivery}
+              onChange={(e) => updateSetup({ delivery: e.target.value as BuildSetup['delivery'] })}
+              title={`How the build deals damage. ${profile.name} uses ${DELIVERY_LABELS[ownDelivery]}.`}
+              className={setupChip(setup.delivery !== undefined)}
+            >
+              {DELIVERIES.map((d) => (
+                <option key={d} value={d}>
+                  {DELIVERY_LABELS[d]}
+                </option>
+              ))}
+            </select>
+            {delivery !== 'minion' && (
+              <select
+                aria-label="Damage type"
+                value={setup.damageType ?? ownDamageType}
+                onChange={(e) => updateSetup({ damageType: e.target.value as BuildSetup['damageType'] })}
+                title={`The build's damage type. ${profile.name} uses ${DAMAGE_TYPE_LABELS[ownDamageType]}.`}
+                className={setupChip(setup.damageType !== undefined)}
+              >
+                {DAMAGE_TYPES.map((t) => (
+                  <option key={t} value={t}>
+                    {DAMAGE_TYPE_LABELS[t]}
+                  </option>
+                ))}
+              </select>
+            )}
           </div>
 
           {/* Character Level */}

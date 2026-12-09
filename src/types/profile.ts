@@ -6,7 +6,21 @@ export type DamageStyle =
   | 'spell_caster'
   | 'minion'
   | 'dot_chaos'
-  | 'hybrid_melee_ele';
+  | 'hybrid_melee_ele'
+  | 'hybrid_attack_spell';
+
+/** How a build deals its damage. A hybrid scores both attack and spell gear. */
+export type Delivery = 'attack' | 'spell' | 'minion' | 'hybrid';
+/** What its damage is. Minion builds ignore it. */
+export type DamageType = 'physical' | 'elemental' | 'physical_elemental' | 'chaos';
+
+/** A character's changes to its playstyle's weapons, delivery and damage type; unset means the playstyle's own. */
+export interface BuildSetup {
+  /** Weapon classes the build uses; an empty list means any weapon. */
+  weapons?: string[];
+  delivery?: Delivery;
+  damageType?: DamageType;
+}
 
 export type DefenseStyle = 'armour' | 'evasion' | 'energy_shield' | 'hybrid';
 
@@ -66,6 +80,8 @@ export interface CharacterLoadout {
   poeClass: PoE2Class;
   ascendancy: string; // '' means None / Pre-Ascendancy
   profileId: string;
+  /** Reset whenever the character picks another playstyle. */
+  buildSetup?: BuildSetup;
   priorities: LevelingPriorities;
   activeWeaponSet: WeaponSet;
   equipped: Partial<Record<EquippedSlotKey, ParsedItem>>;
@@ -97,6 +113,12 @@ export interface BuildProfile {
   name: string;
   description: string;
   damageStyle: DamageStyle;
+  /**
+   * Set only on a playstyle with a character's build setup applied, when it differs from what
+   * damageStyle implies; never saved. Read them through deliveryOf / damageTypeOf.
+   */
+  delivery?: Delivery;
+  damageType?: DamageType;
   defenseStyle: DefenseStyle;
   preferredWeapons: string[]; // empty = any weapon allowed without penalty
   skillTags: SkillTag[];      // empty = all +Skill Level mods count
