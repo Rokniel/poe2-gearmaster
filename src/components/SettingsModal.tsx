@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { Dispatch, SetStateAction, useState } from 'react';
 import { Layers, Monitor, ShieldCheck, X } from 'lucide-react';
 import { AppSettings, GameContext } from '../types/settings';
 import { isTauriRuntime, setClientLogPath } from '../lib/bridge';
@@ -7,7 +7,7 @@ import patchMeta from '../data/patchMeta.json';
 interface SettingsModalProps {
   settings: AppSettings;
   gameContext: GameContext;
-  onUpdate: (next: AppSettings) => void;
+  onUpdate: Dispatch<SetStateAction<AppSettings>>;
   onGameContextChange: (ctx: GameContext) => void;
   onClose: () => void;
 }
@@ -210,8 +210,9 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                   setBusy(true);
                   setStatusMsg(null);
                   try {
-                    const ctx = await setClientLogPath(logPathDraft.trim());
-                    onUpdate({ ...settings, clientLogPath: logPathDraft.trim() });
+                    const clientLogPath = logPathDraft.trim();
+                    const ctx = await setClientLogPath(clientLogPath);
+                    onUpdate((latest) => ({ ...latest, clientLogPath }));
                     onGameContextChange(ctx);
                     setStatusMsg(
                       ctx.logPath
