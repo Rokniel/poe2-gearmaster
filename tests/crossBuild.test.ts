@@ -153,4 +153,47 @@ describe('Keep for Trade / Alts Cross-Build Engine', () => {
     expect(enhanced.grade === 'S' || enhanced.grade === 'A').toBe(true);
     expect(enhanced.keepForOthers).toBeUndefined();
   });
+
+  it('flags a +3 Melee / 2-socket Magic 2H Mace as Keep for Trade / Alts when playing Elemental Bow', () => {
+    const mace = parsePoE2Item(`Item Class: Two Hand Maces
+Rarity: Magic
+Reaver's Leaden Greathammer of Dueling
+--------
+Quality: +16% (augmented)
+Physical Damage: 88-119 (augmented)
+Critical Hit Chance: 5.00%
+Attacks per Second: 1.10
+--------
+Requires: Level 33, 60 (unmet) Str
+--------
+Sockets: S S
+--------
+Item Level: 34
+--------
+{ Prefix Modifier "Reaver's" (Tier: 6) — Damage, Physical, Attack }
+31(25-34)% increased Physical Damage
++64(47-72) to Accuracy Rating
+{ Suffix Modifier "of Dueling" (Tier: 4) — Attack }
++3(2) to Level of all Melee Skills`)!;
+
+    const bowProfile = getProfileById('playstyle_ele_bow');
+    const baseEval = evaluateItem(
+      mace,
+      bowProfile,
+      { ...DEFAULT_PRIORITIES, characterLevel: 37 },
+      'Deadeye'
+    );
+    const enhanced = attachKeepForOthers(baseEval, {
+      activeCharacterId: 'char-deadeye',
+      characters: [],
+      customProfiles: [],
+    });
+
+    expect(enhanced.grade).toBe('D');
+    expect(enhanced.incompatibleReason).toBeDefined();
+    expect(enhanced.keepForOthers).toBeDefined();
+    expect(enhanced.keepForOthers!.kind).toBe('trade_or_alt');
+    expect(enhanced.keepForOthers!.archetypeMatches.some((m) => m.profileId === 'playstyle_phys_melee')).toBe(true);
+    expect(enhanced.verdict).toBe('Not for Your Build — Keep for Trade / Alts');
+  });
 });

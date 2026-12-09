@@ -113,12 +113,14 @@ export function getUnmetRequirementLabels(req: ParsedItem['requirements']): stri
  */
 function expectedWeaponDps(level: number, isTwoHanded: boolean, itemClass?: string): number {
   const lvl = clamp(level, 1, 80);
-  // 1H curve: ~18 DPS at lvl 5, ~55 at lvl 20, ~135 at lvl 40, ~250 at lvl 60, ~360 at lvl 75
-  const oneHandBase = 12 + lvl * 1.4 + Math.pow(lvl, 1.48) * 0.42;
+  // Calibrated to real PoE 2 campaign drops (Acts 1–6 / Early Maps):
+  // 1H / Bow curve: ~26 DPS at lv7, ~75 at lv24, ~102 at lv32, ~210 at lv60, ~275 at lv75
+  // 2H Melee / Crossbow (1.38x): ~36 at lv7, ~103 at lv24, ~145 at lv33, ~290 at lv60, ~380 at lv75
+  const oneHandBase = 12 + lvl * 1.2 + Math.pow(lvl, 1.43) * 0.36;
   if (itemClass && itemClass.toLowerCase() === 'bows') {
     return oneHandBase * 1.0;
   }
-  return isTwoHanded ? oneHandBase * 1.42 : oneHandBase;
+  return isTwoHanded ? oneHandBase * 1.38 : oneHandBase;
 }
 
 /**
@@ -341,7 +343,7 @@ export function evaluateItem(
 
       // 1.0x expected leveling DPS -> ~64 points; 1.35x+ -> ~85+ points
       const dpsScore = clamp(dpsRatio * 64, 0, 82);
-      const lvlBonus = Math.min(14, relevantLevels * 6.5 * w.plusSkillLevels);
+      const lvlBonus = Math.min(24, relevantLevels * 7.5 * w.plusSkillLevels);
       const speedBonus = Math.min(7, (stats.attackSpeedPct / 20) * 6 * w.attackSpeed);
       const critBonus = Math.min(8, ((stats.critChancePct + stats.critBonusPct) / 60) * 8 * w.crit);
       const leechBonus = Math.min(5, stats.leechPct * 1.2 * w.leechAndSustain);
@@ -378,6 +380,15 @@ export function evaluateItem(
           detail: compat.reason!,
         });
       } else {
+        if (relevantLevels >= 2) {
+          callouts.push({
+            severity: 'gem',
+            title: `+${relevantLevels} to Relevant Skill Levels`,
+            detail:
+              'High +Skill Levels on a weapon heavily multiply attack skill damage during leveling.',
+          });
+        }
+
         if (extraArrowBonus >= 10) {
           callouts.push({
             severity: 'good',
