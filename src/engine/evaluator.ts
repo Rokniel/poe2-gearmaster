@@ -5,9 +5,15 @@ import {
   ItemEvaluation,
   ModContribution,
   ParsedItem,
+  SkillElement,
 } from '../types/item';
 import { AscendancyOverrideMap, BuildProfile, LevelingPriorities } from '../types/profile';
-import { calculateDerivedStats } from './calculator';
+import {
+  calculateDerivedStats,
+  parseSkillLevelMod,
+  resolveSkillLevels,
+  SkillCapability,
+} from './calculator';
 import { resolveEffectiveWeights } from './ascendancies';
 import { evaluateCharm, evaluateFlask, evaluateJewel } from './specialEvaluators';
 import { enhanceUniqueEvaluation } from './uniqueEvaluator';
@@ -155,30 +161,54 @@ function expectedDefenseForLevel(level: number, slot: ParsedItem['slot']): numbe
   return bodyRef * 0.4;
 }
 
-export function getRelevantSkillLevels(stats: DerivedStats, profile: BuildProfile): number {
-  const tags = profile.skillTags;
-  if (!tags || tags.length === 0) {
-    return stats.plusSkillLevels;
+/** The kinds of skill a playstyle uses, and the elements its skills deal. */
+export function getSkillFocus(profile: BuildProfile): {
+  capabilities: SkillCapability[];
+  elements: SkillElement[];
+} {
+  const tags = profile.skillTags ?? [];
+  const usesTraps = profile.preferredWeapons.includes('Traps');
+  if (tags.length === 0) {
+    return {
+      capabilities: [
+        { delivery: 'spell' },
+        { delivery: 'attack', melee: true },
+        { delivery: 'attack', projectile: true },
+        { delivery: 'minion' },
+        { delivery: 'trap', trap: true },
+      ],
+      elements: ['fire', 'cold', 'lightning', 'chaos', 'physical'],
+    };
   }
-  let best = 0;
-  if (tags.includes('spell')) best = Math.max(best, stats.plusSpellLevels);
-  if (tags.includes('melee')) best = Math.max(best, stats.plusMeleeLevels);
-  if (tags.includes('projectile')) best = Math.max(best, stats.plusProjectileLevels);
-  if (tags.includes('minion')) best = Math.max(best, stats.plusMinionLevels);
-  return best;
+  const capabilities: SkillCapability[] = [];
+  if (tags.includes('spell')) capabilities.push({ delivery: 'spell' });
+  if (tags.includes('melee')) capabilities.push({ delivery: 'attack', melee: true });
+  if (tags.includes('projectile')) capabilities.push({ delivery: 'attack', projectile: true });
+  if (tags.includes('minion')) capabilities.push({ delivery: 'minion' });
+  if (usesTraps) capabilities.push({ delivery: 'trap', trap: true });
+
+  const elements: SkillElement[] =
+    profile.damageStyle === 'physical_attack'
+      ? ['physical']
+      : profile.damageStyle === 'dot_chaos'
+        ? ['chaos']
+        : profile.damageStyle === 'minion'
+          ? []
+          : ['fire', 'cold', 'lightning'];
+  return { capabilities, elements };
 }
 
-function modMatchesSkillTags(modLower: string, profile: BuildProfile): boolean {
-  const tags = profile.skillTags;
-  if (!tags || tags.length === 0) return true;
-  if (modLower.includes('all skills')) return true;
-  if (tags.includes('spell') && /(spell|fire|cold|lightning|chaos|occult)/.test(modLower)) {
-    return true;
-  }
-  if (tags.includes('melee') && modLower.includes('melee')) return true;
-  if (tags.includes('projectile') && modLower.includes('projectile')) return true;
-  if (tags.includes('minion') && modLower.includes('minion')) return true;
-  return false;
+/** Levels the build's best-served skill gains from this item. */
+export function getRelevantSkillLevels(stats: DerivedStats, profile: BuildProfile): number {
+  const { capabilities, elements } = getSkillFocus(profile);
+  return resolveSkillLevels(stats.skillLevelMods, capabilities, elements);
+}
+
+function modMatchesSkillTags(modText: string, profile: BuildProfile): boolean {
+  const mod = parseSkillLevelMod(modText);
+  if (!mod) return false;
+  const { capabilities, elements } = getSkillFocus(profile);
+  return resolveSkillLevels([mod], capabilities, elements) > 0;
 }
 
 function scoreToGrade(score: number): Grade {
@@ -707,7 +737,7 @@ export function evaluateItem(
     let mScore = 0;
 
     if (t.includes('to level of all')) {
-      const relevant = modMatchesSkillTags(t, profile);
+      const relevant = modMatchesSkillTags(mod.text, profile);
       impact = relevant ? 'high' : 'low';
       reason = relevant ? 'Massive leveling multiplier for your skills' : 'Wrong skill tag for your build';
       mScore = relevant ? 25 : 2;

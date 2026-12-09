@@ -133,6 +133,25 @@ export interface ParsedItem {
   parsedAt: number;
 }
 
+export type SkillLevelScope =
+  | 'all'
+  | 'spell'
+  | 'attack'
+  | 'melee'
+  | 'projectile'
+  | 'minion'
+  | 'trap'
+  | 'other';
+
+export type SkillElement = 'fire' | 'cold' | 'lightning' | 'chaos' | 'physical';
+
+/** One "+N to Level of all ... Skills" line, with the restriction it carries. */
+export interface SkillLevelMod {
+  levels: number;
+  scope: SkillLevelScope;
+  element?: SkillElement;
+}
+
 export interface DerivedStats {
   pDps: number;
   eDps: number;
@@ -143,6 +162,7 @@ export interface DerivedStats {
   totalLife: number; // flat life + life from strength (2 per str in PoE 2)
   flatLife: number;
   flatMana: number;
+  totalMana: number; // flat mana + mana from intelligence (2 per int in PoE 2)
   flatEnergyShield: number;
   flatSpirit: number;
   fireRes: number;
@@ -152,15 +172,21 @@ export interface DerivedStats {
   totalElementalRes: number;
   totalAllRes: number;
   movementSpeed: number;
-  attackSpeedPct: number;
+  attackSpeedPct: number; // global attack speed only (weapon-local speed is already in APS)
   castSpeedPct: number;
   spellDamagePct: number;
   elementalDamagePct: number;
   physicalDamagePct: number;
-  minionDamagePct: number;
-  critChancePct: number;
+  minionDamagePct: number; // minions and "Allies in your Presence"
+  minionLifePct: number;
+  minionSpeedPct: number; // minion/ally attack and cast speed
+  attackDamagePct: number; // damage that only applies to attacks ("... with Attacks")
+  moreSpellDamagePct: number; // 1.0 caster prefixes on staves/wands/foci ("% more ... Damage")
+  critChancePct: number; // global crit only (weapon-local crit is already in the displayed value)
   critBonusPct: number;
+  /** Best single-skill level gain from this item (restrictions do not stack across elements). */
   plusSkillLevels: number;
+  skillLevelMods: SkillLevelMod[];
   plusSpellLevels: number;
   plusMeleeLevels: number;
   plusProjectileLevels: number;
@@ -180,7 +206,7 @@ export interface DerivedStats {
   trapAndCooldownPct: number;
   blockChance: number;
   accuracy: number;
-  extraArrows: number;
+  extraArrows: number; // expected additional arrows (chance lines count as chance / 100)
   openPrefixes: number | null; // null when cannot determine
   openSuffixes: number | null;
   estimatedOpenAffixes: number;

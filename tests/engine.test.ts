@@ -267,7 +267,8 @@ Adds 7(6-9) to 12(11-16) Physical Damage
     // 2. Merged rune lines on Dualstring Bow (2x 16% = 32% fills both sockets) + extra arrow detection
     const bowEval = evaluateItem(bow, bowProfile, prio, 'Deadeye');
     expect(bowEval.stats.emptySockets).toBe(0);
-    expect(bowEval.stats.extraArrows).toBe(1);
+    // "+1% Surpassing chance to fire an additional Arrow" is a 1% chance, not a whole arrow.
+    expect(bowEval.stats.extraArrows).toBeCloseTo(0.01);
 
     // 3. Incompatible mace evaluation: low score, 0 relevant skill levels, trap callout, unmet Str callout, no rune/craft advice
     const maceEval = evaluateItem(mace, bowProfile, prio, 'Deadeye');
