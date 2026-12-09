@@ -186,13 +186,15 @@ export function attachKeepForOthers(
       : rec.headline.startsWith('Keep for Trade')
         ? 'Keep for Trade'
         : 'Stash for an Alt';
-  const needsLevel = evaluation.verdict.match(/ · Needs Lv\.\d+$/)?.[0] ?? '';
+  const needs = evaluation.verdict.match(/ · Needs .+$/)?.[0] ?? '';
+  // Another build's attributes differ, so an item stashed for others only keeps the level it needs.
+  const needsLevel = needs.match(/ · Needs Lv\.\d+/)?.[0] ?? '';
   let verdict = evaluation.verdict;
   if (evaluation.incompatibleReason) {
     const head = evaluation.item.isWeapon ? 'Wrong Weapon Type' : 'Wrong Offhand';
     verdict = `${head} — ${action}${needsLevel}`;
   } else if (evaluation.grade === 'D') {
-    verdict = `Weak for This Build — ${action}${needsLevel}`;
+    verdict = `Weak for This Build — ${action}${needs}`;
   }
 
   return { ...evaluation, verdict, keepForOthers: rec };

@@ -487,7 +487,9 @@ export function evaluateFlask(
         ? 'Strong Flask — Use It'
         : grade === 'B'
           ? 'Solid Flask'
-          : 'Weak or Outdated Flask — Find a Better Base',
+          : grade === 'C'
+            ? 'Usable Flask — Better Mods Would Help'
+            : 'Weak or Outdated Flask — Find a Better Base',
     blockers
   );
 

@@ -381,7 +381,8 @@ function scoreCasterWeapon(ctx: ScorerContext): ScorerResult {
     const moreRef = (isStaff ? 20 : 12) + level * 0.25;
     const dmgPts =
       Math.min(40, (34 * incDmg) / dmgRef + (34 * stats.moreSpellDamagePct) / moreRef) * (w.spellDamage / norm);
-    const levelPts = Math.min(32, (24 * relevantLevels) / levelRef) * (w.plusSkillLevels / norm);
+    // Staves roll the most skill levels: a higher cap keeps each extra level worth points.
+    const levelPts = Math.min(isStaff ? 48 : 32, (24 * relevantLevels) / levelRef) * (w.plusSkillLevels / norm);
     const castPts = Math.min(16, (12 * stats.castSpeedPct) / 22) * (w.castSpeed / norm);
     const critPts = Math.min(8, ((stats.critChancePct + stats.critBonusPct) / 60) * 8 * w.crit);
     const manaPts = Math.min(6, (stats.totalMana / (40 + level * 1.5)) * 6 * w.mana);
@@ -559,10 +560,18 @@ function scoreDefensive(
 
   const attackWeight = Math.max(w.pDps, w.eDps, w.cDps);
   const ailmentScore = Math.min(14, stats.ailmentDamagePct * 0.25 * Math.max(w.cDps, w.pDps, w.spellDamage * 0.6));
+  // Foci roll weapon-sized spell damage and no Life, so their spell damage is measured against the
+  // one-hand caster reference (a smaller budget than a wand's), with the caster weights normalised.
+  const isFocus = ['foci', 'focuses'].includes(normalizeClass(item.itemClass));
+  const casterNorm = isFocus ? Math.max(w.spellDamage, w.castSpeed, w.plusSkillLevels, 0.01) : 1;
+  const incSpellDmg = stats.spellDamagePct + stats.elementalDamagePct * (isFocus ? 0.75 : 0);
+  const spellDmgScore = isFocus
+    ? Math.min(30, (26 * incSpellDmg) / (25 + level * 1.1)) * (w.spellDamage / casterNorm)
+    : Math.min(18, stats.spellDamagePct * 0.25 * w.spellDamage + stats.elementalDamagePct * 0.25 * Math.max(w.spellDamage, w.eDps * 0.5));
   const casterScore =
-    Math.min(18, stats.spellDamagePct * 0.25 * w.spellDamage + stats.elementalDamagePct * 0.25 * Math.max(w.spellDamage, w.eDps * 0.5)) +
+    spellDmgScore +
     Math.min(14, stats.moreSpellDamagePct * 0.5 * w.spellDamage) +
-    Math.min(12, stats.castSpeedPct * 0.7 * w.castSpeed);
+    Math.min(12, stats.castSpeedPct * 0.7 * (w.castSpeed / casterNorm));
   const minionScore = Math.min(10, (stats.minionDamagePct * 0.25 + stats.minionSpeedPct * 0.3) * w.minionDamage);
   const critScore = Math.min(12, (stats.critChancePct + stats.critBonusPct) * 0.22 * w.crit);
 
@@ -978,7 +987,14 @@ export function evaluateItem(
   } else {
     verdict = gradeToVerdict(grade, upside);
   }
-  if (item.requirements.level > priorities.characterLevel) verdict += ` · Needs Lv.${item.requirements.level}`;
+  // Name what blocks equipping it: the level (above the character's, or shown unmet) and unmet attributes.
+  const blockers = [
+    ...(item.requirements.level > priorities.characterLevel || item.requirements.unmet?.level
+      ? [`Lv.${item.requirements.level}`]
+      : []),
+    ...getUnmetAttributeLabels(item.requirements),
+  ];
+  if (blockers.length > 0) verdict += ` · Needs ${blockers.join(', ')}`;
 
   if (isIncompatible) {
     // Praise for an item the build can't use contradicts the verdict: keep only the warning.
