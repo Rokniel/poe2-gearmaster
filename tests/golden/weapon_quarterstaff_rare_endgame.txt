@@ -1,0 +1,20 @@
+Item Class: Quarterstaves
+Rarity: Rare
+Storm Pillar
+Striking Quarterstaff
+--------
+Physical Damage: 310-595 (augmented)
+Cold Damage: 45-85 (augmented)
+Critical Hit Chance: 13.70% (augmented)
+Attacks per Second: 1.64 (augmented)
+--------
+Requires: Level 78, 90 Dex, 90 Int
+--------
+Sockets: S S
+--------
+Item Level: 82
+--------
+155% increased Physical Damage
+Adds 45 to 85 Cold Damage
+17% increased Attack Speed
++3 to Level of all Melee Skills

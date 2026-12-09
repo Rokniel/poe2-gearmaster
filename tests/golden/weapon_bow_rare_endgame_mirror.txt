@@ -1,0 +1,20 @@
+Item Class: Bows
+Rarity: Rare
+Death Whisper
+Warmonger Bow
+--------
+Physical Damage: 490-780 (augmented)
+Critical Hit Chance: 9.80% (augmented)
+Attacks per Second: 1.48 (augmented)
+--------
+Requires: Level 78, 170 Dex
+--------
+Sockets: S S S
+--------
+Item Level: 82
+--------
+175% increased Physical Damage
+Adds 39 to 66 Physical Damage
+24% increased Attack Speed
++5 to Level of all Projectile Skills
++4.8% to Critical Hit Chance

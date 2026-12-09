@@ -121,7 +121,8 @@ export function analyzeKeepForTradeOrAlts(
       item.mods.filter((m) => m.kind !== 'implicit' && m.kind !== 'enchant').length >= 4);
   if (currentEval.score < 72 && jewelEligible) {
     const neutralPriorities: LevelingPriorities = { ...DEFAULT_PRIORITIES, characterLevel: naturalLevel };
-    const includeOwn = naturalLevel <= currentEval.benchmarkLevel - 10;
+    // naturalLevel stops at 80, so measure "well below" against at most 80 too.
+    const includeOwn = naturalLevel <= Math.min(currentEval.benchmarkLevel, 80) - 10;
     // A character whose settings change its playstyle (say Minion Army played with spells) is a
     // different build from that playstyle as it comes, so the playstyle itself is worth asking.
     const active = options.characters.find((c) => c.id === options.activeCharacterId);

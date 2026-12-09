@@ -1,7 +1,7 @@
 /**
  * Golden regression suite: real-format PoE 2 clipboard pastes (tests/golden/*.txt) covering every
  * weapon family, offhand, armour and jewellery slot, flasks, charms, jewels, uniques and edge cases,
- * from Act 1 to early maps.
+ * from Act 1 to endgame.
  *
  * Each paste has a reviewed grade for the playstyle and level it would drop for. A grade change
  * here is a calibration change: review it, then update the table in the same commit.
@@ -47,6 +47,13 @@ const CASES: GoldenCase[] = [
   { file: 'weapon_bow_rare_act5', profile: 'playstyle_ele_bow', level: 46, itemClass: 'Bows', slot: 'weapon', twoHanded: true, grade: 'A' },
   { file: 'weapon_wand_rare_act6', profile: 'playstyle_ele_caster', level: 54, itemClass: 'Wands', slot: 'weapon', grade: 'A' },
   { file: 'weapon_two_hand_sword_rare_maps', profile: 'playstyle_phys_melee', level: 68, itemClass: 'Two Hand Swords', slot: 'weapon', twoHanded: true, grade: 'A' },
+  // Endgame weapons for a level-90 character: a good crafted weapon grades A, mirror-tier S, and a
+  // weak one that would pass at level 80 drops to D. Provisional: built from typical 0.4-0.5 endgame
+  // numbers, to recalibrate against real 1.0 items.
+  { file: 'weapon_two_hand_mace_rare_endgame', profile: 'playstyle_phys_melee', level: 90, itemClass: 'Two Hand Maces', slot: 'weapon', twoHanded: true, grade: 'A' },
+  { file: 'weapon_two_hand_mace_rare_endgame_weak', profile: 'playstyle_phys_melee', level: 90, itemClass: 'Two Hand Maces', slot: 'weapon', twoHanded: true, grade: 'D' },
+  { file: 'weapon_quarterstaff_rare_endgame', profile: 'playstyle_ele_melee', level: 90, itemClass: 'Quarterstaves', slot: 'weapon', twoHanded: true, grade: 'A' },
+  { file: 'weapon_bow_rare_endgame_mirror', profile: 'playstyle_ele_bow', level: 90, itemClass: 'Bows', slot: 'weapon', twoHanded: true, grade: 'S' },
   // Offhands
   { file: 'offhand_buckler_magic_act2', profile: 'playstyle_crit_skirmisher', level: 13, itemClass: 'Bucklers', slot: 'offhand', grade: 'C' },
   { file: 'offhand_quiver_magic_act2', profile: 'playstyle_ele_bow', level: 15, itemClass: 'Quivers', slot: 'offhand', grade: 'C' },
@@ -99,6 +106,15 @@ describe('Golden pastes', () => {
     expect(item.slot).toBe(c.slot);
     expect(item.isTwoHanded).toBe(c.twoHanded ?? false);
     expect(evaluate(c, item).grade).toBe(c.grade);
+  });
+
+  it('judges weapons against endgame weapons from level 80 to 90, and other gear against level 80', () => {
+    const at = (file: string, profile: string, level: number) =>
+      evaluateItem(read(file), getProfileById(profile), prioAt(level)).score;
+    const weakMace = [80, 85, 90].map((l) => at('weapon_two_hand_mace_rare_endgame_weak', 'playstyle_phys_melee', l));
+    expect(weakMace[0]).toBeGreaterThan(weakMace[1]);
+    expect(weakMace[1]).toBeGreaterThan(weakMace[2]);
+    expect(at('armour_body_es_rare_maps', 'playstyle_ele_caster', 90)).toBe(at('armour_body_es_rare_maps', 'playstyle_ele_caster', 80));
   });
 
   it('keeps fractured and desecrated mods from an advanced copy, with exact open affixes', () => {
