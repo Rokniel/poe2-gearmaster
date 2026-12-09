@@ -66,8 +66,10 @@ const CASES: GoldenCase[] = [
   { file: 'flask_mana_normal_act2', profile: 'playstyle_ele_caster', level: 12, itemClass: 'Mana Flasks', slot: 'flask', grade: 'C' },
   { file: 'flask_life_magic_act4', profile: 'playstyle_general', level: 32, itemClass: 'Life Flasks', slot: 'flask', grade: 'A' },
   { file: 'charm_thawing_magic_act3', profile: 'playstyle_general', level: 24, itemClass: 'Charms', slot: 'charm', grade: 'B' },
-  // Jewel grades count matching keywords, not roll values (roll-quality tables are a known follow-up).
-  { file: 'jewel_ruby_rare_act6', profile: 'playstyle_phys_melee', level: 58, itemClass: 'Jewels', slot: 'jewel', grade: 'S' },
+  // A, not S: lines count by how well they rolled. 12% Melee is 70% of its 5–15 range; Two Handed
+  // attack speed and Fire Resistance aren't jewel affixes in poe2db's list and 6% Armour is below
+  // its 10–20 range, so those three count as mid-roll.
+  { file: 'jewel_ruby_rare_act6', profile: 'playstyle_phys_melee', level: 58, itemClass: 'Jewels', slot: 'jewel', grade: 'A' },
   // Uniques
   { file: 'unique_wanderlust', profile: 'playstyle_general', level: 15, itemClass: 'Boots', slot: 'boots', grade: 'S' },
   { file: 'unique_unknown_ring', profile: 'playstyle_crit_skirmisher', level: 30, itemClass: 'Rings', slot: 'ring', grade: 'D' },

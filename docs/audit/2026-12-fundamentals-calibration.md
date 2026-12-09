@@ -57,7 +57,7 @@ Game facts marked *unverified for 1.0* come from 0.x sources and are not quoted 
 | K4 | Quivers: two useful lines → D; full quiver → S. | Flat and bow-damage references per level, expected-arrow term counted once. |
 | K5 | Keep for Trade/Alts missed signature items (+2 Minion sceptre, 25%+ MS boots, +3 Melee mace) and suggested alt "upgrades" worse than what the alt wears. | Archetype scan at the item's natural level (bar 70 and +18 over the current build) instead of per-item signature rules; alt upgrade compares against the alt's equipped item at one level and needs as-is ≥58 and delta ≥5. |
 | K6 | Top-tier mana flasks flagged outdated. | Recovery compared against the best base available at the level. |
-| K7 | Jewels keyword-only: three minimum rolls scored 81/A + Keep. | Craft bonuses removed (scored as-is; craft upside shows only in advice); generic jewel Keep suppressed unless 4 explicits and 3 matching; charm role bases −8 and unrecognised text 0. Roll-quality tables deferred. |
+| K7 | Jewels keyword-only: three minimum rolls scored 81/A + Keep. | Craft bonuses removed (scored as-is; craft upside shows only in advice); generic jewel Keep suppressed unless 4 explicits and 3 matching; charm role bases −8 and unrecognised text 0. Roll quality: build-relevant jewel lines score ×(0.65 + 0.35q), q = the roll's place in its range (offline poe2db table in `src/data/rollRanges.json`, provisional for 1.0; a Ctrl+Alt+C range is the fallback; unknown = mid-roll); two-line hybrids count once; charm duration, charge and recovery affixes scale the same way over all their tiers. |
 | K8 | Movement speed, chaos resistance and mana weights shown to users but unused. | Wired. |
 | K9 | Verdict, callouts and craft plan disagreed ("Mostly Filler" + "huge multiplier"; C + "Exalt Worthy"). | One as-is score drives the grade; the craft plan never sits above the grade. |
 | K10 | Crossbow reload ignored. | **Deferred** — scored as burst DPS and labelled so. |
@@ -105,7 +105,7 @@ upgrade verdict beside a major-loss warning.
 
 ## Deferred (tracked follow-ups)
 
-Crossbow reload/bolt model (K10); jewel and charm roll-quality range tables (K7); Ritualist third ring and other
+Crossbow reload/bolt model (K10); re-check the jewel and charm roll ranges (K7) against poe2db's 1.0 data; Ritualist third ring and other
 ascendancy slot models (K11); Dex→Accuracy once a 1.0 value is confirmed (M1); per-tier rune tables for 1.0 (C13);
 retune DPS anchors, life/resistance budgets and flask base tiers from 1.0 tables once published (all calibrated on
 0.x data); confirm Master-at-Arms launch availability (K12).

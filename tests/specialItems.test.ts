@@ -176,3 +176,66 @@ Item Level: 40
     expect(ev.callouts.some((c) => c.severity === 'craft')).toBe(false);
   });
 });
+
+describe('Roll quality', () => {
+  const caster = getProfileById('playstyle_ele_caster');
+  const prio = { ...DEFAULT_PRIORITIES, characterLevel: 60 };
+  const jewel = (lines: string[]) =>
+    parsePoE2Item(`Item Class: Jewels
+Rarity: Rare
+Rune Shard
+Sapphire
+--------
+Item Level: 60
+--------
+${lines.join('\n')}`)!;
+
+  it('grades the same jewel mods by how well they rolled', () => {
+    const min = evaluateItem(jewel(['5% increased Spell Damage', '2% increased Cast Speed', '5% increased Critical Hit Chance']), caster, prio);
+    const max = evaluateItem(jewel(['15% increased Spell Damage', '4% increased Cast Speed', '15% increased Critical Hit Chance']), caster, prio);
+    expect(min.grade).toBe('C');
+    expect(max.grade).toBe('A');
+    expect(min.modContributions[0].reason).toContain('rolled 5 of 5–15');
+  });
+
+  it('uses the range a Ctrl+Alt+C copy shows for a mod the offline table does not know', () => {
+    const roll = (value: number) =>
+      evaluateItem(
+        jewel([`{ Prefix Modifier "Tested" (Tier: 1) — Caster }`, `${value}(4-8)% increased Spell Damage while Testing`]),
+        caster,
+        prio
+      ).modContributions[0];
+    expect(roll(8).reason).toContain('rolled 8 of 4–8');
+    expect(roll(8).score).toBeGreaterThan(roll(4).score);
+  });
+
+  it('counts a two-line hybrid affix once on a plain copy', () => {
+    const ev = evaluateItem(jewel(['6% increased Armour', '7% increased Attack Damage']), getProfileById('playstyle_phys_melee'), prio);
+    expect(ev.summary).toBe('1 high-impact & 0 utility match(es) out of 1 mod(s)');
+    expect(ev.modContributions[0].reason).toContain('half weight');
+  });
+
+  it('scales charm duration and charge affixes by value', () => {
+    const charm = (lines: string[]) =>
+      evaluateItem(
+        parsePoE2Item(`Item Class: Charms
+Rarity: Magic
+Thawing Charm
+--------
+Lasts 3.00 Seconds
+Consumes 40 of 40 Charges on use
+--------
+Requires: Level 12
+--------
+Item Level: 60
+--------
+Used when you become Frozen
+Grants Immunity to Freeze${lines.length ? `\n--------\n${lines.join('\n')}` : ''}`)!,
+        getProfileById('playstyle_general'),
+        prio
+      );
+    const graded = [[], ['16% increased Duration'], ['40% increased Duration'], ['38% increased Duration', 'Gains 0.25 Charges per Second']].map(charm);
+    expect(graded.map((ev) => ev.grade)).toEqual(['C', 'B', 'B', 'S']);
+    expect(graded[1].score).toBeLessThan(graded[2].score);
+  });
+});
