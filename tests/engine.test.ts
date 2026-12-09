@@ -51,7 +51,7 @@ describe('PoE2 GearMaster Engine', () => {
   it('recognizes a "secret magic leveling stick" wand as much stronger than a flashy Rare without +levels', () => {
     const rareSample = SAMPLE_ITEMS.find((s) => s.id === 'wand_mediocre_rare')!;
     const magicSample = SAMPLE_ITEMS.find((s) => s.id === 'wand_secret_gem_magic')!;
-    const sorc = getProfileById('sorceress_ele_caster');
+    const sorc = getProfileById('playstyle_ele_caster');
 
     const rareItem = parsePoE2Item(rareSample.rawText)!;
     const magicItem = parsePoE2Item(magicSample.rawText)!;
@@ -74,7 +74,7 @@ describe('PoE2 GearMaster Engine', () => {
   it('flags boots without Movement Speed as a leveling trap', () => {
     const bootsSample = SAMPLE_ITEMS.find((s) => s.id === 'boots_no_ms_trap')!;
     const item = parsePoE2Item(bootsSample.rawText)!;
-    const general = getProfileById('general_leveling');
+    const general = getProfileById('playstyle_general');
 
     const ev = evaluateItem(item, general, DEFAULT_PRIORITIES);
     expect(ev.callouts.some((c) => c.severity === 'trap' && c.title.includes('Movement Speed'))).toBe(
@@ -85,7 +85,7 @@ describe('PoE2 GearMaster Engine', () => {
   it('scores a +2 Minion / High Spirit Sceptre highly for Witch Minions', () => {
     const sceptreSample = SAMPLE_ITEMS.find((s) => s.id === 'sceptre_minion')!;
     const item = parsePoE2Item(sceptreSample.rawText)!;
-    const witch = getProfileById('witch_minions');
+    const witch = getProfileById('playstyle_minion_army');
 
     const ev = evaluateItem(item, witch, { ...DEFAULT_PRIORITIES, characterLevel: 26 });
     expect(ev.grade === 'S' || ev.grade === 'A').toBe(true);
@@ -96,7 +96,7 @@ describe('PoE2 GearMaster Engine', () => {
   it('warns when swapping an item loses a needed resistance', () => {
     const eqSample = SAMPLE_ITEMS.find((s) => s.id === 'mace_equipped')!;
     const candSample = SAMPLE_ITEMS.find((s) => s.id === 'mace_candidate_sockets')!;
-    const warrior = getProfileById('warrior_phys_slam');
+    const warrior = getProfileById('playstyle_phys_melee');
     const prio = { ...DEFAULT_PRIORITIES, characterLevel: 26, needFireRes: true };
 
     const eqEval = evaluateItem(parsePoE2Item(eqSample.rawText)!, warrior, prio);

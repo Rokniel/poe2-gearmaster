@@ -1,19 +1,11 @@
 export interface SampleItem {
   id: string;
-  label: string;
-  description: string;
-  recommendedProfileId: string;
-  role: 'equipped' | 'candidate';
   rawText: string;
 }
 
 export const SAMPLE_ITEMS: SampleItem[] = [
   {
     id: 'wand_mediocre_rare',
-    label: 'Shiny Rare Wand (Equipped)',
-    description: 'Looks nice because it is Rare with 5 mods, but lacks +Skill Levels.',
-    recommendedProfileId: 'sorceress_ele_caster',
-    role: 'equipped',
     rawText: `Item Class: Wands
 Rarity: Rare
 Blight Weaver
@@ -35,10 +27,6 @@ Grants Skill: Level 7 Volatile Dead
   },
   {
     id: 'wand_secret_gem_magic',
-    label: 'Secret Magic "Leveling Stick" Wand (Candidate)',
-    description: 'Only a blue Magic wand — looks mediocre at a glance, actually crushes the Rare!',
-    recommendedProfileId: 'sorceress_ele_caster',
-    role: 'candidate',
     rawText: `Item Class: Wands
 Rarity: Magic
 Archmage's Attuned Wand of Alacrity
@@ -56,10 +44,6 @@ Item Level: 25
   },
   {
     id: 'mace_equipped',
-    label: 'Act 2 Rare 2H Mace (Equipped)',
-    description: 'Solid early campaign mace.',
-    recommendedProfileId: 'warrior_phys_slam',
-    role: 'equipped',
     rawText: `Item Class: Two Hand Maces
 Rarity: Rare
 Skull Crusher
@@ -86,10 +70,6 @@ Adds 6 to 12 Physical Damage
   },
   {
     id: 'mace_candidate_sockets',
-    label: 'High-Roll 2H Mace w/ 2 Empty Sockets (Candidate)',
-    description: 'Higher raw DPS AND 2 empty rune sockets + open affix for crafting.',
-    recommendedProfileId: 'warrior_phys_slam',
-    role: 'candidate',
     rawText: `Item Class: Two Hand Maces
 Rarity: Rare
 Grim Maul
@@ -117,10 +97,6 @@ Adds 10(8-12) to 21(18-24) Physical Damage
   },
   {
     id: 'boots_no_ms_trap',
-    label: 'High-Res Boots WITHOUT Move Speed (Trap)',
-    description: 'Great life & resists, but 0% Movement Speed.',
-    recommendedProfileId: 'general_leveling',
-    role: 'candidate',
     rawText: `Item Class: Boots
 Rarity: Rare
 Iron Treads
@@ -141,10 +117,6 @@ Item Level: 27
   },
   {
     id: 'sceptre_minion',
-    label: 'Minion Sceptre (+2 Minions & High Spirit)',
-    description: 'Classic Witch leveling jackpot.',
-    recommendedProfileId: 'witch_minions',
-    role: 'candidate',
     rawText: `Item Class: Sceptres
 Rarity: Rare
 Soul Shepherd

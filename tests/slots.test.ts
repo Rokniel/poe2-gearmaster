@@ -177,7 +177,7 @@ describe('Weapon Set I/II, Ring 1/2 & Quick Gear Scan slots', () => {
     const weak = parsePoE2Item(RING_WEAK)!;
     const strong = parsePoE2Item(RING_STRONG)!;
     const cand = parsePoE2Item(RING_CANDIDATE)!;
-    const profile = getProfileById('general_leveling');
+    const profile = getProfileById('playstyle_general');
 
     const eq: Partial<Record<EquippedSlotKey, ParsedItem>> = {
       ring1: strong,
@@ -196,7 +196,7 @@ describe('Weapon Set I/II, Ring 1/2 & Quick Gear Scan slots', () => {
     const wandA = parsePoE2Item(WAND_A)!;
     const wandB = parsePoE2Item(WAND_B)!;
     const mace = parsePoE2Item(TWO_HAND_MACE)!;
-    const profile = getProfileById('sorceress_ele_caster');
+    const profile = getProfileById('playstyle_ele_caster');
 
     const eq: Partial<Record<EquippedSlotKey, ParsedItem>> = {
       weapon1: wandA,
