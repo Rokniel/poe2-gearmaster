@@ -454,13 +454,52 @@ export default function App() {
     ]
   );
 
+  const parseItemText = useCallback(
+    (rawText: string) => {
+      const parsed = parsePoE2Item(rawText);
+      if (!parsed) showToast('Clipboard text does not look like a Path of Exile 2 item.');
+      return parsed;
+    },
+    [showToast]
+  );
+
+  const showInspectedItem = useCallback(
+    (parsed: ParsedItem) => {
+      setCurrentItem(parsed);
+      setCompareSlotOverride(null);
+      const baseEv = evaluateItem(
+        parsed,
+        profile,
+        priorities,
+        activeCharacter.ascendancy,
+        ascendancyOverrides
+      );
+      const ev = attachKeepForOthers(baseEv, {
+        activeCharacterId: activeCharacter.id,
+        characters,
+        customProfiles,
+        ascendancyOverrides,
+      });
+      setHistory((prev) =>
+        [ev, ...prev.filter((h) => h.item.rawText !== parsed.rawText)].slice(0, 15)
+      );
+    },
+    [
+      profile,
+      priorities,
+      activeCharacter.id,
+      activeCharacter.ascendancy,
+      characters,
+      customProfiles,
+      ascendancyOverrides,
+    ]
+  );
+
+  /** Copied or pasted item text: captured by Quick Gear Scan or Crafting Mode when active. */
   const handleParseRawText = useCallback(
     (rawText: string, asEquipped = false, forcedSlot?: EquippedSlotKey | null) => {
-      const parsed = parsePoE2Item(rawText);
-      if (!parsed) {
-        showToast('Clipboard text does not look like a Path of Exile 2 item.');
-        return;
-      }
+      const parsed = parseItemText(rawText);
+      if (!parsed) return;
 
       if (asEquipped || scanMode) {
         pinItemToEquipped(parsed, forcedSlot ?? (scanMode ? scanTargetSlot : null), scanMode);
@@ -484,40 +523,27 @@ export default function App() {
         }
       }
 
-      setCurrentItem(parsed);
-      setCompareSlotOverride(null);
-      const baseEv = evaluateItem(
-        parsed,
-        profile,
-        priorities,
-        activeCharacter.ascendancy,
-        ascendancyOverrides
-      );
-      const ev = attachKeepForOthers(baseEv, {
-        activeCharacterId: activeCharacter.id,
-        characters,
-        customProfiles,
-        ascendancyOverrides,
-      });
-      setHistory((prev) =>
-        [ev, ...prev.filter((h) => h.item.rawText !== parsed.rawText)].slice(0, 15)
-      );
+      showInspectedItem(parsed);
     },
     [
+      parseItemText,
       scanMode,
       scanTargetSlot,
       craftMode,
       craftItems,
       pinItemToEquipped,
-      profile,
-      priorities,
-      activeCharacter.id,
-      activeCharacter.ascendancy,
-      characters,
-      customProfiles,
-      ascendancyOverrides,
+      showInspectedItem,
       showToast,
     ]
+  );
+
+  /** A saved item (history entry or equipped slot) opened for a look: never pinned or added to a craft. */
+  const handleInspectSavedItem = useCallback(
+    (rawText: string) => {
+      const parsed = parseItemText(rawText);
+      if (parsed) showInspectedItem(parsed);
+    },
+    [parseItemText, showInspectedItem]
   );
 
   const handleInspectClipboard = useCallback(async () => {
@@ -950,10 +976,11 @@ export default function App() {
           onInspectClipboard={handleInspectClipboard}
           onPinEquipped={handlePinCurrentItem}
           onClearSlot={handleClearSlot}
+          onInspectSavedItem={handleInspectSavedItem}
           onSelectHistoryItem={(raw) => {
-            setScanMode(false);
+            handleStopScan();
             setCraftMode(false);
-            handleParseRawText(raw, false);
+            handleInspectSavedItem(raw);
           }}
           onOpenProfileEditor={() => setShowProfileEditor(true)}
           onOpenProfileImport={() => setShowProfileImport(true)}

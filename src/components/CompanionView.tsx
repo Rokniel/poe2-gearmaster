@@ -78,6 +78,7 @@ interface CompanionViewProps {
   onResetCraft: () => void;
   onStopCraft: () => void;
   onParseRawText: (raw: string, asEquipped?: boolean, forcedSlot?: EquippedSlotKey | null) => void;
+  onInspectSavedItem: (raw: string) => void;
   onInspectClipboard: () => void;
   onPinEquipped: (forcedSlot?: EquippedSlotKey | null) => void;
   onClearSlot: (slot: EquippedSlotKey) => void;
@@ -129,6 +130,7 @@ export const CompanionView: React.FC<CompanionViewProps> = ({
   onResetCraft,
   onStopCraft,
   onParseRawText,
+  onInspectSavedItem,
   onInspectClipboard,
   onPinEquipped,
   onClearSlot,
@@ -223,7 +225,7 @@ export const CompanionView: React.FC<CompanionViewProps> = ({
                     type="button"
                     onClick={(e) => {
                       e.stopPropagation();
-                      onParseRawText(eq.rawText);
+                      onInspectSavedItem(eq.rawText);
                     }}
                     className="truncate block text-left text-amber-200 hover:underline w-full"
                   >
