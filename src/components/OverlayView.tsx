@@ -323,11 +323,13 @@ export const OverlayView: React.FC<OverlayViewProps> = ({
                 <kbd className="rounded bg-stone-800 px-1 py-0.5 font-mono text-amber-300">
                   Ctrl+C
                 </kbd>{' '}
-                on each item you wear to save it for comparisons. Then press{' '}
+                on each item you wear, then click{' '}
+                <span className="text-emerald-300 font-semibold">Done</span> to exit scan mode.
+                Once finished, press{' '}
                 <kbd className="rounded bg-stone-800 px-1 py-0.5 font-mono text-amber-300">
                   Ctrl+C
                 </kbd>{' '}
-                on any dropped or vendor item to evaluate it.
+                on any dropped or vendor item to evaluate and compare it.
               </p>
             </div>
             <button

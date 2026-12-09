@@ -806,7 +806,9 @@ export const CompanionView: React.FC<CompanionViewProps> = ({
                   <kbd className="rounded bg-stone-800 px-1.5 py-0.5 font-mono text-amber-300">
                     Ctrl+C
                   </kbd>{' '}
-                  on each item you wear to save your equipped gear. Then press{' '}
+                  on each item you wear, then click{' '}
+                  <span className="text-emerald-300 font-semibold">Done</span> to exit scan mode.
+                  Once finished, press{' '}
                   <kbd className="rounded bg-stone-800 px-1.5 py-0.5 font-mono text-amber-300">
                     Ctrl+C
                   </kbd>{' '}

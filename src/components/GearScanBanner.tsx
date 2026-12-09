@@ -49,7 +49,9 @@ export const GearScanBanner: React.FC<GearScanBannerProps> = ({
         <kbd className="rounded bg-stone-900 px-1 py-0.5 font-mono text-[10px] text-amber-300">
           Ctrl+C
         </kbd>{' '}
-        on each equipped item you want to save. Click any slot below to target it directly.
+        on each equipped item you want to save. Click any slot below to target it directly, and
+        click <span className="font-semibold text-emerald-200">Done</span> when finished to return
+        to normal evaluation.
       </p>
 
       {/* Weapon Set I / II toggle while scanning */}
