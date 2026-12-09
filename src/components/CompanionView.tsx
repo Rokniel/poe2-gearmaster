@@ -28,7 +28,7 @@ import {
 } from '../types/item';
 import { BuildProfile, CharacterLoadout, LevelingPriorities, PoE2Class, StatWeights } from '../types/profile';
 import { AppSettings, GameContext } from '../types/settings';
-import { describePlaystyleValues } from '../engine/ascendancies';
+import { FOCUS_STATS, MAX_BUILD_FOCUS, describePlaystyleValues, statLabel } from '../engine/ascendancies';
 import { getAscendanciesForClass, POE2_CLASSES } from '../engine/classes';
 import { ALL_EQUIPPED_SLOTS, getSlotShortLabel } from '../engine/slots';
 import { CraftPlan, CraftStepSnapshot } from '../engine/crafting';
@@ -43,7 +43,7 @@ interface CompanionViewProps {
   characters: CharacterLoadout[];
   activeCharacter: CharacterLoadout;
   profile: BuildProfile;
-  /** The playstyle's weights after the ascendancy's changes. */
+  /** The playstyle's weights after the ascendancy and the build focus. */
   playstyleWeights: StatWeights;
   builtinProfiles: BuildProfile[];
   customProfiles: BuildProfile[];
@@ -159,6 +159,14 @@ export const CompanionView: React.FC<CompanionViewProps> = ({
 
   const availableAscendancies = getAscendanciesForClass(activeCharacter.poeClass);
   const equippedCount = Object.keys(equippedBySlot).length;
+
+  const setBuildFocus = (slot: number, value: string) => {
+    const picks = [...priorities.buildFocus];
+    if (value === 'none') picks.splice(slot, 1);
+    else picks[slot] = value as keyof StatWeights;
+    onUpdatePriorities({ ...priorities, buildFocus: picks.filter(Boolean) });
+  };
+  const playstyleValues = describePlaystyleValues(playstyleWeights, priorities.buildFocus);
 
   const togglePriority = (key: keyof LevelingPriorities) => {
     const val = priorities[key];
@@ -601,12 +609,50 @@ export const CompanionView: React.FC<CompanionViewProps> = ({
             </button>
           );
         })}
-        <span
-          className="ml-auto text-[10px] text-stone-500 hidden lg:inline truncate max-w-[40%]"
-          title={profile.description}
-        >
-          <span className="text-stone-400">{profile.name} values:</span> {describePlaystyleValues(playstyleWeights)}
-        </span>
+        {/* What the playstyle values, then the build focus picks. Wraps onto its own line when narrow;
+            the values text shortens, the picks stay. */}
+        <div className="ml-auto flex min-w-0 max-w-full lg:max-w-[50%] items-center gap-1.5">
+          <span
+            className="min-w-0 truncate text-[10px] text-stone-500"
+            title={`${profile.name} values: ${playstyleValues}
+
+${profile.description}`}
+          >
+            <span className="text-stone-400">{profile.name} values:</span> {playstyleValues}
+          </span>
+          {Array.from({ length: MAX_BUILD_FOCUS }, (_, slot) => {
+            const pick = priorities.buildFocus[slot];
+            const others = priorities.buildFocus.filter((_, i) => i !== slot);
+            return (
+              <select
+                key={slot}
+                aria-label={`Build focus ${slot + 1}`}
+                value={pick ?? ''}
+                onChange={(e) => setBuildFocus(slot, e.target.value)}
+                title={
+                  pick
+                    ? `Your build likes ${statLabel(pick)}: it scores like a main stat. Pick None to clear.`
+                    : 'Add a stat your build likes: it scores like a main stat.'
+                }
+                className={`shrink-0 cursor-pointer appearance-none rounded-full border px-2 py-0.5 text-center text-[11px] [field-sizing:content] transition [&>option]:bg-stone-900 [&>option]:text-stone-200 ${
+                  pick
+                    ? 'border-amber-400/40 bg-amber-400/10 text-amber-200'
+                    : 'border-dashed border-stone-700 bg-stone-900 text-stone-500 hover:border-stone-500 hover:text-stone-300'
+                }`}
+              >
+                <option value="" hidden>
+                  +
+                </option>
+                <option value="none">None</option>
+                {FOCUS_STATS.map((k) => (
+                  <option key={k} value={k} disabled={others.includes(k)}>
+                    {statLabel(k)}
+                  </option>
+                ))}
+              </select>
+            );
+          })}
+        </div>
       </div>
 
       {/* Main Workspace: single smooth scroll on <lg with collapsible sections; 3 independent columns on lg+ */}

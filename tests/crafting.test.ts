@@ -7,6 +7,7 @@ import {
   isSameCraftBase,
 } from '../src/engine/crafting';
 import { DEFAULT_PRIORITIES, getProfileById } from '../src/engine/profiles';
+import { resolveEffectiveWeights } from '../src/engine/ascendancies';
 
 const NORMAL_BOW = `Item Class: Bows
 Rarity: Normal
@@ -208,6 +209,19 @@ describe('PoE 2 Crafting Mode Engine', () => {
     expect(s4.evaluation.grade).toBe('C');
     expect(plan4.suggestions.some((s) => s.currency === 'Exalted Orb')).toBe(false);
     expect(plan4.suggestions.some((s) => s.currency.includes('Runes'))).toBe(true);
+  });
+
+  it("matches weapon essence advice to the build focus, not only the playstyle's weights", () => {
+    const bow = parsePoE2Item(MAGIC_2MOD_STRONG_BOW)!;
+    const essenceFor = (priorities: typeof prio34) => {
+      const { weights } = resolveEffectiveWeights(bowProfile, undefined, undefined, priorities.buildFocus);
+      const step = createCraftStep(bow, evaluateItem(bow, bowProfile, priorities));
+      return buildCraftPlan([step], bowProfile, priorities, null, weights)
+        .suggestions.map((s) => s.currency)
+        .find((c) => c.includes('Essence'));
+    };
+    expect(essenceFor(prio34)).toContain('Flames');
+    expect(essenceFor({ ...prio34, buildFocus: ['pDps'] })).toContain('Abrasion');
   });
 
   it('recommends an Exalted Orb for a Rare that already grades B or better and has open affixes', () => {

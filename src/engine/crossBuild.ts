@@ -79,7 +79,7 @@ export function analyzeKeepForTradeOrAlts(
       const displaced = getDisplacedOffhand(item, slotPick.selectedKey, alt.equipped, alt.ascendancy);
       const comparison = compareEvaluations(evaluate(altEq), evaluate(item), altProfile, alt.priorities, {
         displacedOffhand: displaced && evaluate(displaced),
-        weights: resolveEffectiveWeights(altProfile, alt.ascendancy, options.ascendancyOverrides).weights,
+        weights: resolveEffectiveWeights(altProfile, alt.ascendancy, options.ascendancyOverrides, alt.priorities.buildFocus).weights,
       });
       upgradeDelta = comparison.scoreDelta;
       comparedAsUpgrade = comparison.verdict === 'Upgrade' || comparison.verdict === 'Strong Upgrade';

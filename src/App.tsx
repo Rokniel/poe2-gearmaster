@@ -88,10 +88,11 @@ export default function App() {
     () => getProfileById(activeCharacter.profileId, customProfiles),
     [activeCharacter.profileId, customProfiles]
   );
-  // The weights every evaluation scores with: the playstyle's, after the ascendancy's changes.
+  // The weights every evaluation scores with: the playstyle's, after the ascendancy and the build focus.
   const effectiveWeights = useMemo(
-    () => resolveEffectiveWeights(profile, activeCharacter.ascendancy, ascendancyOverrides).weights,
-    [profile, activeCharacter.ascendancy, ascendancyOverrides]
+    () =>
+      resolveEffectiveWeights(profile, activeCharacter.ascendancy, ascendancyOverrides, activeCharacter.priorities.buildFocus).weights,
+    [profile, activeCharacter.ascendancy, ascendancyOverrides, activeCharacter.priorities.buildFocus]
   );
   const priorities = activeCharacter.priorities;
   const equippedBySlot = activeCharacter.equipped;
@@ -275,8 +276,8 @@ export default function App() {
 
   const craftPlan = useMemo<CraftPlan | null>(() => {
     if (!craftMode || craftSteps.length === 0) return null;
-    return buildCraftPlan(craftSteps, profile, priorities, comparison);
-  }, [craftMode, craftSteps, profile, priorities, comparison]);
+    return buildCraftPlan(craftSteps, profile, priorities, comparison, effectiveWeights);
+  }, [craftMode, craftSteps, profile, priorities, comparison, effectiveWeights]);
 
   const pinItemToEquipped = useCallback(
     (parsed: ParsedItem, forcedSlot?: EquippedSlotKey | null, fromScan = false) => {

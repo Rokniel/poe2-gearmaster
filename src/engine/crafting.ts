@@ -1,5 +1,5 @@
 import { ComparisonResult, ItemEvaluation, ParsedItem, ParsedMod } from '../types/item';
-import { BuildProfile, LevelingPriorities } from '../types/profile';
+import { BuildProfile, LevelingPriorities, StatWeights } from '../types/profile';
 
 export type CraftStatus = 'keep_going' | 'finish_and_equip' | 'caution' | 'stop_abandon' | 'locked';
 
@@ -322,10 +322,13 @@ function buildTargetStats(
  */
 export function buildCraftPlan(
   steps: CraftStepSnapshot[],
-  profile: BuildProfile,
+  playstyle: BuildProfile,
   priorities: LevelingPriorities,
-  comparison?: ComparisonResult | null
+  comparison?: ComparisonResult | null,
+  /** The weights the items were scored with (after ascendancy and build focus); defaults to the playstyle's own. */
+  weights: StatWeights = playstyle.weights
 ): CraftPlan {
+  const profile: BuildProfile = { ...playstyle, weights };
   const latest = steps[steps.length - 1];
   const { item, evaluation } = latest;
   const stats = evaluation.stats;

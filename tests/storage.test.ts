@@ -107,6 +107,17 @@ describe('Loading saved state', () => {
       ]);
     });
 
+    it('keeps up to two distinct build focus stats, dropping ones with their own toggle or no weight', () => {
+      const { characters } = loadPersistedState(
+        storageWith({
+          [STORAGE_KEYS.characters]: [
+            { id: 'char-a', priorities: { buildFocus: ['crit', 'chaosRes', 'crit', 'banana', 'spirit', 'life'] } },
+          ],
+        })
+      );
+      expect(characters[0].priorities.buildFocus).toEqual(['crit', 'spirit']);
+    });
+
     it('drops records that are not characters, and gives id-less ones distinct ids', () => {
       const { characters } = loadPersistedState(
         storageWith({ [STORAGE_KEYS.characters]: [null, 'Bob', 3, { name: 'A' }, { name: 'B' }] })

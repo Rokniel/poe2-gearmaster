@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { parsePoE2Item } from '../src/engine/parser';
 import { evaluateItem } from '../src/engine/evaluator';
 import { DEFAULT_PRIORITIES, getProfileById } from '../src/engine/profiles';
-import { resolveEffectiveWeights } from '../src/engine/ascendancies';
+import { describePlaystyleValues, resolveEffectiveWeights } from '../src/engine/ascendancies';
 import { exportProfileToString, importProfileFromString } from '../src/engine/profileCodec';
 
 const FIRE_RES_RING = `Item Class: Rings
@@ -134,5 +134,47 @@ describe('Ascendancy Modifier Layer', () => {
     expect(defaultBlood.callouts.some((c) => c.title.includes('Body ES → Life'))).toBe(true);
     expect(customBlood.callouts.some((c) => c.title.includes('Body ES → Life'))).toBe(false);
     expect(customBlood.score).toBeLessThan(defaultBlood.score);
+  });
+});
+
+describe('Build focus', () => {
+  const minion = getProfileById('playstyle_minion_army');
+  const main = Math.max(minion.weights.plusSkillLevels, minion.weights.minionDamage, minion.weights.spirit);
+
+  it("scores a picked stat like the playstyle's main stats, and never lowers one", () => {
+    const { weights } = resolveEffectiveWeights(minion, undefined, undefined, ['crit', 'spirit']);
+    expect(minion.weights.crit).toBeLessThan(main);
+    expect(weights.crit).toBe(main);
+    expect(weights.spirit).toBe(minion.weights.spirit);
+    // Resistances and Movement Speed have their own toggles, so a stray pick changes nothing.
+    expect(resolveEffectiveWeights(minion, undefined, undefined, ['chaosRes']).weights).toEqual(minion.weights);
+  });
+
+  it('raises the grade of items with the picked stat', () => {
+    const ring = parsePoE2Item(`Item Class: Rings
+Rarity: Rare
+Keen Band
+Ruby Ring
+--------
+Requires: Level 24
+--------
+Item Level: 26
+--------
++30 to maximum Life
++22% to Critical Damage Bonus
+18% increased Critical Hit Chance`)!;
+    const prio = { ...DEFAULT_PRIORITIES, characterLevel: 26 };
+    const plain = evaluateItem(ring, minion, prio);
+    const focused = evaluateItem(ring, minion, { ...prio, buildFocus: ['crit' as const] });
+    expect(focused.score).toBeGreaterThan(plain.score);
+  });
+
+  it('names the picks beside the values line, not in it', () => {
+    const { weights } = resolveEffectiveWeights(minion, undefined, undefined, ['spirit', 'life']);
+    const values = describePlaystyleValues(weights, ['spirit', 'life']);
+    expect(values).toContain('Minion Damage');
+    expect(values).not.toContain('Spirit');
+    expect(values).not.toMatch(/\bLife\b/);
+    expect(describePlaystyleValues(minion.weights)).toContain('Spirit');
   });
 });
