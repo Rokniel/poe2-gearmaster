@@ -4,6 +4,7 @@ import { comparisonLevel, evaluateItem } from '../src/engine/evaluator';
 import { compareEvaluations } from '../src/engine/comparator';
 import { applyEquippedItem, getDisplacedOffhand, resolvePinTargetSlot } from '../src/engine/slots';
 import { DEFAULT_PRIORITIES, getProfileById } from '../src/engine/profiles';
+import { resolveEffectiveWeights } from '../src/engine/ascendancies';
 import { ParsedItem } from '../src/types/item';
 
 const parse = (raw: string): ParsedItem => {
@@ -362,5 +363,149 @@ ${mods}`);
     expect(cmp.scoreDelta).toBeGreaterThanOrEqual(-8);
     expect(cmp.verdict).not.toBe('Craft Potential');
     expect(cmp.headline).not.toContain('Exalt');
+  });
+});
+
+describe('Close calls', () => {
+  // Six mods leave no affix open, so these items have no craft upside to fall back on.
+  const ms = '25% increased Movement Speed';
+  const filler = ['+10 to Strength', '+10 to Dexterity', '+12 to Accuracy Rating'];
+  const fullBoots = (name: string, ...mods: string[]) => boots(name, [...mods, ms, ...filler].join('\n'));
+  const fullAmulet = (name: string, ...mods: string[]) =>
+    parse(
+      [
+        'Item Class: Amulets', 'Rarity: Rare', name, 'Jade Amulet', '--------', 'Requires: Level 30', '--------',
+        'Item Level: 32', '--------', ...mods, '+10 to Intelligence', '+10 to Dexterity', '+10 to Strength',
+        '+12 to maximum Mana',
+      ].join('\n')
+    );
+  const compareFor = (profileId: string, eqItem: ParsedItem, caItem: ParsedItem, prio = {}) => {
+    const profile = getProfileById(profileId);
+    const priorities = { ...at(30), ...prio };
+    const opts = { benchmarkLevel: comparisonLevel(eqItem, caItem, 30) };
+    return compareEvaluations(
+      evaluateItem(eqItem, profile, priorities, undefined, undefined, opts),
+      evaluateItem(caItem, profile, priorities, undefined, undefined, opts),
+      profile,
+      priorities
+    );
+  };
+  const lifeBoots = fullBoots('Lifey Boots', '+70 to maximum Life', '+10% to Fire Resistance');
+
+  it('leans swap when the gain outweighs the loss, naming both', () => {
+    const cmp = compareFor('playstyle_phys_melee', lifeBoots, fullBoots('Warm Boots', '+15 to maximum Life', '+30% to Fire Resistance'));
+    expect(cmp.verdict).toBe('Sidegrade / Situational');
+    expect(cmp.lean).toBe('swap');
+    expect(cmp.headline).toContain('Lean swap: +20% Fire Res outweighs losing 55 Life');
+  });
+
+  it('leans keep when the loss outweighs the gain, and lists the biggest difference first', () => {
+    const cmp = compareFor('playstyle_phys_melee', lifeBoots, fullBoots('Thin Boots', '+10 to maximum Life', '+28% to Fire Resistance'));
+    expect(cmp.lean).toBe('keep');
+    expect(cmp.headline).toContain('Lean keep: losing 60 Life outweighs +18% Fire Res');
+    expect(cmp.deltas[0].key).toBe('life');
+    expect(cmp.deltas[0].core).toBe(true);
+  });
+
+  it('never leans swap past a meaningful loss of a resistance marked as needed', () => {
+    const cold = fullBoots('Cold Boots', '+30 to maximum Life', '+30% to Cold Resistance');
+    const cmp = compareFor('playstyle_phys_melee', cold, fullBoots('Big Boots', '+48 to maximum Life', '+18% to Cold Resistance'), { needColdRes: true });
+    expect(cmp.lean).toBe('keep');
+    expect(cmp.headline).toContain("you'd lose 12% Cold Resistance, which you marked as needed");
+  });
+
+  it('calls a small strict improvement not worth a swap on its own', () => {
+    const base = fullBoots('Base Boots', '+40 to maximum Life', '+20% to Fire Resistance');
+    const cmp = compareFor('playstyle_phys_melee', base, fullBoots('Same Boots', '+40 to maximum Life', '+24% to Fire Resistance'));
+    expect(cmp.lean).toBe('keep');
+    expect(cmp.headline).toContain('only slightly better (+4% Fire Res)');
+    expect(cmp.deltas.every((d) => !d.core)).toBe(true);
+  });
+
+  it('keeps a Spirit build on its Spirit in a close call, and warns on any Spirit loss', () => {
+    const spirit = fullAmulet('Spirit Amulet', '+20 to Spirit', '+20 to maximum Life');
+    const close = compareFor('playstyle_minion_army', spirit, fullAmulet('Lifey Amulet', '+17 to Spirit', '+26 to maximum Life'));
+    expect(close.lean).toBe('keep');
+    expect(close.headline).toContain("you'd lose 3 Spirit, which can switch off a minion or aura");
+
+    const better = compareFor('playstyle_minion_army', spirit, fullAmulet('Tanky Amulet', '+18 to Spirit', '+28 to maximum Life'));
+    expect(better.verdict).toBe('Upgrade');
+    expect(better.warnings).toContain('Loses 2 Spirit — check your minions and auras still fit.');
+  });
+
+  it("checks Spirit against the ascendancy's weights, not only the playstyle's", () => {
+    const caster = getProfileById('playstyle_ele_caster');
+    const priorities = at(30);
+    const weights = resolveEffectiveWeights(caster, 'Infernalist').weights;
+    expect(caster.weights.spirit).toBeLessThan(0.6);
+    expect(weights.spirit).toBeGreaterThanOrEqual(0.6);
+    const opts = { benchmarkLevel: 30 };
+    const cmp = compareEvaluations(
+      evaluateItem(fullAmulet('Spirit Amulet', '+20 to Spirit', '+20 to maximum Life'), caster, priorities, 'Infernalist', undefined, opts),
+      evaluateItem(fullAmulet('Lifey Amulet', '+17 to Spirit', '+26 to maximum Life'), caster, priorities, 'Infernalist', undefined, opts),
+      caster,
+      priorities,
+      { weights }
+    );
+    expect(cmp.warnings).toContain('Loses 3 Spirit — check your minions and auras still fit.');
+    expect(cmp.lean ?? 'keep').toBe('keep');
+  });
+
+  it('counts skill levels and speed on offhands as their own factors', () => {
+    const offhand = (itemClass: string, base: string, mods: string[]) =>
+      parse(['Item Class: ' + itemClass, 'Rarity: Magic', base, '--------', 'Requires: Level 30', '--------', 'Item Level: 32', '--------', ...mods].join('\n'));
+    const quiver = evaluateItem(
+      offhand('Quivers', 'Lunar Quiver', ['+2 to Level of all Projectile Skills', '11% increased Attack Speed']),
+      getProfileById('playstyle_ele_bow'),
+      at(30)
+    );
+    expect(quiver.scoreParts?.skillLevels).toBeGreaterThan(0);
+    expect(quiver.scoreParts?.speed).toBeGreaterThan(0);
+    const focus = evaluateItem(
+      offhand('Foci', 'Twig Focus', ['50% increased Spell Damage', '20% increased Cast Speed']),
+      getProfileById('playstyle_ele_caster'),
+      at(30)
+    );
+    expect(focus.scoreParts?.speed).toBeGreaterThan(0);
+  });
+
+  it('never calls a candidate that scores lower "better on paper" when a needed loss caps it', () => {
+    // Four mods leave room to craft, so the candidate is Craft Potential before the cap.
+    const cold = boots('Cold Boots', '+30 to maximum Life\n+30% to Cold Resistance\n25% increased Movement Speed');
+    const ca = boots('Big Boots', '+60 to maximum Life\n+10% to Cold Resistance\n25% increased Movement Speed');
+    const cmp = compareFor('playstyle_phys_melee', cold, ca, { needColdRes: true });
+    expect(cmp.verdict).toBe('Trade-off');
+    expect(cmp.scoreDelta).toBeLessThan(0);
+    expect(cmp.headline).toBe('Could pull ahead once crafted, but you lose 20% Cold Resistance — cover it elsewhere first.');
+  });
+});
+
+describe('Minion damage on attack weapons', () => {
+  const talisman = (implicit: string[]) =>
+    parse(
+      [
+        'Item Class: Talismans', 'Rarity: Normal', 'Familial Talisman', '--------', 'Physical Damage: 20-34',
+        'Critical Hit Chance: 8.00%', 'Attacks per Second: 1.25', '--------', 'Requires: Level 16, 21 Str, 16 Int',
+        '--------', 'Item Level: 23', ...(implicit.length ? ['--------', ...implicit] : []),
+      ].join('\n')
+    );
+  const withMinions = talisman(['{ Implicit Modifier — Damage, Minion }', 'Minions deal 43(30-50)% increased Damage']);
+  const plain = talisman([]);
+
+  it("scores a talisman's minion implicit for playstyles that value minions, and shows it in the comparison", () => {
+    const general = getProfileById('playstyle_general');
+    const prio = at(23);
+    const cmp = compareEvaluations(
+      evaluateItem(plain, general, prio),
+      evaluateItem(withMinions, general, prio),
+      general,
+      prio
+    );
+    expect(cmp.scoreDelta).toBeGreaterThan(0);
+    expect(cmp.deltas.find((d) => d.key === 'minionDmg')).toMatchObject({ delta: 43, sentiment: 'upgrade' });
+    expect(cmp.deltas.find((d) => d.key === 'pDps')).toBeUndefined();
+
+    const noMinions = getProfileById('playstyle_phys_melee');
+    expect(evaluateItem(withMinions, noMinions, prio).score).toBe(evaluateItem(plain, noMinions, prio).score);
   });
 });

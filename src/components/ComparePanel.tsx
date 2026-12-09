@@ -13,6 +13,8 @@ const VERDICT_BADGE: Record<UpgradeVerdict, string> = {
   Incompatible: 'bg-rose-500/25 text-rose-200 border-rose-400/60',
 };
 
+const LEAN_SWAP_BADGE = 'bg-teal-500/15 text-teal-200 border-teal-400/40';
+
 interface ComparePanelProps {
   comparison: ComparisonResult;
   comparedSlotKey: EquippedSlotKey;
@@ -28,7 +30,15 @@ export const ComparePanel: React.FC<ComparePanelProps> = ({
   onSelectCompareSlot,
   compact = false,
 }) => {
-  const { equipped, verdict, headline, deltas, warnings, highlights, scoreDelta } = comparison;
+  const { equipped, verdict, headline, deltas, warnings, highlights, scoreDelta, lean } = comparison;
+  const signedDelta = scoreDelta >= 0 ? `+${scoreDelta}` : `${scoreDelta}`;
+  const badgeText =
+    verdict === 'Incompatible'
+      ? 'Incompatible'
+      : lean
+        ? `Close call · lean ${lean} (${signedDelta})`
+        : `${verdict} (${signedDelta})`;
+  const badgeClass = lean === 'swap' ? LEAN_SWAP_BADGE : VERDICT_BADGE[verdict];
 
   return (
     <div className="rounded-lg border border-stone-800 bg-stone-900/85 p-2.5 space-y-2">
@@ -60,12 +70,8 @@ export const ComparePanel: React.FC<ComparePanelProps> = ({
           </div>
           <div className="text-xs font-medium text-stone-200 leading-snug mt-0.5">{headline}</div>
         </div>
-        <span
-          className={`shrink-0 rounded-md border px-2 py-0.5 text-[11px] font-semibold ${VERDICT_BADGE[verdict]}`}
-        >
-          {verdict === 'Incompatible'
-            ? 'Incompatible'
-            : `${verdict} (${scoreDelta >= 0 ? `+${scoreDelta}` : scoreDelta})`}
+        <span className={`shrink-0 rounded-md border px-2 py-0.5 text-[11px] font-semibold ${badgeClass}`}>
+          {badgeText}
         </span>
       </div>
 
@@ -92,6 +98,14 @@ export const ComparePanel: React.FC<ComparePanelProps> = ({
                 {d.delta}
                 {d.unit ?? ''} {d.label}
                 {d.deltaPct !== undefined && ` (${d.deltaPct > 0 ? '+' : ''}${d.deltaPct}%)`}
+                {d.core && (
+                  <span
+                    className="ml-1 rounded-sm bg-amber-400/15 px-1 text-[9px] font-semibold uppercase tracking-wide text-amber-200/90"
+                    title={`A large part of what this slot gives ${comparison.candidate.profileName}`}
+                  >
+                    core
+                  </span>
+                )}
               </span>
             );
           })}

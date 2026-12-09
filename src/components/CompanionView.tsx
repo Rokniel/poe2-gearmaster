@@ -26,8 +26,9 @@ import {
   ParsedItem,
   WeaponSet,
 } from '../types/item';
-import { BuildProfile, CharacterLoadout, LevelingPriorities, PoE2Class } from '../types/profile';
+import { BuildProfile, CharacterLoadout, LevelingPriorities, PoE2Class, StatWeights } from '../types/profile';
 import { AppSettings, GameContext } from '../types/settings';
+import { describePlaystyleValues } from '../engine/ascendancies';
 import { getAscendanciesForClass, POE2_CLASSES } from '../engine/classes';
 import { ALL_EQUIPPED_SLOTS, getSlotShortLabel } from '../engine/slots';
 import { CraftPlan, CraftStepSnapshot } from '../engine/crafting';
@@ -42,6 +43,8 @@ interface CompanionViewProps {
   characters: CharacterLoadout[];
   activeCharacter: CharacterLoadout;
   profile: BuildProfile;
+  /** The playstyle's weights after the ascendancy's changes. */
+  playstyleWeights: StatWeights;
   builtinProfiles: BuildProfile[];
   customProfiles: BuildProfile[];
   priorities: LevelingPriorities;
@@ -94,6 +97,7 @@ export const CompanionView: React.FC<CompanionViewProps> = ({
   characters,
   activeCharacter,
   profile,
+  playstyleWeights,
   builtinProfiles,
   customProfiles,
   priorities,
@@ -597,8 +601,11 @@ export const CompanionView: React.FC<CompanionViewProps> = ({
             </button>
           );
         })}
-        <span className="ml-auto text-[10px] text-stone-500 hidden lg:inline truncate max-w-[35%]">
-          {profile.description}
+        <span
+          className="ml-auto text-[10px] text-stone-500 hidden lg:inline truncate max-w-[40%]"
+          title={profile.description}
+        >
+          <span className="text-stone-400">{profile.name} values:</span> {describePlaystyleValues(playstyleWeights)}
         </span>
       </div>
 

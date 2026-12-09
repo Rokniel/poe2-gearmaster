@@ -28,6 +28,31 @@ export const STAT_WEIGHT_LABELS: Record<keyof StatWeights, string> = {
   leechAndSustain: 'Leech & Regen',
 };
 
+/** Stats every leveling build wants; the values line names them after the build-defining ones. */
+const UNIVERSAL_STATS: (keyof StatWeights)[] = ['life', 'elementalRes', 'movementSpeed'];
+
+/**
+ * What a playstyle values most, strongest first: up to four build-defining stats, then the
+ * universal ones it leans on (Life, Res, Movement Speed).
+ */
+export function describePlaystyleValues(weights: StatWeights): string {
+  const label = (k: keyof StatWeights) =>
+    k === 'spellDamage' ? 'Spell Damage' : k === 'crit' ? 'Crit' : STAT_WEIGHT_LABELS[k];
+  const leading = (Object.entries(weights) as [keyof StatWeights, number][])
+    .filter(([k, v]) => !UNIVERSAL_STATS.includes(k) && v >= 0.7)
+    .sort((a, b) => b[1] - a[1])
+    .slice(0, 4)
+    .map(([k]) => label(k));
+  const universal = [
+    ...(weights.life >= 0.8 && weights.elementalRes >= 0.8 ? ['Life', 'Res'] : []),
+    ...(weights.movementSpeed >= 0.8 ? ['Movement Speed'] : []),
+  ];
+  const tail =
+    universal.length > 1 ? `${universal.slice(0, -1).join(', ')} & ${universal[universal.length - 1]}` : universal.join('');
+  if (leading.length === 0) return tail;
+  return tail ? `${leading.join(' · ')}, then ${tail}` : leading.join(' · ');
+}
+
 export interface WeightDelta {
   key: keyof StatWeights;
   delta: number; // added to base weight, clamped to [0, 1]

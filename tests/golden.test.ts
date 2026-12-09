@@ -144,6 +144,17 @@ describe('Golden invariants', () => {
     }
   });
 
+  it('splits every gear score into parts that add up to it', () => {
+    for (const c of graded.filter((c) => !['flask', 'charm', 'jewel'].includes(c.slot))) {
+      const ev = evaluate(c);
+      if (ev.item.rarity === 'Unique') continue; // curated uniques adjust the score after scoring
+      const sum = Object.values(ev.scoreParts ?? {}).reduce((s, v) => s + (v ?? 0), 0);
+      const rounded = Math.round(Math.min(100, Math.max(0, sum)));
+      // Boots without Movement Speed are capped after scoring.
+      expect([rounded, Math.min(rounded, 67)], c.file).toContain(ev.score);
+    }
+  });
+
   it('never plans an Exalted Orb above the grade, or any orb on an item that cannot change', () => {
     for (const c of graded) {
       const item = read(c.file);
@@ -219,6 +230,17 @@ describe('Golden invariants', () => {
             expect(cmp.warnings.join(' '), label).not.toMatch(/Significant resistance drop|Slower boots \(−([1-9]\d)%/);
           }
           if (cmp.verdict === 'Trade-off') expect(cmp.headline, label).toContain(cmp.cappedBy!);
+        }
+      }
+    });
+
+    it('gives every close call a lean, never leaning swap toward a lower score', () => {
+      for (const [a, b] of pairs) {
+        for (const [eq, ca] of [[a, b], [b, a]] as const) {
+          const cmp = compareAs(a, read(eq.file), read(ca.file));
+          const label = `${eq.file} -> ${ca.file}`;
+          expect(cmp.lean !== undefined, label).toBe(cmp.verdict === 'Sidegrade / Situational');
+          if (cmp.lean === 'swap') expect(cmp.scoreDelta, label).toBeGreaterThanOrEqual(0);
         }
       }
     });

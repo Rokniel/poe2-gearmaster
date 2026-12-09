@@ -5,6 +5,7 @@ import {
   ItemEvaluation,
   ModContribution,
   ParsedItem,
+  ScoreParts,
   SkillElement,
 } from '../types/item';
 import { AscendancyOverrideMap, BuildProfile, LevelingPriorities, StatWeights } from '../types/profile';
@@ -334,6 +335,8 @@ interface ScorerContext {
 
 interface ScorerResult {
   score: number;
+  /** The score split by factor; the parts add up to the score. */
+  parts: ScoreParts;
   benchmarkLabel: string;
 }
 
@@ -345,6 +348,7 @@ function scoreCasterWeapon(ctx: ScorerContext): ScorerResult {
   const minionBuild = profile.damageStyle === 'minion';
 
   let score: number;
+  let parts: ScoreParts;
   if (minionBuild) {
     // A level-25 +2 / 100 Spirit sceptre lands at 52 (B); increased Spirit above a base's 100
     // pays for another minion type, so it counts up to 150.
@@ -354,6 +358,7 @@ function scoreCasterWeapon(ctx: ScorerContext): ScorerResult {
     const dmgPts = Math.min(24, (24 * stats.minionDamagePct) / minionRef) * w.minionDamage;
     const extraPts = Math.min(8, stats.minionSpeedPct * 0.4 + stats.minionLifePct * 0.2);
     score = spiritPts + levelPts + dmgPts + extraPts;
+    parts = { spirit: spiritPts, skillLevels: levelPts, minions: dmgPts + extraPts };
   } else {
     // Weights are normalised so the playstyle's strongest caster stat counts in full.
     const norm = Math.max(w.spellDamage, w.plusSkillLevels, w.castSpeed, 0.01);
@@ -372,9 +377,10 @@ function scoreCasterWeapon(ctx: ScorerContext): ScorerResult {
     const manaPts = Math.min(6, (stats.totalMana / (40 + level * 1.5)) * 6 * w.mana);
     const spiritPts = stats.flatSpirit > 0 ? Math.min(10, (stats.flatSpirit / 100) * 10 * w.spirit) : 0;
     score = dmgPts + levelPts + castPts + critPts + manaPts + spiritPts;
+    parts = { damage: dmgPts, skillLevels: levelPts, speed: castPts, crit: critPts, utility: manaPts, spirit: spiritPts };
   }
 
-  return { score, benchmarkLabel: `Caster/minion weapon at Lv.${level}` };
+  return { score, parts, benchmarkLabel: `Caster/minion weapon at Lv.${level}` };
 }
 
 /** Throw-only traps have no DPS line: cooldown recovery, trap levels, speed and crit. */
@@ -383,13 +389,19 @@ function scoreTrap(ctx: ScorerContext): ScorerResult {
   const cdr = sumMods(item, /(\d+)%\s+increased Cooldown Recovery Rate/i);
   const speed = sumMods(item, /(\d+)%\s+increased (?:Trap Throwing|Attack) Speed/i);
   const critBase = item.properties.critChance ?? 0;
+  const parts: ScoreParts = {
+    damage: 25 + Math.min(20, cdr),
+    skillLevels: Math.min(32, 16 * relevantLevels),
+    speed: Math.min(15, speed * 0.75),
+    crit: Math.min(10, Math.max(0, critBase - 5) * 1.6 * w.crit),
+  };
   const score =
     25 +
     Math.min(20, cdr) +
     Math.min(32, 16 * relevantLevels) +
     Math.min(15, speed * 0.75) +
     Math.min(10, Math.max(0, critBase - 5) * 1.6 * w.crit);
-  return { score, benchmarkLabel: `Trap utility at Lv.${ctx.level}` };
+  return { score, parts, benchmarkLabel: `Trap utility at Lv.${ctx.level}` };
 }
 
 function scoreAttackWeapon(ctx: ScorerContext): ScorerResult & { dpsRatio: number; expectedDps: number } {
@@ -415,9 +427,19 @@ function scoreAttackWeapon(ctx: ScorerContext): ScorerResult & { dpsRatio: numbe
   const arrowBonus = family === 'bow' && usesProjectiles(profile) ? Math.min(14, stats.extraArrows * 11) : 0;
   const ailmentBonus = Math.min(10, stats.ailmentDamagePct * 0.18 * Math.max(w.pDps, w.cDps));
   const trapBonus = Math.min(14, stats.trapAndCooldownPct * 0.25);
+  // Minion damage on an attack weapon (e.g. a talisman implicit), on the caster-weapon scale.
+  const minionBonus = Math.min(24, (24 * stats.minionDamagePct) / (40 + level * 0.9)) * w.minionDamage;
 
   const score =
-    dpsScore + lvlBonus + speedBonus + critBonus + arrowBonus + ailmentBonus + trapBonus + leechBonus;
+    dpsScore + lvlBonus + speedBonus + critBonus + arrowBonus + ailmentBonus + trapBonus + leechBonus + minionBonus;
+  const parts: ScoreParts = {
+    damage: dpsScore + arrowBonus + ailmentBonus + trapBonus,
+    skillLevels: lvlBonus,
+    speed: speedBonus,
+    crit: critBonus,
+    minions: minionBonus,
+    utility: leechBonus,
+  };
 
   if (arrowBonus >= 10) {
     ctx.callouts.push({
@@ -450,6 +472,7 @@ function scoreAttackWeapon(ctx: ScorerContext): ScorerResult & { dpsRatio: numbe
   const burst = family === 'crossbow' ? ' burst' : '';
   return {
     score,
+    parts,
     dpsRatio,
     expectedDps,
     benchmarkLabel: `${stats.totalDps}${burst} DPS vs ~${Math.round(expectedDps)} typical (Lv.${level})`,
@@ -497,10 +520,14 @@ function scoreDefensive(
   }
 
   let slotBonus = 0;
+  let speedPts = 0;
+  let slotLevelPts = 0;
+  let spiritPts = 0;
   const noSpeedBoots = isBoots && stats.movementSpeed <= 0;
   if (isBoots) {
     const msMult = w.movementSpeed * (priorities.prioritizeMovementSpeed ? 1.2 : 1.0);
-    slotBonus += interpolate(stats.movementSpeed, BOOT_SPEED_POINTS) * msMult;
+    speedPts = interpolate(stats.movementSpeed, BOOT_SPEED_POINTS) * msMult;
+    slotBonus += speedPts;
     if (stats.movementSpeed >= 25) {
       callouts.push({
         severity: 'gem',
@@ -518,7 +545,8 @@ function scoreDefensive(
 
   if ((item.slot === 'amulet' || item.slot === 'helmet' || item.slot === 'offhand') && !isQuiver) {
     if (relevantLevels > 0) {
-      slotBonus += Math.min(28, relevantLevels * 15 * w.plusSkillLevels);
+      slotLevelPts = Math.min(28, relevantLevels * 15 * w.plusSkillLevels);
+      slotBonus += slotLevelPts;
       callouts.push({
         severity: 'gem',
         title: `+${relevantLevels} Skill Levels on ${item.itemClass}`,
@@ -528,7 +556,8 @@ function scoreDefensive(
   }
 
   if (stats.flatSpirit > 0) {
-    slotBonus += Math.min(22, (stats.flatSpirit / 35) * 14 * w.spirit);
+    spiritPts = Math.min(22, (stats.flatSpirit / 35) * 14 * w.spirit);
+    slotBonus += spiritPts;
     if (stats.flatSpirit >= 30) {
       callouts.push({
         severity: 'good',
@@ -552,29 +581,38 @@ function scoreDefensive(
   const spellDmgScore = isFocus
     ? Math.min(30, (26 * incSpellDmg) / (25 + level * 1.1)) * (w.spellDamage / casterNorm)
     : Math.min(18, stats.spellDamagePct * 0.25 * w.spellDamage + stats.elementalDamagePct * 0.25 * Math.max(w.spellDamage, w.eDps * 0.5));
-  const casterScore =
-    spellDmgScore +
-    Math.min(14, stats.moreSpellDamagePct * 0.5 * w.spellDamage) +
-    Math.min(12, stats.castSpeedPct * 0.7 * (w.castSpeed / casterNorm));
+  const castSpeedScore = Math.min(12, stats.castSpeedPct * 0.7 * (w.castSpeed / casterNorm));
+  const casterScore = spellDmgScore + Math.min(14, stats.moreSpellDamagePct * 0.5 * w.spellDamage) + castSpeedScore;
   const minionScore = Math.min(10, (stats.minionDamagePct * 0.25 + stats.minionSpeedPct * 0.3) * w.minionDamage);
   const critScore = Math.min(12, (stats.critChancePct + stats.critBonusPct) * 0.22 * w.crit);
 
   let offDmgScore: number;
+  // Offence split for comparisons: minions, crit and attack speed have their own factors.
+  let offSplit: ScoreParts;
   if (isQuiver) {
     // Quivers: flat and bow damage against per-level references, expected arrows counted once.
     const flatRef = interpolate(level, QUIVER_FLAT);
     const bowRef = interpolate(level, QUIVER_BOW_DMG);
     const projectileLevels = resolveSkillLevels(stats.skillLevelMods, [{ delivery: 'attack', projectile: true }], getSkillFocus(profile).elements);
+    const quiverMult = attackWeight / Math.max(attackWeight, 0.8);
+    const quiverLevelPts = Math.min(20, 14 * projectileLevels);
+    const quiverSpeedPts = Math.min(12, 0.8 * stats.attackSpeedPct);
     offDmgScore =
       (Math.min(45, (38 * stats.flatAddedAttackDmg) / flatRef) +
         Math.min(26, (24 * stats.bowAndProjDamagePct) / bowRef) +
         Math.min(6, (6 * stats.accuracy) / (20 + level)) +
-        Math.min(20, 14 * projectileLevels) +
-        Math.min(12, 0.8 * stats.attackSpeedPct) +
+        quiverLevelPts +
+        quiverSpeedPts +
         Math.min(14, 11 * stats.extraArrows)) *
-        (attackWeight / Math.max(attackWeight, 0.8)) +
+        quiverMult +
       critScore +
       ailmentScore;
+    offSplit = {
+      damage: offDmgScore - critScore - (quiverLevelPts + quiverSpeedPts) * quiverMult,
+      skillLevels: quiverLevelPts * quiverMult,
+      speed: quiverSpeedPts * quiverMult,
+      crit: critScore,
+    };
     if (stats.flatAddedAttackDmg >= flatRef * 0.8) {
       callouts.push({
         severity: 'good',
@@ -605,6 +643,13 @@ function scoreDefensive(
       Math.min(14, stats.attackSpeedPct * 0.75 * w.attackSpeed) +
       minionScore +
       critScore;
+    const attackSpeedScore = Math.min(14, stats.attackSpeedPct * 0.75 * w.attackSpeed);
+    offSplit = {
+      damage: offDmgScore - attackSpeedScore - castSpeedScore - minionScore - critScore,
+      speed: attackSpeedScore + castSpeedScore,
+      minions: minionScore,
+      crit: critScore,
+    };
   }
 
   const attrCap = ascMod?.highlightAttributes ? 15 : 8;
@@ -619,6 +664,16 @@ function scoreDefensive(
   );
 
   const score = lifeScore + resScore + defScore + slotBonus + offDmgScore + attrScore + manaScore + sustainScore;
+  const parts: ScoreParts = {
+    ...offSplit,
+    life: lifeScore,
+    resistances: resScore,
+    defences: defScore,
+    movementSpeed: speedPts,
+    skillLevels: slotLevelPts + (offSplit.skillLevels ?? 0),
+    spirit: spiritPts,
+    utility: slotBonus - speedPts - slotLevelPts - spiritPts + attrScore + manaScore + sustainScore,
+  };
 
   if (ascMod) {
     if (ascMod.fireResMultiplier && stats.fireRes >= 20) {
@@ -680,7 +735,7 @@ function scoreDefensive(
     });
   }
 
-  return { score, noSpeedBoots, benchmarkLabel: `Benchmarked for Lv.${level}` };
+  return { score, parts, noSpeedBoots, benchmarkLabel: `Benchmarked for Lv.${level}` };
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -891,7 +946,11 @@ export function evaluateItem(
   }
 
   let rawScore = result.score;
-  if (isIncompatible) rawScore *= 0.25;
+  let scoreParts = result.parts;
+  if (isIncompatible) {
+    rawScore *= 0.25;
+    scoreParts = Object.fromEntries(Object.entries(scoreParts).map(([k, v]) => [k, (v ?? 0) * 0.25]));
+  }
   // The score is always the item as it is: craft upside changes the verdict text, never the points.
   let finalScore = Math.round(clamp(rawScore, 0, 100));
   if (noSpeedBoots) finalScore = Math.min(finalScore, NO_SPEED_BOOTS_CAP);
@@ -1051,6 +1110,7 @@ export function evaluateItem(
     craftingAdvice,
     relevantSkillLevels: relevantLevels,
     incompatibleReason: isIncompatible ? compat.reason : undefined,
+    scoreParts,
   };
 
   if (item.rarity === 'Unique') {

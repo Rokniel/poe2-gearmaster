@@ -13,6 +13,7 @@ import { POE2_CLASSES } from './engine/classes';
 import { BUILTIN_PROFILES, DEFAULT_PRIORITIES, getProfileById } from './engine/profiles';
 import { comparisonLevel, evaluateItem } from './engine/evaluator';
 import { compareEvaluations } from './engine/comparator';
+import { resolveEffectiveWeights } from './engine/ascendancies';
 import { attachKeepForOthers } from './engine/crossBuild';
 import {
   buildCraftPlan,
@@ -86,6 +87,11 @@ export default function App() {
   const profile = useMemo(
     () => getProfileById(activeCharacter.profileId, customProfiles),
     [activeCharacter.profileId, customProfiles]
+  );
+  // The weights every evaluation scores with: the playstyle's, after the ascendancy's changes.
+  const effectiveWeights = useMemo(
+    () => resolveEffectiveWeights(profile, activeCharacter.ascendancy, ascendancyOverrides).weights,
+    [profile, activeCharacter.ascendancy, ascendancyOverrides]
   );
   const priorities = activeCharacter.priorities;
   const equippedBySlot = activeCharacter.equipped;
@@ -224,7 +230,7 @@ export default function App() {
     const displacedOffhand = displaced
       ? evaluateItem(displaced, profile, priorities, activeCharacter.ascendancy, ascendancyOverrides, atLevel)
       : undefined;
-    return compareEvaluations(eqEval, candidateEval, profile, priorities, { displacedOffhand });
+    return compareEvaluations(eqEval, candidateEval, profile, priorities, { displacedOffhand, weights: effectiveWeights });
   }, [
     evaluation,
     comparisonSlotInfo.selectedKey,
@@ -233,6 +239,7 @@ export default function App() {
     priorities,
     activeCharacter.ascendancy,
     ascendancyOverrides,
+    effectiveWeights,
   ]);
 
   const craftSteps = useMemo<CraftStepSnapshot[]>(() => {
@@ -786,6 +793,7 @@ export default function App() {
           characters={characters}
           activeCharacter={activeCharacter}
           profile={profile}
+          playstyleWeights={effectiveWeights}
           builtinProfiles={BUILTIN_PROFILES}
           customProfiles={customProfiles}
           priorities={priorities}
