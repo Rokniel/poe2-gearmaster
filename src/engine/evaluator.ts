@@ -120,7 +120,7 @@ export function getUnmetRequirementLabels(req: ParsedItem['requirements']): stri
 }
 
 // ---------------------------------------------------------------------------------------------
-// Level benchmarks. Provisional for 1.0: calibrated on 0.x base tables (see docs/audit).
+// Level benchmarks. Provisional for 1.0: calibrated on 0.x base tables until 1.0 tables are published.
 // ---------------------------------------------------------------------------------------------
 
 type WeaponFamily = 'one_hand' | 'dagger' | 'two_hand' | 'quarterstaff' | 'bow' | 'crossbow';

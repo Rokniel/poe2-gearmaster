@@ -20,7 +20,7 @@ Designed to answer the two hardest questions while leveling in PoE 2:
   - 11 pick-up-and-go Playstyles supporting multi-weapon setups (including Bow + Melee Weapon Swap), plus an automatic & customizable **Ascendancy Modifier Layer**.
   - Built-in **Profile Editor** and copy-pasteable **`POE2GM1:`** export/import strings for sharing custom leveling profiles.
 - **Full Item Coverage:**
-  - Weapons, Armour, Offhands & Jewellery with A vs. B slot comparison, Rune socket & open affix crafting tips, and **"Secret Magic Leveling Gem"** / **Trap** callouts.
+  - Weapons, Armour, Offhands & Jewellery with A vs. B slot comparison, Rune socket & open affix crafting tips, and warnings for traps such as boots without Movement Speed.
   - Dedicated standalone evaluators for **Jewels**, **Life/Mana Flasks**, and **Charms**.
 
 > **Game client language:** the clipboard parser reads item text from the **English** game client only. Items copied from other client languages are not recognised.
