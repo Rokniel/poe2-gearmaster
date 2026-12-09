@@ -3,6 +3,7 @@ import {
   ClipboardPaste,
   Download,
   GripHorizontal,
+  Hammer,
   MapPin,
   Monitor,
   Pin,
@@ -17,9 +18,11 @@ import { ComparisonResult, EquippedSlotKey, ItemEvaluation, WeaponSet } from '..
 import { BuildProfile, CharacterLoadout, LevelingPriorities } from '../types/profile';
 import { AppSettings, GameContext } from '../types/settings';
 import { formatClassIdentity } from '../engine/classes';
+import { CraftPlan, CraftStepSnapshot } from '../engine/crafting';
 import { EvalCard } from './EvalCard';
 import { ComparePanel } from './ComparePanel';
 import { GearScanBanner } from './GearScanBanner';
+import { CraftingPanel } from './CraftingPanel';
 
 interface OverlayViewProps {
   settings: AppSettings;
@@ -38,6 +41,9 @@ interface OverlayViewProps {
   scanWeaponSet: WeaponSet;
   scanTargetSlot: EquippedSlotKey | null;
   scannedSession: Set<EquippedSlotKey>;
+  craftMode: boolean;
+  craftSteps: CraftStepSnapshot[];
+  craftPlan: CraftPlan | null;
   onSelectCharacter: (charId: string) => void;
   onSelectProfile: (profileId: string) => void;
   onUpdateLevel: (level: number) => void;
@@ -47,6 +53,10 @@ interface OverlayViewProps {
   onStopScan: () => void;
   onChangeScanWeaponSet: (set: WeaponSet) => void;
   onSelectScanTargetSlot: (slot: EquippedSlotKey | null) => void;
+  onStartCraft: () => void;
+  onCraftCurrentItem: () => void;
+  onResetCraft: () => void;
+  onStopCraft: () => void;
   onInspectClipboard: () => void;
   onPinEquipped: () => void;
   onClearEquippedSlot: (slot: EquippedSlotKey) => void;
@@ -74,6 +84,9 @@ export const OverlayView: React.FC<OverlayViewProps> = ({
   scanWeaponSet,
   scanTargetSlot,
   scannedSession,
+  craftMode,
+  craftSteps,
+  craftPlan,
   onSelectCharacter,
   onSelectProfile,
   onUpdateLevel,
@@ -83,6 +96,10 @@ export const OverlayView: React.FC<OverlayViewProps> = ({
   onStopScan,
   onChangeScanWeaponSet,
   onSelectScanTargetSlot,
+  onStartCraft,
+  onCraftCurrentItem,
+  onResetCraft,
+  onStopCraft,
   onInspectClipboard,
   onPinEquipped,
   onClearEquippedSlot,
@@ -136,7 +153,7 @@ export const OverlayView: React.FC<OverlayViewProps> = ({
           <button
             type="button"
             onClick={scanMode ? onStopScan : onStartScan}
-            title="Quick Gear Scan — sweep worn gear with Ctrl+C"
+            title="Quick Gear Scan — Ctrl+C worn items to save equipped gear"
             className={`inline-flex items-center gap-1 rounded border px-1.5 py-0.5 text-[10px] font-semibold transition ${
               scanMode
                 ? 'border-emerald-400 bg-emerald-500/25 text-emerald-100'
@@ -145,6 +162,19 @@ export const OverlayView: React.FC<OverlayViewProps> = ({
           >
             <Radio className="w-3 h-3" />
             {scanMode ? 'Scanning' : 'Scan'}
+          </button>
+          <button
+            type="button"
+            onClick={craftMode ? onStopCraft : onStartCraft}
+            title="Crafting Mode — step-by-step orb & rune guidance as you craft"
+            className={`inline-flex items-center gap-1 rounded border px-1.5 py-0.5 text-[10px] font-semibold transition ${
+              craftMode
+                ? 'border-violet-400 bg-violet-500/25 text-violet-100'
+                : 'border-stone-700 bg-stone-800/80 text-violet-300 hover:bg-stone-700'
+            }`}
+          >
+            <Hammer className="w-3 h-3" />
+            {craftMode ? 'Crafting' : 'Craft'}
           </button>
           <button
             type="button"
@@ -299,6 +329,20 @@ export const OverlayView: React.FC<OverlayViewProps> = ({
           />
         )}
 
+        {craftMode && (
+          <CraftingPanel
+            steps={craftSteps}
+            plan={craftPlan}
+            comparison={comparison}
+            currentEvaluation={evaluation}
+            onUseCurrentItem={evaluation ? onCraftCurrentItem : undefined}
+            onResetCraft={onResetCraft}
+            onStopCraft={onStopCraft}
+            onPinCraftedItem={onPinEquipped}
+            compact
+          />
+        )}
+
         {evaluation ? (
           <>
             {comparison && comparedSlotKey && (
@@ -312,7 +356,7 @@ export const OverlayView: React.FC<OverlayViewProps> = ({
             )}
             <EvalCard evaluation={evaluation} compact />
           </>
-        ) : !scanMode ? (
+        ) : !scanMode && !craftMode ? (
           <div className="flex flex-col items-center justify-center text-center py-8 px-3 space-y-3">
             <Sparkles className="w-8 h-8 text-amber-400/80" />
             <div>
@@ -362,6 +406,17 @@ export const OverlayView: React.FC<OverlayViewProps> = ({
             >
               <Pin className="w-3 h-3 text-emerald-400" />
               Pin Equipped (Alt+E)
+            </button>
+          )}
+          {evaluation && !craftMode && !evaluation.item.corrupted && (
+            <button
+              type="button"
+              onClick={onCraftCurrentItem}
+              title="Open Crafting Mode with this item"
+              className="inline-flex items-center gap-1 rounded border border-violet-500/40 bg-violet-500/15 hover:bg-violet-500/25 px-2 py-1 font-medium text-violet-200 transition"
+            >
+              <Hammer className="w-3 h-3" />
+              Craft
             </button>
           )}
           {comparison && comparedSlotKey && (

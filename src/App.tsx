@@ -21,6 +21,13 @@ import { evaluateItem } from './engine/evaluator';
 import { compareEvaluations } from './engine/comparator';
 import { attachKeepForOthers } from './engine/crossBuild';
 import {
+  buildCraftPlan,
+  CraftPlan,
+  CraftStepSnapshot,
+  createCraftStep,
+  isSameCraftBase,
+} from './engine/crafting';
+import {
   applyEquippedItem,
   getSlotShortLabel,
   pickComparisonSlot,
@@ -188,6 +195,10 @@ export default function App() {
   const [scanTargetSlot, setScanTargetSlot] = useState<EquippedSlotKey | null>(null);
   const [scannedSession, setScannedSession] = useState<Set<EquippedSlotKey>>(() => new Set());
 
+  // Crafting Mode state
+  const [craftMode, setCraftMode] = useState(false);
+  const [craftItems, setCraftItems] = useState<ParsedItem[]>([]);
+
   const profile = useMemo(
     () => getProfileById(activeCharacter.profileId, customProfiles),
     [activeCharacter.profileId, customProfiles]
@@ -309,6 +320,42 @@ export default function App() {
     ascendancyOverrides,
   ]);
 
+  const craftSteps = useMemo<CraftStepSnapshot[]>(() => {
+    const out: CraftStepSnapshot[] = [];
+    for (const item of craftItems) {
+      const base = evaluateItem(
+        item,
+        profile,
+        priorities,
+        activeCharacter.ascendancy,
+        ascendancyOverrides
+      );
+      const ev = attachKeepForOthers(base, {
+        activeCharacterId: activeCharacter.id,
+        characters,
+        customProfiles,
+        ascendancyOverrides,
+      });
+      const prev = out.length > 0 ? out[out.length - 1] : undefined;
+      out.push(createCraftStep(item, ev, prev));
+    }
+    return out;
+  }, [
+    craftItems,
+    profile,
+    priorities,
+    activeCharacter.id,
+    activeCharacter.ascendancy,
+    characters,
+    customProfiles,
+    ascendancyOverrides,
+  ]);
+
+  const craftPlan = useMemo<CraftPlan | null>(() => {
+    if (!craftMode || craftSteps.length === 0) return null;
+    return buildCraftPlan(craftSteps, profile, priorities, comparison);
+  }, [craftMode, craftSteps, profile, priorities, comparison]);
+
   const pinItemToEquipped = useCallback(
     (parsed: ParsedItem, forcedSlot?: EquippedSlotKey | null, fromScan = false) => {
       const target = resolvePinTargetSlot(
@@ -369,6 +416,23 @@ export default function App() {
         return;
       }
 
+      if (craftMode) {
+        const last = craftItems.length > 0 ? craftItems[craftItems.length - 1] : null;
+        if (last && last.rawText === parsed.rawText) {
+          showToast('No change detected — apply an orb or rune in-game, then Ctrl+C again.');
+          return;
+        }
+        if (!last) {
+          setCraftItems([parsed]);
+          showToast(`Crafting started: ${parsed.name}`);
+        } else if (isSameCraftBase(last, parsed)) {
+          setCraftItems((prev) => [...prev, parsed]);
+        } else {
+          setCraftItems([parsed]);
+          showToast(`Switched craft base → ${parsed.name}`);
+        }
+      }
+
       setCurrentItem(parsed);
       setCompareSlotOverride(null);
       const baseEv = evaluateItem(
@@ -391,6 +455,8 @@ export default function App() {
     [
       scanMode,
       scanTargetSlot,
+      craftMode,
+      craftItems,
       pinItemToEquipped,
       profile,
       priorities,
@@ -421,6 +487,7 @@ export default function App() {
   );
 
   const handleStartScan = useCallback(() => {
+    setCraftMode(false);
     setScanWeaponSet(activeWeaponSet);
     setScanTargetSlot(null);
     setScannedSession(new Set());
@@ -432,6 +499,33 @@ export default function App() {
     setScanMode(false);
     setScanTargetSlot(null);
     setScannedSession(new Set());
+  }, []);
+
+  const handleStartCraft = useCallback(
+    (seedItem?: ParsedItem | null) => {
+      setScanMode(false);
+      setScanTargetSlot(null);
+      setCraftMode(true);
+      if (seedItem) {
+        setCraftItems([seedItem]);
+        setCurrentItem(seedItem);
+        showToast(`Crafting Mode active: ${seedItem.name}`);
+      } else {
+        setCraftItems([]);
+        showToast('Crafting Mode active — Ctrl+C an item in PoE 2 to begin!');
+      }
+    },
+    [showToast]
+  );
+
+  const handleResetCraft = useCallback(() => {
+    setCraftItems([]);
+    showToast('Ready for a new craft base — Ctrl+C an item in PoE 2.');
+  }, [showToast]);
+
+  const handleStopCraft = useCallback(() => {
+    setCraftMode(false);
+    setCraftItems([]);
   }, []);
 
   const handleCreateCharacter = useCallback(
@@ -631,6 +725,8 @@ export default function App() {
           setShowSettings(false);
         } else if (scanMode) {
           handleStopScan();
+        } else if (craftMode) {
+          handleStopCraft();
         } else if (settings.displayMode === 'overlay') {
           hideNativeWindow().catch(() => {});
         }
@@ -644,6 +740,8 @@ export default function App() {
     showSettings,
     scanMode,
     handleStopScan,
+    craftMode,
+    handleStopCraft,
     settings.displayMode,
   ]);
 
@@ -678,6 +776,9 @@ export default function App() {
           scanWeaponSet={scanWeaponSet}
           scanTargetSlot={scanTargetSlot}
           scannedSession={scannedSession}
+          craftMode={craftMode}
+          craftSteps={craftSteps}
+          craftPlan={craftPlan}
           onSelectCharacter={(id) => {
             setActiveCharacterId(id);
             setCompareSlotOverride(null);
@@ -698,6 +799,10 @@ export default function App() {
           onStopScan={handleStopScan}
           onChangeScanWeaponSet={setScanWeaponSet}
           onSelectScanTargetSlot={setScanTargetSlot}
+          onStartCraft={() => handleStartCraft(null)}
+          onCraftCurrentItem={() => handleStartCraft(currentItem)}
+          onResetCraft={handleResetCraft}
+          onStopCraft={handleStopCraft}
           onInspectClipboard={handleInspectClipboard}
           onPinEquipped={() => handlePinCurrentItem()}
           onClearEquippedSlot={handleClearSlot}
@@ -730,6 +835,9 @@ export default function App() {
           scanWeaponSet={scanWeaponSet}
           scanTargetSlot={scanTargetSlot}
           scannedSession={scannedSession}
+          craftMode={craftMode}
+          craftSteps={craftSteps}
+          craftPlan={craftPlan}
           history={history}
           onSelectCharacter={(id) => {
             setActiveCharacterId(id);
@@ -757,12 +865,17 @@ export default function App() {
           onStopScan={handleStopScan}
           onChangeScanWeaponSet={setScanWeaponSet}
           onSelectScanTargetSlot={setScanTargetSlot}
+          onStartCraft={() => handleStartCraft(null)}
+          onCraftCurrentItem={() => handleStartCraft(currentItem)}
+          onResetCraft={handleResetCraft}
+          onStopCraft={handleStopCraft}
           onParseRawText={handleParseRawText}
           onInspectClipboard={handleInspectClipboard}
           onPinEquipped={handlePinCurrentItem}
           onClearSlot={handleClearSlot}
           onSelectHistoryItem={(raw) => {
             setScanMode(false);
+            setCraftMode(false);
             handleParseRawText(raw, false);
           }}
           onOpenProfileEditor={() => setShowProfileEditor(true)}

@@ -4,6 +4,7 @@ import {
   ChevronRight,
   ClipboardPaste,
   Download,
+  Hammer,
   History,
   Layers,
   MapPin,
@@ -29,9 +30,11 @@ import { BuildProfile, CharacterLoadout, LevelingPriorities, PoE2Class } from '.
 import { AppSettings, GameContext } from '../types/settings';
 import { getAscendanciesForClass, POE2_CLASSES } from '../engine/classes';
 import { ALL_EQUIPPED_SLOTS, getSlotShortLabel } from '../engine/slots';
+import { CraftPlan, CraftStepSnapshot } from '../engine/crafting';
 import { EvalCard } from './EvalCard';
 import { ComparePanel } from './ComparePanel';
 import { GearScanBanner } from './GearScanBanner';
+import { CraftingPanel } from './CraftingPanel';
 
 interface CompanionViewProps {
   settings: AppSettings;
@@ -51,6 +54,9 @@ interface CompanionViewProps {
   scanWeaponSet: WeaponSet;
   scanTargetSlot: EquippedSlotKey | null;
   scannedSession: Set<EquippedSlotKey>;
+  craftMode: boolean;
+  craftSteps: CraftStepSnapshot[];
+  craftPlan: CraftPlan | null;
   history: ItemEvaluation[];
   onSelectCharacter: (charId: string) => void;
   onCreateCharacter: (name: string, poeClass: PoE2Class, level: number) => void;
@@ -66,6 +72,10 @@ interface CompanionViewProps {
   onStopScan: () => void;
   onChangeScanWeaponSet: (set: WeaponSet) => void;
   onSelectScanTargetSlot: (slot: EquippedSlotKey | null) => void;
+  onStartCraft: () => void;
+  onCraftCurrentItem: () => void;
+  onResetCraft: () => void;
+  onStopCraft: () => void;
   onParseRawText: (raw: string, asEquipped?: boolean, forcedSlot?: EquippedSlotKey | null) => void;
   onInspectClipboard: () => void;
   onPinEquipped: (forcedSlot?: EquippedSlotKey | null) => void;
@@ -95,6 +105,9 @@ export const CompanionView: React.FC<CompanionViewProps> = ({
   scanWeaponSet,
   scanTargetSlot,
   scannedSession,
+  craftMode,
+  craftSteps,
+  craftPlan,
   history,
   onSelectCharacter,
   onCreateCharacter,
@@ -110,6 +123,10 @@ export const CompanionView: React.FC<CompanionViewProps> = ({
   onStopScan,
   onChangeScanWeaponSet,
   onSelectScanTargetSlot,
+  onStartCraft,
+  onCraftCurrentItem,
+  onResetCraft,
+  onStopCraft,
   onParseRawText,
   onInspectClipboard,
   onPinEquipped,
@@ -450,6 +467,20 @@ export const CompanionView: React.FC<CompanionViewProps> = ({
 
           <button
             type="button"
+            onClick={craftMode ? onStopCraft : onStartCraft}
+            title="Crafting Mode — step-by-step orb & rune guidance as you craft"
+            className={`inline-flex items-center gap-1.5 rounded-md border px-2.5 py-1.5 text-xs font-semibold transition shrink-0 ${
+              craftMode
+                ? 'border-violet-400 bg-violet-500/25 text-violet-100'
+                : 'border-violet-500/40 bg-violet-500/15 hover:bg-violet-500/25 text-violet-200'
+            }`}
+          >
+            <Hammer className="w-3.5 h-3.5" />
+            {craftMode ? 'Stop Craft' : 'Craft Mode'}
+          </button>
+
+          <button
+            type="button"
             onClick={onInspectClipboard}
             className="inline-flex items-center gap-1.5 rounded-md bg-amber-500/20 hover:bg-amber-500/30 border border-amber-400/40 px-2.5 py-1.5 text-xs font-semibold text-amber-200 transition shrink-0"
           >
@@ -777,11 +808,35 @@ export const CompanionView: React.FC<CompanionViewProps> = ({
                     Pin Equipped ({getSlotShortLabel(evaluation.item.slot as EquippedSlotKey)})
                   </button>
                 )}
+                {!craftMode && !evaluation.item.corrupted && (
+                  <button
+                    type="button"
+                    onClick={onCraftCurrentItem}
+                    title="Start Crafting Mode with this item"
+                    className="inline-flex items-center gap-1 rounded border border-violet-500/40 bg-violet-500/15 hover:bg-violet-500/25 px-2 py-1 text-[11px] font-medium text-violet-200 transition"
+                  >
+                    <Hammer className="w-3 h-3" />
+                    Craft
+                  </button>
+                )}
               </div>
             )}
           </div>
 
           <div className={`${evalCollapsed ? 'hidden lg:block' : 'block'} space-y-3`}>
+            {craftMode && (
+              <CraftingPanel
+                steps={craftSteps}
+                plan={craftPlan}
+                comparison={comparison}
+                currentEvaluation={evaluation}
+                onUseCurrentItem={evaluation ? onCraftCurrentItem : undefined}
+                onResetCraft={onResetCraft}
+                onStopCraft={onStopCraft}
+                onPinCraftedItem={() => onPinEquipped()}
+              />
+            )}
+
             {evaluation ? (
               <>
                 {comparison && comparedSlotKey && (
@@ -794,7 +849,7 @@ export const CompanionView: React.FC<CompanionViewProps> = ({
                 )}
                 <EvalCard evaluation={evaluation} />
               </>
-            ) : (
+            ) : !craftMode ? (
               <div className="py-10 flex flex-col items-center justify-center text-center px-4 space-y-3">
                 <Sparkles className="w-10 h-10 text-amber-400/70" />
                 <h2 className="text-base font-semibold text-stone-200">
@@ -815,7 +870,7 @@ export const CompanionView: React.FC<CompanionViewProps> = ({
                   on any dropped or vendor item for instant scoring and comparisons.
                 </p>
               </div>
-            )}
+            ) : null}
           </div>
         </main>
 
