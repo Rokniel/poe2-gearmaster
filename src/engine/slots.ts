@@ -5,7 +5,7 @@ import {
   ParsedItem,
   WeaponSet,
 } from '../types/item';
-import { BuildProfile, LevelingPriorities } from '../types/profile';
+import { AscendancyOverrideMap, BuildProfile, LevelingPriorities } from '../types/profile';
 import { evaluateItem } from './evaluator';
 
 export interface SlotMetadata {
@@ -163,7 +163,8 @@ export function pickComparisonSlot(
   profile: BuildProfile,
   priorities: LevelingPriorities,
   overrideKey?: EquippedSlotKey | null,
-  ascendancy?: string
+  ascendancy?: string,
+  ascendancyOverrides?: AscendancyOverrideMap
 ): ComparisonCandidates {
   const candidateKeys: EquippedSlotKey[] = [];
 
@@ -217,8 +218,20 @@ export function pickComparisonSlot(
 
   // For rings with both slots equipped, default to comparing against the weaker ring!
   if (candidate.slot === 'ring' && candidateKeys.length === 2) {
-    const e1: ItemEvaluation = evaluateItem(equipped[candidateKeys[0]]!, profile, priorities, ascendancy);
-    const e2: ItemEvaluation = evaluateItem(equipped[candidateKeys[1]]!, profile, priorities, ascendancy);
+    const e1: ItemEvaluation = evaluateItem(
+      equipped[candidateKeys[0]]!,
+      profile,
+      priorities,
+      ascendancy,
+      ascendancyOverrides
+    );
+    const e2: ItemEvaluation = evaluateItem(
+      equipped[candidateKeys[1]]!,
+      profile,
+      priorities,
+      ascendancy,
+      ascendancyOverrides
+    );
     const weakerKey = e1.score <= e2.score ? candidateKeys[0] : candidateKeys[1];
     return { selectedKey: weakerKey, availableKeys: candidateKeys };
   }

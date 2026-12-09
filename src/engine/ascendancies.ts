@@ -1,4 +1,32 @@
-import { BuildProfile, StatWeights } from '../types/profile';
+import {
+  AscendancyOverride,
+  AscendancyOverrideMap,
+  BuildProfile,
+  StatWeights,
+} from '../types/profile';
+
+export const STAT_WEIGHT_LABELS: Record<keyof StatWeights, string> = {
+  pDps: 'Physical DPS',
+  eDps: 'Elemental DPS',
+  cDps: 'Chaos DPS',
+  spellDamage: 'Spell / Ele %',
+  castSpeed: 'Cast Speed',
+  attackSpeed: 'Attack Speed',
+  crit: 'Crit Chance / Bonus',
+  plusSkillLevels: '+Skill Levels',
+  minionDamage: 'Minion Damage',
+  spirit: 'Spirit',
+  life: 'Life',
+  mana: 'Mana',
+  armour: 'Armour',
+  evasion: 'Evasion',
+  energyShield: 'Energy Shield',
+  elementalRes: 'Elemental Res',
+  chaosRes: 'Chaos Res',
+  movementSpeed: 'Movement Speed',
+  attributes: 'Attributes',
+  leechAndSustain: 'Leech & Regen',
+};
 
 export interface WeightDelta {
   key: keyof StatWeights;
@@ -11,14 +39,15 @@ export interface AscendancyModifier {
   summary: string;
   weightDeltas: WeightDelta[];
   specialMechanics: string[];
+  isCustomOverride?: boolean;
   // Special scoring flags consumed by evaluator.ts
-  fireResMultiplier?: number;      // e.g. Smith of Kitava (Coal Stoker)
-  bodyEsAsLife?: boolean;          // e.g. Blood Mage (Crimson Power)
-  highlightNormalBody?: boolean;   // e.g. Smith of Kitava (Smith's Masterwork)
-  highlightChaosRes?: boolean;     // e.g. Acolyte of Chayula
-  highlightMana?: boolean;         // e.g. Stormweaver
-  highlightAttributes?: boolean;   // e.g. Gemling Legionnaire
-  highlightSpirit?: boolean;       // e.g. Infernalist / Spirit Walker
+  fireResMultiplier?: number;
+  bodyEsAsLife?: boolean;
+  highlightNormalBody?: boolean;
+  highlightChaosRes?: boolean;
+  highlightMana?: boolean;
+  highlightAttributes?: boolean;
+  highlightSpirit?: boolean;
 }
 
 export const ASCENDANCY_MODIFIERS: Record<string, AscendancyModifier> = {
@@ -46,9 +75,7 @@ export const ASCENDANCY_MODIFIERS: Record<string, AscendancyModifier> = {
       { key: 'energyShield', delta: 0.1, label: 'Energy Shield +10%' },
       { key: 'leechAndSustain', delta: 0.15, label: 'Sustain +15%' },
     ],
-    specialMechanics: [
-      'Body Armour Energy Shield adds bonus Life value (Crimson Power)',
-    ],
+    specialMechanics: ['Body Armour Energy Shield adds bonus Life value (Crimson Power)'],
     bodyEsAsLife: true,
   },
   'Acolyte of Chayula': {
@@ -59,9 +86,7 @@ export const ASCENDANCY_MODIFIERS: Record<string, AscendancyModifier> = {
       { key: 'cDps', delta: 0.35, label: 'Chaos DPS +35%' },
       { key: 'energyShield', delta: 0.15, label: 'Energy Shield +15%' },
     ],
-    specialMechanics: [
-      'Highlights high Chaos Resistance rolls as premium defensive stats',
-    ],
+    specialMechanics: ['Highlights high Chaos Resistance rolls as premium defensive stats'],
     highlightChaosRes: true,
   },
   Stormweaver: {
@@ -72,9 +97,7 @@ export const ASCENDANCY_MODIFIERS: Record<string, AscendancyModifier> = {
       { key: 'energyShield', delta: 0.15, label: 'Energy Shield +15%' },
       { key: 'leechAndSustain', delta: 0.2, label: 'Mana Regen / Sustain +20%' },
     ],
-    specialMechanics: [
-      'Highlights strong Mana & Mana Regeneration rolls',
-    ],
+    specialMechanics: ['Highlights strong Mana & Mana Regeneration rolls'],
     highlightMana: true,
   },
   'Gemling Legionnaire': {
@@ -84,9 +107,7 @@ export const ASCENDANCY_MODIFIERS: Record<string, AscendancyModifier> = {
       { key: 'attributes', delta: 0.45, label: 'Attributes +45%' },
       { key: 'plusSkillLevels', delta: 0.15, label: '+Skill Levels +15%' },
     ],
-    specialMechanics: [
-      'Highlights high total Attribute rolls as high-value scaling stats',
-    ],
+    specialMechanics: ['Highlights high total Attribute rolls as high-value scaling stats'],
     highlightAttributes: true,
   },
   Infernalist: {
@@ -97,9 +118,7 @@ export const ASCENDANCY_MODIFIERS: Record<string, AscendancyModifier> = {
       { key: 'life', delta: 0.15, label: 'Life +15%' },
       { key: 'minionDamage', delta: 0.2, label: 'Minion Damage +20%' },
     ],
-    specialMechanics: [
-      'Extra priority on Spirit rolls to unlock more reservations & minions',
-    ],
+    specialMechanics: ['Extra priority on Spirit rolls to unlock more reservations & minions'],
     highlightSpirit: true,
   },
   'Spirit Walker': {
@@ -109,9 +128,7 @@ export const ASCENDANCY_MODIFIERS: Record<string, AscendancyModifier> = {
       { key: 'spirit', delta: 0.4, label: 'Spirit +40%' },
       { key: 'minionDamage', delta: 0.35, label: 'Minion/Companion +35%' },
     ],
-    specialMechanics: [
-      'Extra priority on Spirit rolls for stronger companion setups',
-    ],
+    specialMechanics: ['Extra priority on Spirit rolls for stronger companion setups'],
     highlightSpirit: true,
   },
   Pathfinder: {
@@ -123,15 +140,102 @@ export const ASCENDANCY_MODIFIERS: Record<string, AscendancyModifier> = {
       { key: 'evasion', delta: 0.1, label: 'Evasion +10%' },
       { key: 'movementSpeed', delta: 0.1, label: 'Move Speed +10%' },
     ],
-    specialMechanics: [
-      'Boosts Physical + Chaos weapon DPS for stronger Poison scaling',
-    ],
+    specialMechanics: ['Boosts Physical + Chaos weapon DPS for stronger Poison scaling'],
   },
 };
 
-export function getAscendancyModifier(ascendancy?: string): AscendancyModifier | null {
-  if (!ascendancy) return null;
-  return ASCENDANCY_MODIFIERS[ascendancy.trim()] ?? null;
+export function formatNudgeLabel(key: keyof StatWeights, delta: number): string {
+  const pct = Math.round(delta * 100);
+  const sign = pct >= 0 ? '+' : '';
+  return `${STAT_WEIGHT_LABELS[key]} ${sign}${pct}%`;
+}
+
+export function buildSpecialMechanicsList(ov: AscendancyOverride): string[] {
+  const list: string[] = [];
+  if (ov.fireResMultiplier && ov.fireResMultiplier > 1) {
+    list.push(`Fire Resistance counts ${ov.fireResMultiplier}× (Coal Stoker synergy)`);
+  }
+  if (ov.bodyEsAsLife) {
+    list.push('Body Armour Energy Shield adds bonus Life value (Crimson Power)');
+  }
+  if (ov.highlightNormalBody) {
+    list.push('Flags Normal Body Armours as Masterwork crafting bases');
+  }
+  if (ov.highlightChaosRes) {
+    list.push('Highlights high Chaos Resistance rolls');
+  }
+  if (ov.highlightMana) {
+    list.push('Highlights strong Mana & Mana Regeneration rolls');
+  }
+  if (ov.highlightAttributes) {
+    list.push('Highlights high total Attribute rolls');
+  }
+  if (ov.highlightSpirit) {
+    list.push('Extra priority on Spirit rolls');
+  }
+  return list;
+}
+
+export function overrideToModifier(
+  ascendancy: string,
+  ov: AscendancyOverride
+): AscendancyModifier {
+  const baseSummary = ASCENDANCY_MODIFIERS[ascendancy]?.summary;
+  const weightDeltas: WeightDelta[] = ov.weightDeltas
+    .filter((d) => Math.abs(d.delta) >= 0.005)
+    .map((d) => ({
+      key: d.key,
+      delta: d.delta,
+      label: formatNudgeLabel(d.key, d.delta),
+    }));
+
+  return {
+    ascendancy,
+    summary: baseSummary
+      ? `Customized ${ascendancy} modifiers (${baseSummary})`
+      : `Custom gear modifiers for ${ascendancy}.`,
+    weightDeltas,
+    specialMechanics: buildSpecialMechanicsList(ov),
+    isCustomOverride: true,
+    fireResMultiplier: ov.fireResMultiplier,
+    bodyEsAsLife: ov.bodyEsAsLife,
+    highlightNormalBody: ov.highlightNormalBody,
+    highlightChaosRes: ov.highlightChaosRes,
+    highlightMana: ov.highlightMana,
+    highlightAttributes: ov.highlightAttributes,
+    highlightSpirit: ov.highlightSpirit,
+  };
+}
+
+export function getDefaultOverrideForAscendancy(ascendancy: string): AscendancyOverride {
+  const builtin = ASCENDANCY_MODIFIERS[ascendancy.trim()];
+  if (!builtin) {
+    return { weightDeltas: [] };
+  }
+  return {
+    weightDeltas: builtin.weightDeltas.map((d) => ({ key: d.key, delta: d.delta })),
+    fireResMultiplier: builtin.fireResMultiplier,
+    bodyEsAsLife: builtin.bodyEsAsLife,
+    highlightNormalBody: builtin.highlightNormalBody,
+    highlightChaosRes: builtin.highlightChaosRes,
+    highlightMana: builtin.highlightMana,
+    highlightAttributes: builtin.highlightAttributes,
+    highlightSpirit: builtin.highlightSpirit,
+  };
+}
+
+export function getAscendancyModifier(
+  ascendancy?: string,
+  customOverrides?: AscendancyOverrideMap
+): AscendancyModifier | null {
+  const clean = ascendancy?.trim();
+  if (!clean) return null;
+
+  const custom = customOverrides?.[clean];
+  if (custom) {
+    return overrideToModifier(clean, custom);
+  }
+  return ASCENDANCY_MODIFIERS[clean] ?? null;
 }
 
 function clamp01(v: number): number {
@@ -146,15 +250,20 @@ export interface ResolvedProfileWeights {
 
 export function resolveEffectiveWeights(
   profile: BuildProfile,
-  ascendancy?: string
+  ascendancy?: string,
+  customOverrides?: AscendancyOverrideMap
 ): ResolvedProfileWeights {
-  const modifier = profile.disableAscendancyModifiers ? null : getAscendancyModifier(ascendancy);
+  const modifier = profile.disableAscendancyModifiers
+    ? null
+    : getAscendancyModifier(ascendancy, customOverrides);
+
   if (!modifier) {
     return { weights: profile.weights, modifier: null, appliedDeltas: [] };
   }
 
   const weights: StatWeights = { ...profile.weights };
-  const appliedDeltas: { key: keyof StatWeights; base: number; effective: number; diff: number }[] = [];
+  const appliedDeltas: { key: keyof StatWeights; base: number; effective: number; diff: number }[] =
+    [];
 
   for (const wd of modifier.weightDeltas) {
     const base = profile.weights[wd.key];

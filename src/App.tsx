@@ -1,6 +1,13 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { EquippedSlotKey, ItemEvaluation, ParsedItem, WeaponSet } from './types/item';
-import { BuildProfile, CharacterLoadout, LevelingPriorities, PoE2Class } from './types/profile';
+import {
+  AscendancyOverride,
+  AscendancyOverrideMap,
+  BuildProfile,
+  CharacterLoadout,
+  LevelingPriorities,
+  PoE2Class,
+} from './types/profile';
 import { AppSettings, CoachResponse, GameContext } from './types/settings';
 import { parsePoE2Item } from './engine/parser';
 import { formatClassIdentity, POE2_CLASSES } from './engine/classes';
@@ -41,6 +48,7 @@ const STORAGE_KEYS = {
   characters: 'poe2gm_characters_v2',
   activeCharId: 'poe2gm_active_char_v2',
   customProfiles: 'poe2gm_custom_profiles_v1',
+  ascendancyOverrides: 'poe2gm_ascendancy_overrides_v1',
   legacyPriorities: 'poe2gm_priorities_v1',
   legacyEquipped: 'poe2gm_equipped_v1',
 };
@@ -63,6 +71,17 @@ function loadCustomProfiles(): BuildProfile[] {
     return Array.isArray(parsed) ? parsed.map((p) => ({ ...p, isCustom: true })) : [];
   } catch {
     return [];
+  }
+}
+
+function loadAscendancyOverrides(): AscendancyOverrideMap {
+  try {
+    const raw = localStorage.getItem(STORAGE_KEYS.ascendancyOverrides);
+    if (!raw) return {};
+    const parsed = JSON.parse(raw) as AscendancyOverrideMap;
+    return parsed && typeof parsed === 'object' ? parsed : {};
+  } catch {
+    return {};
   }
 }
 
@@ -139,6 +158,9 @@ export default function App() {
     loadJson(STORAGE_KEYS.settings, DEFAULT_SETTINGS)
   );
   const [customProfiles, setCustomProfiles] = useState<BuildProfile[]>(() => loadCustomProfiles());
+  const [ascendancyOverrides, setAscendancyOverrides] = useState<AscendancyOverrideMap>(() =>
+    loadAscendancyOverrides()
+  );
   const [characters, setCharacters] = useState<CharacterLoadout[]>(() =>
     loadInitialCharacters(loadJson(STORAGE_KEYS.settings, DEFAULT_SETTINGS))
   );
@@ -196,6 +218,10 @@ export default function App() {
   }, [customProfiles]);
 
   useEffect(() => {
+    localStorage.setItem(STORAGE_KEYS.ascendancyOverrides, JSON.stringify(ascendancyOverrides));
+  }, [ascendancyOverrides]);
+
+  useEffect(() => {
     localStorage.setItem(STORAGE_KEYS.characters, JSON.stringify(characters));
   }, [characters]);
 
@@ -213,11 +239,17 @@ export default function App() {
     setTimeout(() => setToast((curr) => (curr === msg ? null : curr)), 2600);
   }, []);
 
-  // Re-evaluate live whenever item, profile, ascendancy, or priorities change
+  // Re-evaluate live whenever item, profile, ascendancy, overrides, or priorities change
   const evaluation = useMemo(() => {
     if (!currentItem) return null;
-    return evaluateItem(currentItem, profile, priorities, activeCharacter.ascendancy);
-  }, [currentItem, profile, priorities, activeCharacter.ascendancy]);
+    return evaluateItem(
+      currentItem,
+      profile,
+      priorities,
+      activeCharacter.ascendancy,
+      ascendancyOverrides
+    );
+  }, [currentItem, profile, priorities, activeCharacter.ascendancy, ascendancyOverrides]);
 
   const comparisonSlotInfo = useMemo(() => {
     if (!evaluation) return { selectedKey: null, availableKeys: [] as EquippedSlotKey[] };
@@ -228,7 +260,8 @@ export default function App() {
       profile,
       priorities,
       compareSlotOverride,
-      activeCharacter.ascendancy
+      activeCharacter.ascendancy,
+      ascendancyOverrides
     );
   }, [
     evaluation,
@@ -238,13 +271,20 @@ export default function App() {
     priorities,
     compareSlotOverride,
     activeCharacter.ascendancy,
+    ascendancyOverrides,
   ]);
 
   const comparison = useMemo(() => {
     if (!evaluation || !comparisonSlotInfo.selectedKey) return null;
     const eqItem = equippedBySlot[comparisonSlotInfo.selectedKey];
     if (!eqItem || eqItem.rawText === evaluation.item.rawText) return null;
-    const eqEval = evaluateItem(eqItem, profile, priorities, activeCharacter.ascendancy);
+    const eqEval = evaluateItem(
+      eqItem,
+      profile,
+      priorities,
+      activeCharacter.ascendancy,
+      ascendancyOverrides
+    );
     return compareEvaluations(eqEval, evaluation, profile, priorities);
   }, [
     evaluation,
@@ -253,6 +293,7 @@ export default function App() {
     profile,
     priorities,
     activeCharacter.ascendancy,
+    ascendancyOverrides,
   ]);
 
   const pinItemToEquipped = useCallback(
@@ -318,12 +359,27 @@ export default function App() {
       setCurrentItem(parsed);
       setCompareSlotOverride(null);
       setCoachResponse(null);
-      const ev = evaluateItem(parsed, profile, priorities, activeCharacter.ascendancy);
+      const ev = evaluateItem(
+        parsed,
+        profile,
+        priorities,
+        activeCharacter.ascendancy,
+        ascendancyOverrides
+      );
       setHistory((prev) =>
         [ev, ...prev.filter((h) => h.item.rawText !== parsed.rawText)].slice(0, 15)
       );
     },
-    [scanMode, scanTargetSlot, pinItemToEquipped, profile, priorities, activeCharacter.ascendancy, showToast]
+    [
+      scanMode,
+      scanTargetSlot,
+      pinItemToEquipped,
+      profile,
+      priorities,
+      activeCharacter.ascendancy,
+      ascendancyOverrides,
+      showToast,
+    ]
   );
 
   const handleInspectClipboard = useCallback(async () => {
@@ -428,9 +484,38 @@ export default function App() {
     [showToast]
   );
 
+  const handleSaveAscendancyOverride = useCallback(
+    (ascendancy: string, override: AscendancyOverride) => {
+      setAscendancyOverrides((prev) => ({ ...prev, [ascendancy]: override }));
+    },
+    []
+  );
+
+  const handleResetAscendancyOverride = useCallback(
+    (ascendancy: string) => {
+      setAscendancyOverrides((prev) => {
+        const next = { ...prev };
+        delete next[ascendancy];
+        return next;
+      });
+      showToast(`Reset ${ascendancy} modifiers to defaults.`);
+    },
+    [showToast]
+  );
+
   const handleImportProfile = useCallback(
-    (imported: BuildProfile, applySuggestedClass: boolean) => {
+    (
+      imported: BuildProfile,
+      applySuggestedClass: boolean,
+      ascendancyOverride?: AscendancyOverride
+    ) => {
       setCustomProfiles((prev) => [imported, ...prev]);
+      if (ascendancyOverride && imported.suggestedAscendancy) {
+        setAscendancyOverrides((prev) => ({
+          ...prev,
+          [imported.suggestedAscendancy!]: ascendancyOverride,
+        }));
+      }
       updateActiveCharacter((c) => ({
         ...c,
         profileId: imported.id,
@@ -751,10 +836,13 @@ export default function App() {
         <ProfileEditorModal
           activeProfile={profile}
           customProfiles={customProfiles}
+          ascendancyOverrides={ascendancyOverrides}
           currentClass={activeCharacter.poeClass}
           currentAscendancy={activeCharacter.ascendancy}
           onSaveProfile={handleSaveCustomProfile}
           onDeleteProfile={handleDeleteCustomProfile}
+          onSaveAscendancyOverride={handleSaveAscendancyOverride}
+          onResetAscendancyOverride={handleResetAscendancyOverride}
           onOpenImport={() => setShowProfileImport(true)}
           onClose={() => setShowProfileEditor(false)}
         />

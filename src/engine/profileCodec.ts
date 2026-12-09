@@ -1,4 +1,6 @@
 import {
+  AscendancyOverride,
+  AscendancyWeightNudge,
   BuildProfile,
   DamageStyle,
   DefenseStyle,
@@ -76,6 +78,48 @@ interface EncodedProfileV1 {
   sc?: PoE2Class;
   sa?: string;
   dam?: boolean; // disableAscendancyModifiers
+  ao?: AscendancyOverride; // optional custom AscendancyOverride for `sa`
+}
+
+const VALID_WEIGHT_KEYS = new Set<keyof StatWeights>(
+  Object.keys(DEFAULT_WEIGHTS) as (keyof StatWeights)[]
+);
+
+function clampNudge(n: unknown): number {
+  const num = typeof n === 'number' && Number.isFinite(n) ? n : 0;
+  return Math.round(Math.max(-0.5, Math.min(0.5, num)) * 100) / 100;
+}
+
+function sanitizeAscendancyOverride(raw: unknown): AscendancyOverride | undefined {
+  if (!raw || typeof raw !== 'object') return undefined;
+  const obj = raw as Partial<AscendancyOverride>;
+  const weightDeltas: AscendancyWeightNudge[] = Array.isArray(obj.weightDeltas)
+    ? obj.weightDeltas
+        .filter(
+          (item): item is AscendancyWeightNudge =>
+            Boolean(item) &&
+            typeof item === 'object' &&
+            VALID_WEIGHT_KEYS.has((item as AscendancyWeightNudge).key)
+        )
+        .map((item) => ({
+          key: item.key,
+          delta: clampNudge(item.delta),
+        }))
+        .filter((item) => Math.abs(item.delta) >= 0.005)
+    : [];
+
+  return {
+    weightDeltas,
+    ...(typeof obj.fireResMultiplier === 'number' && obj.fireResMultiplier > 1
+      ? { fireResMultiplier: Math.min(2.5, Math.round(obj.fireResMultiplier * 100) / 100) }
+      : {}),
+    ...(obj.bodyEsAsLife === true ? { bodyEsAsLife: true } : {}),
+    ...(obj.highlightNormalBody === true ? { highlightNormalBody: true } : {}),
+    ...(obj.highlightChaosRes === true ? { highlightChaosRes: true } : {}),
+    ...(obj.highlightMana === true ? { highlightMana: true } : {}),
+    ...(obj.highlightAttributes === true ? { highlightAttributes: true } : {}),
+    ...(obj.highlightSpirit === true ? { highlightSpirit: true } : {}),
+  };
 }
 
 function clampWeight(n: unknown, fallback: number): number {
@@ -103,7 +147,15 @@ function fromBase64Url(b64url: string): string {
   return new TextDecoder().decode(bytes);
 }
 
-export function exportProfileToString(profile: BuildProfile): string {
+export function exportProfileToString(
+  profile: BuildProfile,
+  ascendancyOverride?: AscendancyOverride | null
+): string {
+  const sanitizedAo =
+    profile.suggestedAscendancy?.trim() && ascendancyOverride
+      ? sanitizeAscendancyOverride(ascendancyOverride)
+      : undefined;
+
   const payload: EncodedProfileV1 = {
     v: 1,
     n: profile.name.trim().slice(0, 80) || 'Custom Profile',
@@ -120,13 +172,14 @@ export function exportProfileToString(profile: BuildProfile): string {
       ? { sa: profile.suggestedAscendancy.trim().slice(0, 40) }
       : {}),
     ...(profile.disableAscendancyModifiers ? { dam: true } : {}),
+    ...(sanitizedAo ? { ao: sanitizedAo } : {}),
   };
 
   return PROFILE_CODE_PREFIX + toBase64Url(JSON.stringify(payload));
 }
 
 export type DecodeProfileResult =
-  | { ok: true; profile: BuildProfile }
+  | { ok: true; profile: BuildProfile; ascendancyOverride?: AscendancyOverride }
   | { ok: false; error: string };
 
 export function importProfileFromString(rawCode: string): DecodeProfileResult {
@@ -206,6 +259,10 @@ export function importProfileFromString(rawCode: string): DecodeProfileResult {
   const suggestedAscendancy =
     typeof parsed.sa === 'string' && parsed.sa.trim() ? parsed.sa.trim().slice(0, 40) : undefined;
 
+  const ascendancyOverride = suggestedAscendancy
+    ? sanitizeAscendancyOverride(parsed.ao)
+    : undefined;
+
   return {
     ok: true,
     profile: {
@@ -222,5 +279,6 @@ export function importProfileFromString(rawCode: string): DecodeProfileResult {
       ...(parsed.dam === true ? { disableAscendancyModifiers: true } : {}),
       isCustom: true,
     },
+    ...(ascendancyOverride ? { ascendancyOverride } : {}),
   };
 }

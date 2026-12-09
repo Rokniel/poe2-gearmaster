@@ -1,11 +1,16 @@
 import React, { useMemo, useState } from 'react';
 import { AlertCircle, CheckCircle2, ClipboardPaste, Download, X } from 'lucide-react';
-import { BuildProfile } from '../types/profile';
+import { AscendancyOverride, BuildProfile } from '../types/profile';
 import { importProfileFromString } from '../engine/profileCodec';
+import { formatNudgeLabel } from '../engine/ascendancies';
 import { readClipboardText } from '../lib/bridge';
 
 interface ProfileImportModalProps {
-  onImportProfile: (profile: BuildProfile, applySuggestedClass: boolean) => void;
+  onImportProfile: (
+    profile: BuildProfile,
+    applySuggestedClass: boolean,
+    ascendancyOverride?: AscendancyOverride
+  ) => void;
   onClose: () => void;
 }
 
@@ -15,6 +20,7 @@ export const ProfileImportModal: React.FC<ProfileImportModalProps> = ({
 }) => {
   const [rawCode, setRawCode] = useState('');
   const [applyClass, setApplyClass] = useState(true);
+  const [applyAscOverride, setApplyAscOverride] = useState(true);
 
   const decoded = useMemo(() => {
     if (!rawCode.trim()) return null;
@@ -28,7 +34,11 @@ export const ProfileImportModal: React.FC<ProfileImportModalProps> = ({
 
   const handleConfirm = () => {
     if (!decoded || !decoded.ok) return;
-    onImportProfile(decoded.profile, applyClass);
+    onImportProfile(
+      decoded.profile,
+      applyClass,
+      applyAscOverride ? decoded.ascendancyOverride : undefined
+    );
     onClose();
   };
 
@@ -133,6 +143,36 @@ export const ProfileImportModal: React.FC<ProfileImportModalProps> = ({
                       : ''}
                   </span>
                 </label>
+              )}
+
+              {decoded.ascendancyOverride && decoded.profile.suggestedAscendancy && (
+                <div className="rounded border border-stone-800 bg-stone-950/70 p-2 space-y-1">
+                  <label className="flex items-center gap-2 text-[11px] text-stone-200">
+                    <input
+                      type="checkbox"
+                      checked={applyAscOverride}
+                      onChange={(e) => setApplyAscOverride(e.target.checked)}
+                      className="accent-amber-500"
+                    />
+                    Also import custom{' '}
+                    <span className="font-semibold text-emerald-300">
+                      {decoded.profile.suggestedAscendancy}
+                    </span>{' '}
+                    Ascendancy nudges
+                  </label>
+                  {decoded.ascendancyOverride.weightDeltas.length > 0 && (
+                    <div className="flex flex-wrap gap-1 pl-5">
+                      {decoded.ascendancyOverride.weightDeltas.map((d) => (
+                        <span
+                          key={d.key}
+                          className="rounded bg-stone-800 px-1.5 py-0.5 text-[10px] text-emerald-200"
+                        >
+                          {formatNudgeLabel(d.key, d.delta)}
+                        </span>
+                      ))}
+                    </div>
+                  )}
+                </div>
               )}
             </div>
           )}

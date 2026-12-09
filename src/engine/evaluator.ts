@@ -6,7 +6,7 @@ import {
   ModContribution,
   ParsedItem,
 } from '../types/item';
-import { BuildProfile, LevelingPriorities } from '../types/profile';
+import { AscendancyOverrideMap, BuildProfile, LevelingPriorities } from '../types/profile';
 import { calculateDerivedStats } from './calculator';
 import { resolveEffectiveWeights } from './ascendancies';
 
@@ -114,10 +114,15 @@ export function evaluateItem(
   item: ParsedItem,
   profile: BuildProfile,
   priorities: LevelingPriorities,
-  ascendancy?: string
+  ascendancy?: string,
+  ascendancyOverrides?: AscendancyOverrideMap
 ): ItemEvaluation {
   const stats = calculateDerivedStats(item);
-  const { weights: w, modifier: ascMod } = resolveEffectiveWeights(profile, ascendancy);
+  const { weights: w, modifier: ascMod } = resolveEffectiveWeights(
+    profile,
+    ascendancy,
+    ascendancyOverrides
+  );
   const effLevel = clamp(
     Math.max(item.requirements.level || 1, Math.min(priorities.characterLevel, item.itemLevel || priorities.characterLevel)),
     1,
@@ -366,43 +371,50 @@ export function evaluateItem(
       if (ascMod.fireResMultiplier && stats.fireRes >= 20) {
         callouts.push({
           severity: 'good',
-          title: `Smith of Kitava Synergy (+${stats.fireRes}% Fire Res)`,
-          detail: 'Coal Stoker scales Cold & Lightning Resistance from Fire Resistance — extra valuable here.',
+          title: `${ascMod.ascendancy} Synergy (+${stats.fireRes}% Fire Res)`,
+          detail: `Fire Resistance is weighted ${ascMod.fireResMultiplier}× for your ascendancy.`,
         });
       }
       if (ascMod.highlightNormalBody && item.slot === 'body' && item.rarity === 'Normal') {
         callouts.push({
           severity: 'craft',
-          title: 'Smith of Kitava — Normal Body Base',
-          detail: 'Eligible for Smith’s Masterwork custom body armour traits.',
+          title: `${ascMod.ascendancy} — Normal Body Base`,
+          detail: 'Eligible for Masterwork / custom normal body armour traits.',
         });
       }
       if (ascMod.bodyEsAsLife && item.slot === 'body' && item.properties.energyShield >= 45) {
         callouts.push({
           severity: 'gem',
-          title: `Blood Mage Synergy (+${item.properties.energyShield} Body ES → Life)`,
-          detail: 'Crimson Power adds Energy Shield from your Body Armour directly to Maximum Life.',
+          title: `${ascMod.ascendancy} Synergy (+${item.properties.energyShield} Body ES → Life)`,
+          detail: 'Energy Shield on your Body Armour contributes directly toward effective Life.',
         });
       }
       if (ascMod.highlightChaosRes && stats.chaosRes >= 15) {
         callouts.push({
           severity: 'good',
-          title: `Acolyte of Chayula (+${stats.chaosRes}% Chaos Res)`,
-          detail: 'Chaos Resistance is a premium defensive scaling layer for your ascendancy.',
+          title: `${ascMod.ascendancy} (+${stats.chaosRes}% Chaos Res)`,
+          detail: 'Chaos Resistance is prioritized as a high-value defensive layer.',
         });
       }
       if (ascMod.highlightMana && (stats.flatMana >= 40 || stats.manaRegenPct >= 30)) {
         callouts.push({
           severity: 'good',
-          title: 'Stormweaver Mana Scaling',
-          detail: 'Strong Mana / Mana Regen directly supports Stormweaver spell throughput & sustain.',
+          title: `${ascMod.ascendancy} Mana Scaling`,
+          detail: 'Strong Mana / Mana Regen directly supports your ascendancy scaling.',
         });
       }
       if (ascMod.highlightAttributes && stats.totalAttributes >= 25) {
         callouts.push({
           severity: 'good',
-          title: `Gemling Attribute Value (+${stats.totalAttributes} Attributes)`,
-          detail: 'High Attributes scale strongly with Gemling Legionnaire’s bonuses and gem requirements.',
+          title: `${ascMod.ascendancy} Attribute Value (+${stats.totalAttributes} Attributes)`,
+          detail: 'High Attributes are prioritized for your ascendancy.',
+        });
+      }
+      if (ascMod.highlightSpirit && stats.flatSpirit >= 25) {
+        callouts.push({
+          severity: 'good',
+          title: `${ascMod.ascendancy} Spirit Value (+${stats.flatSpirit} Spirit)`,
+          detail: 'Extra Spirit unlocks stronger reservations, minions, or companions.',
         });
       }
     }

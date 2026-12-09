@@ -77,4 +77,62 @@ describe('Ascendancy Modifier Layer', () => {
       expect(decoded.profile.disableAscendancyModifiers).toBe(true);
     }
   });
+
+  it('supports adding custom positive and negative nudges to any ascendancy (e.g. Deadeye) and exporting them', () => {
+    const bowProfile = getProfileById('playstyle_ele_bow');
+    const overrides = {
+      Deadeye: {
+        weightDeltas: [
+          { key: 'crit' as const, delta: 0.25 },
+          { key: 'armour' as const, delta: -0.15 },
+        ],
+        highlightChaosRes: true,
+      },
+    };
+
+    const resolved = resolveEffectiveWeights(bowProfile, 'Deadeye', overrides);
+    expect(resolved.modifier?.isCustomOverride).toBe(true);
+    expect(resolved.weights.crit).toBeCloseTo(0.85, 2);
+    expect(resolved.weights.armour).toBeCloseTo(0.05, 2);
+    expect(resolved.modifier?.highlightChaosRes).toBe(true);
+
+    // Round-trip inside POE2GM1 export/import when suggestedAscendancy is set
+    const customBow = {
+      ...bowProfile,
+      name: 'Crit Deadeye Bow',
+      suggestedClass: 'Ranger' as const,
+      suggestedAscendancy: 'Deadeye',
+      isCustom: true,
+    };
+    const code = exportProfileToString(customBow, overrides.Deadeye);
+    const decoded = importProfileFromString(code);
+    expect(decoded.ok).toBe(true);
+    if (decoded.ok) {
+      expect(decoded.ascendancyOverride?.weightDeltas).toEqual([
+        { key: 'crit', delta: 0.25 },
+        { key: 'armour', delta: -0.15 },
+      ]);
+      expect(decoded.ascendancyOverride?.highlightChaosRes).toBe(true);
+    }
+  });
+
+  it('allows overriding built-in ascendancy mechanics (e.g. turning off Crimson Power on Blood Mage)', () => {
+    const caster = getProfileById('playstyle_ele_caster');
+    const body = parsePoE2Item(HIGH_ES_BODY)!;
+    const prio = { ...DEFAULT_PRIORITIES, characterLevel: 26 };
+
+    const customOverrides = {
+      'Blood Mage': {
+        weightDeltas: [{ key: 'life' as const, delta: 0.1 }],
+        bodyEsAsLife: false,
+      },
+    };
+
+    const defaultBlood = evaluateItem(body, caster, prio, 'Blood Mage');
+    const customBlood = evaluateItem(body, caster, prio, 'Blood Mage', customOverrides);
+
+    expect(defaultBlood.callouts.some((c) => c.title.includes('Body ES → Life'))).toBe(true);
+    expect(customBlood.callouts.some((c) => c.title.includes('Body ES → Life'))).toBe(false);
+    expect(customBlood.score).toBeLessThan(defaultBlood.score);
+  });
 });

@@ -69,6 +69,24 @@ export interface CharacterLoadout {
   equipped: Partial<Record<EquippedSlotKey, ParsedItem>>;
 }
 
+export interface AscendancyWeightNudge {
+  key: keyof StatWeights;
+  delta: number; // -0.5 to +0.5
+}
+
+export interface AscendancyOverride {
+  weightDeltas: AscendancyWeightNudge[];
+  fireResMultiplier?: number;
+  bodyEsAsLife?: boolean;
+  highlightNormalBody?: boolean;
+  highlightChaosRes?: boolean;
+  highlightMana?: boolean;
+  highlightAttributes?: boolean;
+  highlightSpirit?: boolean;
+}
+
+export type AscendancyOverrideMap = Record<string, AscendancyOverride>;
+
 export interface BuildProfile {
   id: string;
   name: string;
