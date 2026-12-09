@@ -122,7 +122,7 @@ export const BUILTIN_PROFILES: BuildProfile[] = [
     description: 'High total melee DPS (phys + ele), attack speed, crit, +Melee levels, evasion + ES.',
     damageStyle: 'hybrid_melee_ele',
     defenseStyle: 'hybrid',
-    preferredWeapons: ['Quarterstaves', 'Warstaves', 'Spears', 'One Hand Swords', 'Flails'],
+    preferredWeapons: ['Quarterstaves', 'Warstaves', 'Spears', 'One Hand Swords', 'Two Hand Swords', 'Flails'],
     skillTags: ['melee'],
     weights: {
       pDps: 0.95,

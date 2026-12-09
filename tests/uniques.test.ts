@@ -115,3 +115,37 @@ describe('PoE 2 v1.0 Uniques, Quivers, Shields, and Core Quality', () => {
     expect(ev.grade === 'S' || ev.grade === 'A').toBe(true);
   });
 });
+
+describe('Curated unique knowledge', () => {
+  const agnar = parsePoE2Item(`Item Class: Two Hand Swords
+Rarity: Unique
+Agnar
+Vampiric Longsword
+--------
+Physical Damage: 15-25
+Critical Hit Chance: 15.02% (augmented)
+Attacks per Second: 1.25
+--------
+Requires: Level 9, 14 Str, 11 Dex
+--------
+Item Level: 12
+--------
+Grants Skill: Level 19 Fangs of Agnar
+Hits with this Weapon have 3 to 5 Added Cold Damage per Player Level
++5.01% to Critical Hit Chance
++10% to Critical Damage Bonus
+Hits with this Weapon Penetrate 50% Cold Resistance against Frozen Enemies
+Life Leech recovers based on your Cold damage as well as Physical damage`)!;
+
+  it('recognises a 1.0 unique by its in-game name', () => {
+    const ev = evaluateItem(agnar, getProfileById('playstyle_ele_melee'), { ...DEFAULT_PRIORITIES, characterLevel: 12 });
+    expect(ev.callouts.some((c) => c.title.startsWith('Known Unique'))).toBe(true);
+    expect(ev.callouts.some((c) => c.title.includes('Stat-Stacking Scaling'))).toBe(true);
+  });
+
+  it('never shows wrong-weapon text on a unique known to fit the playstyle', () => {
+    const ev = evaluateItem(agnar, getProfileById('playstyle_crit_skirmisher'), { ...DEFAULT_PRIORITIES, characterLevel: 12 });
+    expect(ev.incompatibleReason).toBeUndefined();
+    expect(ev.verdict).not.toContain('Wrong Weapon');
+  });
+});

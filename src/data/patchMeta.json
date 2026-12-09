@@ -4,8 +4,10 @@
   "launchDate": "2026-12-11",
   "lastSyncedAt": "2026-12-09",
   "notes": [
-    "Includes Shadow (Assassin, Infiltrator), Duelist (Knight, Master-at-Arms), Swords, Daggers, and Traps.",
+    "Includes Shadow (Assassin, Infiltrator), Duelist (Knight, Master-at-Arms — launch availability unconfirmed), Swords, Daggers, and Traps.",
     "Reflects 1.0 crit scarcity on tree/jewels (local weapon crit valued higher) and Poison/Bleed buffs.",
-    "Supports mechanic-aware Unique evaluation for the 66 new and 47 reworked 1.0 Uniques."
+    "Supports mechanic-aware Unique evaluation for the 66 new and over 70 reworked 1.0 Uniques.",
+    "Essences upgrade Magic items to Rare (Perfect Essences replace a mod on a Rare); they cannot be used on Normal items.",
+    "Level benchmarks and flask base tiers are calibrated on 0.x tables and are provisional for 1.0."
   ]
 }

@@ -50,7 +50,7 @@
     "tier": "S",
     "archetypes": [],
     "role": "Universal Speed & Anti-Slow Boots",
-    "levelingNote": "20% Movement Speed + Slow/Freeze protection from Level 1 — one of the best leveling boots for any build.",
+    "levelingNote": "20% Movement Speed and immunity to Slows from Level 11 — one of the best leveling boots for any build.",
     "watchOut": "No Life or Resistances; swap later when you find 25–30% MS Rare boots with Life + Resists."
   },
   {
@@ -78,16 +78,16 @@
     "archetypes": ["playstyle_minion_army", "playstyle_hybrid_caster"],
     "role": "+100 Spirit Leveling Body Armour",
     "levelingNote": "Huge flat Spirit lets Minion and aura-heavy builds summon extra minions or persistent buffs way earlier than normal.",
-    "watchOut": "Zero Mana on the item or low defenses — check your resource sustain before equipping."
+    "watchOut": "Gain no inherent bonus from Intelligence: you lose the Mana your Intelligence normally gives — check your mana before equipping."
   },
   {
     "name": "Oaksworn",
     "slot": "offhand",
     "tier": "A",
-    "archetypes": ["playstyle_minion_army", "playstyle_phys_melee", "playstyle_ele_caster"],
-    "role": "Spirit + Chaos Res Block Shield",
-    "levelingNote": "Grants +50 Spirit alongside Block and Chaos Resistance — huge defensive + utility shield for Minions and casters.",
-    "watchOut": "Strength requirement; ensure you have enough Str to equip."
+    "archetypes": ["playstyle_phys_melee", "playstyle_minion_army"],
+    "role": "Chaos Resistance + Life Regeneration Shield",
+    "levelingNote": "Early Str/Int shield with Armour and Energy Shield, Chaos Resistance and 50% increased Life Regeneration rate.",
+    "watchOut": "No Spirit (removed in 0.2.0) and only 20–30% increased Block chance; replace once Rare shields with Life and Resistances drop."
   },
   {
     "name": "Trenchtimbre",
@@ -139,18 +139,18 @@
     "slot": "weapon",
     "tier": "S",
     "archetypes": ["playstyle_ele_bow", "playstyle_crit_skirmisher"],
-    "role": "High-Crit Elemental Bow (1.0 Reworked)",
-    "levelingNote": "High base Critical Hit Chance (extra rare in 1.0!) plus Freeze/Shock and bonus loot scaling.",
-    "watchOut": "Pair with flat Cold/Lightning damage and Freeze/Shock scaling."
+    "role": "Physical-to-Elemental Greatbow (1.0 Unique)",
+    "levelingNote": "100% increased Physical Damage, 30% of damage as extra Cold and Lightning, 12% Attack Speed, and infinite Cold/Lightning penetration against Chilled/Shocked monsters; grants Perfect Squall.",
+    "watchOut": "Requires Lv.52+ and high Str and Dex; chill and shock your targets to get the penetration."
   },
   {
-    "name": "Agnar Vampiric Longsword",
+    "name": "Agnar",
     "slot": "weapon",
     "tier": "A",
-    "archetypes": ["playstyle_phys_melee", "playstyle_crit_skirmisher"],
-    "role": "1.0 Leveling Leech Sword",
-    "levelingNote": "Strong 1.0 Duelist/melee leveling sword with built-in sustain and solid physical scaling.",
-    "watchOut": "Watch for high-pDPS Rare sword upgrades later in the campaign."
+    "archetypes": ["playstyle_ele_melee", "playstyle_crit_skirmisher"],
+    "role": "Cold Crit Two-Hand Sword with Life Leech",
+    "levelingNote": "Added Cold Damage per character level, high crit, Cold penetration against Frozen enemies and leech that also uses Cold damage; grants Fangs of Agnar. Scales with you through the campaign.",
+    "watchOut": "Two-handed: no shield. Its cold damage grows with your level, so a higher-DPS Rare may not beat it until late."
   },
   {
     "name": "Ingenuity",

@@ -60,10 +60,10 @@ export const ASCENDANCY_MODIFIERS: Record<string, AscendancyModifier> = {
       { key: 'elementalRes', delta: 0.1, label: 'Ele Res +10%' },
     ],
     specialMechanics: [
-      'Fire Resistance counts 1.75× (Coal Stoker scales Cold & Lightning Res from Fire Res)',
+      'Fire Resistance counts 2× (Coal Stoker: Fire Res modifiers also grant Cold & Lightning Res at 50%)',
       'Flags high-base Normal Body Armours as Smith’s Masterwork candidates',
     ],
-    fireResMultiplier: 1.75,
+    fireResMultiplier: 2,
     highlightNormalBody: true,
   },
   'Blood Mage': {
@@ -77,6 +77,18 @@ export const ASCENDANCY_MODIFIERS: Record<string, AscendancyModifier> = {
     ],
     specialMechanics: ['Body Armour Energy Shield adds bonus Life value (Crimson Power)'],
     bodyEsAsLife: true,
+  },
+  Invoker: {
+    ascendancy: 'Invoker',
+    summary: 'Cannot gain Spirit from equipment; gets Spirit from Body Armour Energy Shield and Evasion instead.',
+    weightDeltas: [
+      { key: 'spirit', delta: -1, label: 'Spirit from gear ignored' },
+      { key: 'energyShield', delta: 0.1, label: 'Energy Shield +10%' },
+      { key: 'evasion', delta: 0.1, label: 'Evasion +10%' },
+    ],
+    specialMechanics: [
+      'Lead me through Grace...: +1 Spirit per 8 Body Armour ES / 20 Body Armour Evasion; Cannot gain Spirit from Equipment',
+    ],
   },
   'Acolyte of Chayula': {
     ascendancy: 'Acolyte of Chayula',

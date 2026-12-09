@@ -13,7 +13,7 @@ This skill guides AI coding agents and human contributors through updating **PoE
 
 ## Core Principles
 
-1. **Stay 100% PoE 2 accurate (never bleed PoE 1 rules in):** PoE 2 has no Alteration/Scouring orbs or Crafting Bench; Chaos Orbs remove 1 mod and add 1 mod; Runes & Soul Cores go into `S` sockets; Skills are socketed independently of armour links.
+1. **Stay 100% PoE 2 accurate (never bleed PoE 1 rules in):** PoE 2 has no Alteration/Scouring orbs or Crafting Bench; Chaos Orbs remove 1 mod and add 1 mod; Essences upgrade Magic → Rare and never apply to Normal items (Perfect Essences replace a mod on a Rare); Runes, Soul Cores and Idols (collectively Augments) go into `S` sockets; corrupted items take no orbs but their empty sockets can still be filled, while mirrored and sanctified items can't be changed at all; Desecrated mods show as their own clipboard tag; Skills are socketed independently of armour links.
 2. **Prefer primary sources:** Use official GGG patch notes first, verify exact item/mod wording on `poe2db.tw` and `poe2wiki.net`, and treat third-party blog summaries as secondary. See [references/sources.md](references/sources.md).
 3. **Keep defaults lean for new players:** Do not bloat `BUILTIN_PROFILES` with 40+ niche presets. Keep mainstream pick-up-and-go Playstyles (~10–13 max), encode stat-twisting Ascendancies in `src/engine/ascendancies.ts`, and keep Unique knowledge data-driven in `src/data/uniques.json`.
 4. **Never guess clipboard formatting:** Whenever GGG changes `Ctrl+C` / `Ctrl+Alt+C` text layout, require a real pasted example and add a regression unit test under `tests/`.

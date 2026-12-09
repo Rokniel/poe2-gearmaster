@@ -10,7 +10,7 @@ import {
 } from './types/profile';
 import { AppSettings, GameContext } from './types/settings';
 import { parsePoE2Item } from './engine/parser';
-import { POE2_CLASSES } from './engine/classes';
+import { migrateAscendancyName, POE2_CLASSES } from './engine/classes';
 import {
   BUILTIN_PROFILES,
   DEFAULT_PRIORITIES,
@@ -76,7 +76,13 @@ function loadCustomProfiles(): BuildProfile[] {
     const raw = localStorage.getItem(STORAGE_KEYS.customProfiles);
     if (!raw) return [];
     const parsed = JSON.parse(raw) as BuildProfile[];
-    return Array.isArray(parsed) ? parsed.map((p) => ({ ...p, isCustom: true })) : [];
+    return Array.isArray(parsed)
+      ? parsed.map((p) => ({
+          ...p,
+          isCustom: true,
+          ...(p.suggestedAscendancy ? { suggestedAscendancy: migrateAscendancyName(p.suggestedAscendancy) } : {}),
+        }))
+      : [];
   } catch {
     return [];
   }
@@ -87,7 +93,10 @@ function loadAscendancyOverrides(): AscendancyOverrideMap {
     const raw = localStorage.getItem(STORAGE_KEYS.ascendancyOverrides);
     if (!raw) return {};
     const parsed = JSON.parse(raw) as AscendancyOverrideMap;
-    return parsed && typeof parsed === 'object' ? parsed : {};
+    if (!parsed || typeof parsed !== 'object') return {};
+    return Object.fromEntries(
+      Object.entries(parsed).map(([name, o]) => [migrateAscendancyName(name), o])
+    );
   } catch {
     return {};
   }
@@ -104,7 +113,7 @@ function normalizeCharacter(raw: Partial<CharacterLoadout>, fallbackProfileId: s
     id: raw.id || `char-${Date.now()}`,
     name: raw.name || 'Main Character',
     poeClass,
-    ascendancy: raw.ascendancy ?? '',
+    ascendancy: migrateAscendancyName(raw.ascendancy ?? ''),
     profileId,
     priorities: { ...DEFAULT_PRIORITIES, ...(raw.priorities ?? {}) },
     activeWeaponSet: raw.activeWeaponSet === 2 ? 2 : 1,

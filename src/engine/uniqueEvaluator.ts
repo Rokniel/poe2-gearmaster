@@ -44,13 +44,13 @@ const UNIQUE_MECHANIC_PATTERNS: UniqueMechanicPattern[] = [
     detail: 'Provides a dedicated skill that can socket Support Gems directly.',
   },
   {
-    regex: /increased bonuses gained from equipped (quiver|rings|shield|focus|helmet|body|gloves|boots)/i,
+    regex: /increased bonuses gained from equipped (quiver|rings|left ring|right ring|shield|focus|helmet|body|gloves|boots)/i,
     label: 'Slot Multiplier Unique',
     bonus: 28,
     detail: 'Multiplies stats from another gear slot — raw stats on this item alone understate its real power!',
   },
   {
-    regex: /per \d+\s+(strength|dexterity|intelligence|life|mana|spirit|energy shield|evasion|armour)/i,
+    regex: /per (?:\d+\s+(?:strength|dexterity|intelligence|life|mana|spirit|energy shield|evasion|armour)|player level)/i,
     label: 'Stat-Stacking Scaling',
     bonus: 26,
     detail: 'Build-defining stat-stacker — scales continuously as you stack the referenced stat.',
@@ -173,6 +173,8 @@ export function enhanceUniqueEvaluation(
   // 3. Apply curated offline Unique knowledge if recognized
   let roleHeadline: string | null = null;
   let offArchetypeCurated = false;
+  // A curated unique known to fit this playstyle overrides the generic weapon-type check.
+  let incompatibleReason = baseEval.incompatibleReason;
 
   if (curated) {
     roleHeadline = curated.role;
@@ -183,6 +185,7 @@ export function enhanceUniqueEvaluation(
       profile.id === 'playstyle_general';
 
     if (matchesProfile) {
+      incompatibleReason = undefined;
       const floor = curated.tier === 'S' ? 86 : curated.tier === 'A' ? 74 : 60;
       bonusScore = Math.max(bonusScore, floor - baseEval.score);
       callouts.unshift({
@@ -226,29 +229,31 @@ export function enhanceUniqueEvaluation(
       )
   );
 
-  // Floor score for Uniques with real detected mechanics so they don't look like vendor trash
-  let finalScore = clamp(baseEval.score + Math.min(45, bonusScore), 0, 100);
-  if (curated && !offArchetypeCurated) {
+  // Floor score for Uniques with real detected mechanics so they don't look like vendor trash.
+  // An item this playstyle can't use keeps its base (incompatible) score and verdict.
+  let finalScore = incompatibleReason
+    ? baseEval.score
+    : clamp(baseEval.score + Math.min(45, bonusScore), 0, 100);
+  if (curated && !offArchetypeCurated && !incompatibleReason) {
     const floor = curated.tier === 'S' ? 86 : curated.tier === 'A' ? 74 : 60;
     finalScore = Math.max(finalScore, floor);
-  } else if (detectedMechanics.length > 0 && !offArchetypeCurated) {
+  } else if (detectedMechanics.length > 0 && !offArchetypeCurated && !incompatibleReason) {
     finalScore = Math.max(finalScore, 56);
   }
   finalScore = Math.round(finalScore);
 
   const grade = scoreToGrade(finalScore);
 
-  const verdict = offArchetypeCurated
-    ? `Strong Unique for Another Build — Stash for Alt / Trade`
-    : curated && finalScore >= 82
-      ? `Top-Tier Unique (${curated.role}) — Build Around / Equip`
-      : detectedMechanics.length > 0 && finalScore >= 68
-        ? `Build-Enabling Unique — Test With Your Skills`
-        : detectedMechanics.length > 0
-          ? `Build-Specific Unique — Check Synergy Before Replacing`
-          : finalScore >= 52
-            ? `Solid Leveling Unique — Compare Against Equipped`
-            : `Niche / Low-Impact Unique — Check Wiki or Stash for Alt`;
+  const needsSuffix = baseEval.verdict.match(/ · Needs .+$/)?.[0] ?? '';
+  let uniqueVerdict: string;
+  if (offArchetypeCurated) uniqueVerdict = 'Strong Unique for Another Build — Stash for Alt / Trade';
+  else if (incompatibleReason) uniqueVerdict = baseEval.verdict.replace(/ · Needs .+$/, '');
+  else if (curated && finalScore >= 82) uniqueVerdict = `Top-Tier Unique (${curated.role}) — Build Around / Equip`;
+  else if (detectedMechanics.length > 0 && finalScore >= 68) uniqueVerdict = 'Build-Enabling Unique — Test With Your Skills';
+  else if (detectedMechanics.length > 0) uniqueVerdict = 'Build-Specific Unique — Check Synergy Before Replacing';
+  else if (finalScore >= 52) uniqueVerdict = 'Solid Leveling Unique — Compare Against Equipped';
+  else uniqueVerdict = 'Niche / Low-Impact Unique — Check Wiki or Stash for Alt';
+  const verdict = uniqueVerdict + needsSuffix;
 
   // Update level-requirement callout wording if present
   if (item.requirements.level > priorities.characterLevel) {
@@ -262,7 +267,8 @@ export function enhanceUniqueEvaluation(
     }
   }
 
-  if (!item.corrupted && stats.emptySockets > 0) {
+  // Runes still fit a corrupted item's empty sockets; mirrored and sanctified items are fixed.
+  if (!item.mirrored && !item.sanctified && stats.emptySockets > 0) {
     craftingAdvice.push(
       `Has ${stats.emptySockets} empty rune socket(s) — socket Runes or Soul Cores to round out missing DPS or Resistances.`
     );
@@ -273,14 +279,15 @@ export function enhanceUniqueEvaluation(
     score: finalScore,
     grade,
     verdict,
+    incompatibleReason,
     summary: roleHeadline
       ? `${roleHeadline} • ${baseEval.summary}`
       : detectedMechanics.length > 0
         ? `${detectedMechanics[0]} • ${baseEval.summary}`
         : baseEval.summary,
     levelBenchmarkLabel: curated
-      ? `Unique Knowledge Base (PoE2 1.0) • Lv.${priorities.characterLevel}`
-      : `Unique Mechanic Analysis • Lv.${priorities.characterLevel}`,
+      ? `Unique Knowledge Base (PoE2 1.0) • Lv.${baseEval.benchmarkLevel}`
+      : `Unique Mechanic Analysis • Lv.${baseEval.benchmarkLevel}`,
     callouts: cleanedCallouts,
     modContributions,
     craftingAdvice,

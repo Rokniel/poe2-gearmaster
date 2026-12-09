@@ -7,6 +7,18 @@ export interface PoE2ClassInfo {
   defaultPlaystyleId: string;
 }
 
+/**
+ * Ascendancy names saved by earlier versions, mapped to their official spelling. Covers characters,
+ * custom profiles and ascendancy overrides stored before 2026-12; safe to drop once those are rare.
+ */
+const LEGACY_ASCENDANCY_NAMES: Record<string, string> = {
+  'Witch Hunter': 'Witchhunter',
+};
+
+export function migrateAscendancyName(name: string): string {
+  return LEGACY_ASCENDANCY_NAMES[name] ?? name;
+}
+
 export const POE2_CLASSES: PoE2ClassInfo[] = [
   {
     id: 'Any',
@@ -35,7 +47,7 @@ export const POE2_CLASSES: PoE2ClassInfo[] = [
   {
     id: 'Mercenary',
     label: 'Mercenary',
-    ascendancies: ['Witch Hunter', 'Gemling Legionnaire', 'Tactician'],
+    ascendancies: ['Witchhunter', 'Gemling Legionnaire', 'Tactician'],
     defaultPlaystyleId: 'playstyle_ele_bow',
   },
   {

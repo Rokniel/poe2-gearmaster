@@ -23,6 +23,8 @@ Designed to answer the two hardest questions while leveling in PoE 2:
   - Weapons, Armour, Offhands & Jewellery with A vs. B slot comparison, Rune socket & open affix crafting tips, and **"Secret Magic Leveling Gem"** / **Trap** callouts.
   - Dedicated standalone evaluators for **Jewels**, **Life/Mana Flasks**, and **Charms**.
 
+> **Game client language:** the clipboard parser reads item text from the **English** game client only. Items copied from other client languages are not recognised.
+
 ---
 
 ## In-Game Hotkeys
