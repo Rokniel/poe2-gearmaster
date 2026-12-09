@@ -136,18 +136,20 @@ const GEAR_LEVEL_CAP = 80;
 const WEAPON_LEVEL_CAP = 90;
 
 const BENCH_LEVELS = [1, 10, 25, 40, 55, 70, 80, WEAPON_LEVEL_CAP] as const;
-// The level-90 column is provisional: estimated from typical good endgame weapons in 0.4-0.5
-// guides (two-handers ~750-950 DPS with +4 levels grade A, mirror-tier ones S). Recalibrate
-// against real 1.0 items.
+// Typical DPS of a weapon a player is happy to find at each level. Calibrated on 0.4-0.5
+// levelling and endgame examples so that, at their level, weak weapons grade C-D, a solid
+// upgrade A and an excellent one S. One-handers sit at about 70% of two-handers. The
+// level-90 column is provisional (two-handers ~750-950 DPS with +4 levels grade A, mirror-tier
+// ones S): recalibrate both against real 1.0 items.
 const DPS_ANCHORS: Record<WeaponFamily, readonly number[]> = {
-  one_hand: [16, 42, 76, 125, 185, 253, 300, 600],
-  dagger: [15, 34, 65, 112, 162, 210, 255, 520],
+  one_hand: [16, 44, 85, 156, 240, 342, 420, 600],
+  dagger: [15, 36, 73, 140, 211, 284, 357, 520],
   // Spears level like other one-handers but reach two-hander DPS in endgame.
-  spear: [16, 42, 76, 125, 185, 253, 300, 850],
-  two_hand: [21, 50, 91, 157, 243, 327, 390, 1000],
-  quarterstaff: [18, 39, 86, 145, 219, 292, 350, 1100],
-  bow: [12, 29, 67, 113, 175, 218, 265, 460],
-  crossbow: [20, 54, 86, 164, 230, 322, 385, 1000], // burst DPS: reload is not modelled
+  spear: [16, 44, 85, 156, 240, 342, 420, 850],
+  two_hand: [21, 52, 102, 204, 340, 490, 585, 1000],
+  quarterstaff: [18, 45, 116, 218, 350, 482, 560, 1100],
+  bow: [12, 30, 75, 147, 236, 327, 398, 460],
+  crossbow: [20, 57, 96, 213, 322, 483, 578, 1000], // burst DPS: reload is not modelled
 };
 
 function weaponFamily(item: ParsedItem): WeaponFamily {
