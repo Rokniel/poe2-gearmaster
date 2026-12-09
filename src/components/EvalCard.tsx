@@ -166,6 +166,27 @@ export const EvalCard: React.FC<EvalCardProps> = ({ evaluation, compact = false 
         {stats.minionDamagePct > 0 && (
           <MetricChip label="Minion Dmg" value={`+${stats.minionDamagePct}%`} />
         )}
+        {item.properties.recoveryAmount && item.properties.recoveryAmount > 0 && (
+          <MetricChip
+            label={`Recovers ${item.properties.recoveryResource ?? 'Life'}`}
+            value={`${item.properties.recoveryAmount}`}
+            sub={
+              item.properties.recoveryDuration
+                ? `over ${item.properties.recoveryDuration}s`
+                : undefined
+            }
+          />
+        )}
+        {item.properties.chargesConsumed && item.properties.chargesMax && (
+          <MetricChip
+            label="Charges"
+            value={`${item.properties.chargesConsumed} / ${item.properties.chargesMax}`}
+            sub={`${Math.floor(item.properties.chargesMax / item.properties.chargesConsumed)} uses`}
+          />
+        )}
+        {item.properties.durationSeconds && item.properties.durationSeconds > 0 && (
+          <MetricChip label="Duration" value={`${item.properties.durationSeconds}s`} />
+        )}
         {stats.estimatedOpenAffixes > 0 && !item.corrupted && item.rarity !== 'Unique' && (
           <MetricChip
             label="Open Affixes"

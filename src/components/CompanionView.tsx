@@ -767,6 +767,13 @@ export const CompanionView: React.FC<CompanionViewProps> = ({
                       Pin Ring 2
                     </button>
                   </>
+                ) : evaluation.item.slot === 'jewel' ||
+                  evaluation.item.slot === 'flask' ||
+                  evaluation.item.slot === 'charm' ||
+                  evaluation.item.slot === 'other' ? (
+                  <span className="rounded bg-stone-900 border border-stone-800 px-2 py-1 text-[10px] text-stone-400">
+                    Standalone Eval
+                  </span>
                 ) : (
                   <button
                     type="button"

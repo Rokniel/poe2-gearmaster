@@ -1,0 +1,124 @@
+import { describe, expect, it } from 'vitest';
+import { parsePoE2Item } from '../src/engine/parser';
+import { evaluateItem } from '../src/engine/evaluator';
+import { DEFAULT_PRIORITIES, getProfileById } from '../src/engine/profiles';
+
+const STRONG_BOW_JEWEL = `Item Class: Jewels
+Rarity: Rare
+Eagle Eye
+Emerald
+--------
+Item Level: 42
+--------
+14% increased Bow Damage
+8% increased Attack Speed with Bows
+15% increased Critical Hit Chance
+16% increased Evasion Rating`;
+
+const MAGIC_CASTER_JEWEL = `Item Class: Jewels
+Rarity: Magic
+Sapphire
+--------
+Item Level: 35
+--------
+12% increased Spell Damage
+6% increased Cast Speed`;
+
+const GREAT_LIFE_FLASK = `Item Class: Life Flasks
+Rarity: Magic
+Bubbling Ultimate Life Flask of the Alchemist
+--------
+Recovers 680 Life over 3.00 Seconds
+Consumes 10 of 75 Charges on use
+--------
+Requires: Level 35
+--------
+Item Level: 38
+--------
+50% of Recovery applied Instantly
+Gains 0.25 Charges per Second`;
+
+const OUTDATED_LIFE_FLASK = `Item Class: Life Flasks
+Rarity: Normal
+Lesser Life Flask
+--------
+Recovers 120 Life over 3.00 Seconds
+Consumes 10 of 60 Charges on use
+--------
+Item Level: 6`;
+
+const THAWING_CHARM = `Item Class: Charms
+Rarity: Magic
+Perpetual Thawing Charm of the Alchemist
+--------
+Lasts 3.00 Seconds
+Consumes 40 of 80 Charges on use
+--------
+Requires: Level 12
+--------
+Item Level: 30
+--------
+Used when you become Frozen (implicit)
+--------
+Gains 0.25 Charges per Second
+22% reduced Charges used`;
+
+describe('Standalone Jewel, Flask, and Charm Evaluators', () => {
+  it('scores a 4-mod matching Rare Jewel as S-tier for Bow and D-tier for Minions', () => {
+    const jewel = parsePoE2Item(STRONG_BOW_JEWEL)!;
+    expect(jewel.slot).toBe('jewel');
+
+    const bowProfile = getProfileById('playstyle_ele_bow');
+    const minionProfile = getProfileById('playstyle_minion_army');
+
+    const bowEval = evaluateItem(jewel, bowProfile, { ...DEFAULT_PRIORITIES, characterLevel: 40 });
+    const minionEval = evaluateItem(jewel, minionProfile, { ...DEFAULT_PRIORITIES, characterLevel: 40 });
+
+    expect(bowEval.grade).toBe('S');
+    expect(bowEval.callouts.some((c) => c.title.includes('4/4'))).toBe(true);
+    expect(minionEval.grade).toBe('D');
+    expect(minionEval.callouts.some((c) => c.severity === 'trap')).toBe(true);
+  });
+
+  it('flags a 2/2 matching Magic Jewel as a Regal Candidate', () => {
+    const jewel = parsePoE2Item(MAGIC_CASTER_JEWEL)!;
+    const caster = getProfileById('playstyle_ele_caster');
+    const ev = evaluateItem(jewel, caster, { ...DEFAULT_PRIORITIES, characterLevel: 35 });
+
+    expect(ev.grade === 'A' || ev.grade === 'B').toBe(true);
+    expect(ev.callouts.some((c) => c.title.includes('Regal Candidate'))).toBe(true);
+  });
+
+  it('scores Instant Recovery + Charges/sec Life Flask highly and flags outdated flask tiers', () => {
+    const greatFlask = parsePoE2Item(GREAT_LIFE_FLASK)!;
+    const oldFlask = parsePoE2Item(OUTDATED_LIFE_FLASK)!;
+    const profile = getProfileById('playstyle_general');
+    const prio = { ...DEFAULT_PRIORITIES, characterLevel: 37 };
+
+    expect(greatFlask.slot).toBe('flask');
+    expect(greatFlask.properties.recoveryAmount).toBe(680);
+    expect(greatFlask.properties.chargesConsumed).toBe(10);
+    expect(greatFlask.properties.chargesMax).toBe(75);
+
+    const greatEval = evaluateItem(greatFlask, profile, prio);
+    const oldEval = evaluateItem(oldFlask, profile, prio);
+
+    expect(greatEval.grade).toBe('S');
+    expect(greatEval.callouts.some((c) => c.title.includes('Instant Recovery'))).toBe(true);
+    expect(oldEval.grade).toBe('D');
+    expect(oldEval.callouts.some((c) => c.title.includes('Outdated Flask Tier'))).toBe(true);
+  });
+
+  it('scores an Anti-Freeze Thawing Charm with Charge mods as S-tier', () => {
+    const charm = parsePoE2Item(THAWING_CHARM)!;
+    expect(charm.slot).toBe('charm');
+    expect(charm.properties.durationSeconds).toBe(3);
+
+    const ev = evaluateItem(charm, getProfileById('playstyle_general'), {
+      ...DEFAULT_PRIORITIES,
+      characterLevel: 37,
+    });
+    expect(ev.grade).toBe('S');
+    expect(ev.callouts.some((c) => c.title.includes('Anti-Freeze'))).toBe(true);
+  });
+});

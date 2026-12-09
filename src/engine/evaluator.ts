@@ -9,6 +9,7 @@ import {
 import { AscendancyOverrideMap, BuildProfile, LevelingPriorities } from '../types/profile';
 import { calculateDerivedStats } from './calculator';
 import { resolveEffectiveWeights } from './ascendancies';
+import { evaluateCharm, evaluateFlask, evaluateJewel } from './specialEvaluators';
 
 function clamp(n: number, min: number, max: number): number {
   return Math.max(min, Math.min(max, n));
@@ -118,6 +119,18 @@ export function evaluateItem(
   ascendancyOverrides?: AscendancyOverrideMap
 ): ItemEvaluation {
   const stats = calculateDerivedStats(item);
+
+  // Route non-gear standalone item types to their dedicated evaluators
+  if (item.slot === 'jewel') {
+    return evaluateJewel(item, stats, profile, priorities, ascendancy, ascendancyOverrides);
+  }
+  if (item.slot === 'flask') {
+    return evaluateFlask(item, stats, profile, priorities);
+  }
+  if (item.slot === 'charm') {
+    return evaluateCharm(item, stats, profile, priorities);
+  }
+
   const { weights: w, modifier: ascMod } = resolveEffectiveWeights(
     profile,
     ascendancy,

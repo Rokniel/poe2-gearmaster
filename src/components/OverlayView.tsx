@@ -363,15 +363,23 @@ export const OverlayView: React.FC<OverlayViewProps> = ({
       {/* Bottom Action Bar */}
       <div className="flex items-center justify-between gap-2 border-t border-stone-800/90 bg-stone-950/85 px-3 py-2 text-[11px]">
         <div className="flex items-center gap-1.5">
-          <button
-            type="button"
-            disabled={!evaluation}
-            onClick={onPinEquipped}
-            className="inline-flex items-center gap-1 rounded border border-stone-700 bg-stone-800/80 hover:bg-stone-700 disabled:opacity-40 px-2 py-1 font-medium text-stone-200 transition"
-          >
-            <Pin className="w-3 h-3 text-emerald-400" />
-            Pin Equipped (Alt+E)
-          </button>
+          {evaluation &&
+          (evaluation.item.slot === 'jewel' ||
+            evaluation.item.slot === 'flask' ||
+            evaluation.item.slot === 'charm' ||
+            evaluation.item.slot === 'other') ? (
+            <span className="text-[10px] text-stone-400">Standalone evaluation</span>
+          ) : (
+            <button
+              type="button"
+              disabled={!evaluation}
+              onClick={onPinEquipped}
+              className="inline-flex items-center gap-1 rounded border border-stone-700 bg-stone-800/80 hover:bg-stone-700 disabled:opacity-40 px-2 py-1 font-medium text-stone-200 transition"
+            >
+              <Pin className="w-3 h-3 text-emerald-400" />
+              Pin Equipped (Alt+E)
+            </button>
+          )}
           {comparison && comparedSlotKey && (
             <button
               type="button"

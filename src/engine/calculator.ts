@@ -204,9 +204,23 @@ export function calculateDerivedStats(item: ParsedItem): DerivedStats {
   const totalAttributes = strength + dexterity + intelligence;
   const totalDefense = props.armour + props.evasion + props.energyShield;
 
-  // Calculate affix headroom (crucial for crafting potential during leveling!)
+  // Calculate affix headroom (Jewels cap at 4 rare affixes; Flasks/Charms cap at 2 magic affixes)
   const maxExplicitAffixes =
-    item.rarity === 'Rare' ? 6 : item.rarity === 'Magic' ? 2 : item.rarity === 'Normal' ? 0 : 0;
+    item.slot === 'flask' || item.slot === 'charm'
+      ? item.rarity === 'Magic'
+        ? 2
+        : 0
+      : item.slot === 'jewel'
+        ? item.rarity === 'Rare'
+          ? 4
+          : item.rarity === 'Magic'
+            ? 2
+            : 0
+        : item.rarity === 'Rare'
+          ? 6
+          : item.rarity === 'Magic'
+            ? 2
+            : 0;
 
   const explicitMods = item.mods.filter(
     (m) => m.kind === 'explicit' || m.kind === 'fractured' || m.kind === 'crafted'
@@ -216,7 +230,7 @@ export function calculateDerivedStats(item: ParsedItem): DerivedStats {
   let openSuffixes: number | null = null;
 
   if (item.hasAdvancedModInfo && (item.rarity === 'Rare' || item.rarity === 'Magic')) {
-    const maxEach = item.rarity === 'Rare' ? 3 : 1;
+    const maxEach = maxExplicitAffixes / 2;
     // Deduplicate multi-line hybrid modifiers by checking distinct prefix/suffix headers when named
     const prefixSet = new Set<string>();
     const suffixSet = new Set<string>();

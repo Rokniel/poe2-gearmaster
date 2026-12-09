@@ -67,6 +67,13 @@ export interface ItemProperties {
   energyShield: number;
   blockChance: number;
   spirit: number;
+  // Flask & Charm properties
+  recoveryAmount?: number;
+  recoveryResource?: 'Life' | 'Mana';
+  recoveryDuration?: number;
+  chargesConsumed?: number;
+  chargesMax?: number;
+  durationSeconds?: number;
 }
 
 export interface ItemRequirements {

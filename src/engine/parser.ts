@@ -189,6 +189,9 @@ function isPropertySection(lines: string[]): boolean {
     'Block chance:',
     'Chance to Block:',
     'Spirit:',
+    'Recovers ',
+    'Consumes ',
+    'Lasts ',
     'One Handed',
     'Two Handed',
     'Wand',
@@ -406,6 +409,26 @@ export function parsePoE2Item(rawText: string): ParsedItem | null {
           properties.blockChance = parseFirstNumber(line) ?? 0;
         } else if (line.startsWith('Spirit:')) {
           properties.spirit = parseFirstNumber(line) ?? 0;
+        } else if (line.startsWith('Recovers ')) {
+          const recM = line.match(
+            /Recovers\s+(\d+(?:\.\d+)?)\s+(Life|Mana)(?:\s+over\s+(\d+(?:\.\d+)?)\s+Seconds)?/i
+          );
+          if (recM) {
+            properties.recoveryAmount = parseFloat(recM[1]);
+            properties.recoveryResource = recM[2].toLowerCase() === 'mana' ? 'Mana' : 'Life';
+            if (recM[3]) properties.recoveryDuration = parseFloat(recM[3]);
+          }
+        } else if (line.startsWith('Consumes ')) {
+          const chM = line.match(/Consumes\s+(\d+)\s+of\s+(\d+)\s+Charges/i);
+          if (chM) {
+            properties.chargesConsumed = parseInt(chM[1], 10);
+            properties.chargesMax = parseInt(chM[2], 10);
+          }
+        } else if (line.startsWith('Lasts ')) {
+          const durM = line.match(/Lasts\s+(\d+(?:\.\d+)?)\s+Seconds/i);
+          if (durM) {
+            properties.durationSeconds = parseFloat(durM[1]);
+          }
         }
       }
       continue;
