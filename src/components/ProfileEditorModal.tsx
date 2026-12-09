@@ -382,7 +382,7 @@ export const ProfileEditorModal: React.FC<ProfileEditorModalProps> = ({
                   type="text"
                   value={draft.description}
                   onChange={(e) => setDraft({ ...draft, description: e.target.value })}
-                  placeholder="Optional summary shown to users / AI Coach"
+                  placeholder="Optional summary shown in the profile list and export preview"
                   className="w-full rounded border border-stone-700 bg-stone-900 px-2.5 py-1.5 text-xs text-stone-100 focus:border-amber-500/60 focus:outline-none"
                 />
               </div>

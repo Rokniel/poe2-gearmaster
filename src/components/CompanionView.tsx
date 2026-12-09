@@ -26,12 +26,11 @@ import {
   WeaponSet,
 } from '../types/item';
 import { BuildProfile, CharacterLoadout, LevelingPriorities, PoE2Class } from '../types/profile';
-import { AppSettings, CoachResponse, GameContext } from '../types/settings';
+import { AppSettings, GameContext } from '../types/settings';
 import { getAscendanciesForClass, POE2_CLASSES } from '../engine/classes';
 import { ALL_EQUIPPED_SLOTS, getSlotShortLabel } from '../engine/slots';
 import { EvalCard } from './EvalCard';
 import { ComparePanel } from './ComparePanel';
-import { CoachPanel } from './CoachPanel';
 import { GearScanBanner } from './GearScanBanner';
 
 interface CompanionViewProps {
@@ -53,8 +52,6 @@ interface CompanionViewProps {
   scanTargetSlot: EquippedSlotKey | null;
   scannedSession: Set<EquippedSlotKey>;
   history: ItemEvaluation[];
-  coachLoading: boolean;
-  coachResponse: CoachResponse | null;
   onSelectCharacter: (charId: string) => void;
   onCreateCharacter: (name: string, poeClass: PoE2Class, level: number) => void;
   onRenameCharacter: (name: string) => void;
@@ -74,7 +71,6 @@ interface CompanionViewProps {
   onPinEquipped: (forcedSlot?: EquippedSlotKey | null) => void;
   onClearSlot: (slot: EquippedSlotKey) => void;
   onSelectHistoryItem: (rawText: string) => void;
-  onAskCoach: (q?: string) => void;
   onOpenProfileEditor: () => void;
   onOpenProfileImport: () => void;
   onSwitchToOverlay: () => void;
@@ -100,8 +96,6 @@ export const CompanionView: React.FC<CompanionViewProps> = ({
   scanTargetSlot,
   scannedSession,
   history,
-  coachLoading,
-  coachResponse,
   onSelectCharacter,
   onCreateCharacter,
   onRenameCharacter,
@@ -121,7 +115,6 @@ export const CompanionView: React.FC<CompanionViewProps> = ({
   onPinEquipped,
   onClearSlot,
   onSelectHistoryItem,
-  onAskCoach,
   onOpenProfileEditor,
   onOpenProfileImport,
   onSwitchToOverlay,
@@ -137,7 +130,7 @@ export const CompanionView: React.FC<CompanionViewProps> = ({
   // Collapsible states for narrow / vertically stacked mode (<lg)
   const [equippedCollapsed, setEquippedCollapsed] = useState(false);
   const [evalCollapsed, setEvalCollapsed] = useState(false);
-  const [coachHistoryCollapsed, setCoachHistoryCollapsed] = useState(false);
+  const [historyCollapsed, setHistoryCollapsed] = useState(false);
   const [pasteCollapsed, setPasteCollapsed] = useState(true);
 
   const availableAscendancies = getAscendanciesForClass(activeCharacter.poeClass);
@@ -676,7 +669,7 @@ export const CompanionView: React.FC<CompanionViewProps> = ({
         </aside>
 
         {/* Column 2: Main Evaluation + A/B Comparison */}
-        <main className="lg:col-span-5 border-b lg:border-b-0 lg:border-r border-stone-800 lg:overflow-y-auto p-4 space-y-3 bg-stone-950/70 shrink-0">
+        <main className="lg:col-span-6 border-b lg:border-b-0 lg:border-r border-stone-800 lg:overflow-y-auto p-4 space-y-3 bg-stone-950/70 shrink-0">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <button
               type="button"
@@ -824,69 +817,56 @@ export const CompanionView: React.FC<CompanionViewProps> = ({
           </div>
         </main>
 
-        {/* Column 3: AI Coach + History */}
-        <section className="lg:col-span-4 lg:overflow-y-auto p-4 space-y-4 bg-stone-950 shrink-0">
-          <div className="flex items-center justify-between lg:hidden">
+        {/* Column 3: Recent Inspected History */}
+        <section className="lg:col-span-3 lg:overflow-y-auto p-4 space-y-3 bg-stone-950 shrink-0">
+          <div className="flex items-center justify-between">
             <button
               type="button"
-              onClick={() => setCoachHistoryCollapsed((v) => !v)}
-              className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider text-stone-300"
+              onClick={() => setHistoryCollapsed((v) => !v)}
+              className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider text-stone-300 lg:pointer-events-none"
             >
-              {coachHistoryCollapsed ? (
-                <ChevronRight className="w-3.5 h-3.5 text-stone-400" />
-              ) : (
-                <ChevronDown className="w-3.5 h-3.5 text-stone-400" />
-              )}
-              <span>AI Coach &amp; History</span>
+              <span className="lg:hidden">
+                {historyCollapsed ? (
+                  <ChevronRight className="w-3.5 h-3.5 text-stone-400" />
+                ) : (
+                  <ChevronDown className="w-3.5 h-3.5 text-stone-400" />
+                )}
+              </span>
+              <History className="w-3.5 h-3.5 text-stone-400" />
+              <span>Recent Items</span>
               {history.length > 0 && (
                 <span className="rounded bg-stone-800 px-1.5 py-0.5 text-[10px] font-normal text-stone-400 normal-case">
-                  {history.length} recent
+                  {history.length}
                 </span>
               )}
             </button>
           </div>
 
-          <div className={`${coachHistoryCollapsed ? 'hidden lg:block' : 'block'} space-y-4`}>
-            <CoachPanel
-              provider={settings.ai.provider}
-              loading={coachLoading}
-              response={coachResponse}
-              hasItem={Boolean(evaluation)}
-              collapsible
-              onAskCoach={onAskCoach}
-              onOpenSettings={onOpenSettings}
-            />
-
-            <div className="space-y-2">
-              <div className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider text-stone-400">
-                <History className="w-3.5 h-3.5" />
-                Recent Inspected Items
-              </div>
-              {history.length === 0 ? (
-                <div className="text-xs text-stone-500 italic">No items inspected yet.</div>
-              ) : (
-                <div className="space-y-1.5">
-                  {history.map((h) => (
-                    <button
-                      key={h.item.id}
-                      type="button"
-                      onClick={() => onSelectHistoryItem(h.item.rawText)}
-                      className="w-full flex items-center justify-between gap-2 rounded-md border border-stone-800 bg-stone-900/60 hover:border-stone-700 px-2.5 py-2 text-left transition"
-                    >
-                      <div className="min-w-0">
-                        <div className="text-xs font-medium text-stone-200 truncate">
-                          {h.item.name}
-                        </div>
-                        <div className="text-[10px] text-stone-400 truncate">{h.summary}</div>
+          <div className={`${historyCollapsed ? 'hidden lg:block' : 'block'} space-y-2`}>
+            {history.length === 0 ? (
+              <div className="text-xs text-stone-500 italic">No items inspected yet.</div>
+            ) : (
+              <div className="space-y-1.5">
+                {history.map((h) => (
+                  <button
+                    key={h.item.id}
+                    type="button"
+                    onClick={() => onSelectHistoryItem(h.item.rawText)}
+                    className="w-full flex items-center justify-between gap-2 rounded-md border border-stone-800 bg-stone-900/60 hover:border-stone-700 px-2.5 py-2 text-left transition"
+                  >
+                    <div className="min-w-0">
+                      <div className="text-xs font-medium text-stone-200 truncate">
+                        {h.item.name}
                       </div>
-                      <span className="shrink-0 rounded bg-stone-800 px-2 py-0.5 text-xs font-bold text-amber-300">
-                        {h.grade} · {h.score}
-                      </span>
-                    </button>
-                  ))}
-                </div>
-              )}
-            </div>
+                      <div className="text-[10px] text-stone-400 truncate">{h.summary}</div>
+                    </div>
+                    <span className="shrink-0 rounded bg-stone-800 px-2 py-0.5 text-xs font-bold text-amber-300">
+                      {h.grade} · {h.score}
+                    </span>
+                  </button>
+                ))}
+              </div>
+            )}
           </div>
         </section>
       </div>

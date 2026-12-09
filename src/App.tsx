@@ -8,9 +8,9 @@ import {
   LevelingPriorities,
   PoE2Class,
 } from './types/profile';
-import { AppSettings, CoachResponse, GameContext } from './types/settings';
+import { AppSettings, GameContext } from './types/settings';
 import { parsePoE2Item } from './engine/parser';
-import { formatClassIdentity, POE2_CLASSES } from './engine/classes';
+import { POE2_CLASSES } from './engine/classes';
 import {
   BUILTIN_PROFILES,
   DEFAULT_PRIORITIES,
@@ -26,7 +26,6 @@ import {
   resolvePinTargetSlot,
 } from './engine/slots';
 import {
-  askAICoach,
   DEFAULT_SETTINGS,
   getGameContext,
   hideNativeWindow,
@@ -177,8 +176,6 @@ export default function App() {
   const [compareSlotOverride, setCompareSlotOverride] = useState<EquippedSlotKey | null>(null);
   const [gameContext, setGameContext] = useState<GameContext>({});
   const [history, setHistory] = useState<ItemEvaluation[]>([]);
-  const [coachLoading, setCoachLoading] = useState(false);
-  const [coachResponse, setCoachResponse] = useState<CoachResponse | null>(null);
   const [showSettings, setShowSettings] = useState(false);
   const [showProfileEditor, setShowProfileEditor] = useState(false);
   const [showProfileImport, setShowProfileImport] = useState(false);
@@ -358,7 +355,6 @@ export default function App() {
 
       setCurrentItem(parsed);
       setCompareSlotOverride(null);
-      setCoachResponse(null);
       const ev = evaluateItem(
         parsed,
         profile,
@@ -558,68 +554,6 @@ export default function App() {
     };
   }, [applyGameContext]);
 
-  const zoneSummary = useMemo(() => {
-    const parts = [
-      gameContext.actLabel,
-      gameContext.currentZone,
-      gameContext.areaLevel ? `Area Lv.${gameContext.areaLevel}` : null,
-    ].filter(Boolean);
-    return parts.length > 0 ? parts.join(' • ') : undefined;
-  }, [gameContext]);
-
-  const handleAskCoach = useCallback(
-    async (customQuestion?: string) => {
-      if (!evaluation) return;
-      setCoachLoading(true);
-      setCoachResponse(null);
-
-      const eqItem = comparisonSlotInfo.selectedKey
-        ? equippedBySlot[comparisonSlotInfo.selectedKey]
-        : undefined;
-
-      const classIdentity = formatClassIdentity(
-        activeCharacter.poeClass,
-        activeCharacter.ascendancy
-      );
-      const profileSummary = [
-        classIdentity ? `Class: ${classIdentity}` : null,
-        `Playstyle: ${profile.name}`,
-        profile.description ? `(${profile.description})` : null,
-      ]
-        .filter(Boolean)
-        .join(' — ');
-
-      const res = await askAICoach(settings.ai, {
-        candidateRaw: evaluation.item.rawText,
-        equippedRaw:
-          eqItem && eqItem.rawText !== evaluation.item.rawText ? eqItem.rawText : undefined,
-        profileSummary,
-        evaluationSummary: `Grade ${evaluation.grade} (${evaluation.score}/100): ${evaluation.verdict}. ${evaluation.summary}. Callouts: ${evaluation.callouts.map((c) => c.title).join('; ')}`,
-        comparisonSummary: comparison
-          ? `${comparison.verdict} (${comparison.scoreDelta >= 0 ? '+' : ''}${comparison.scoreDelta} pts): ${comparison.headline}`
-          : undefined,
-        characterLevel: priorities.characterLevel,
-        zoneContext: zoneSummary,
-        userQuestion: customQuestion,
-      });
-
-      setCoachResponse(res);
-      setCoachLoading(false);
-    },
-    [
-      evaluation,
-      comparisonSlotInfo.selectedKey,
-      equippedBySlot,
-      activeCharacter.poeClass,
-      activeCharacter.ascendancy,
-      settings.ai,
-      profile,
-      comparison,
-      priorities.characterLevel,
-      zoneSummary,
-    ]
-  );
-
   const handleToggleMode = useCallback(() => {
     setSettings((prev) => ({
       ...prev,
@@ -642,17 +576,14 @@ export default function App() {
       const u3 = await listenDesktopEvent('hotkey-pin-equipped', (txt) => {
         if (txt) handleParseRawText(txt, true);
       });
-      const u4 = await listenDesktopEvent('hotkey-ask-coach', () => {
-        handleAskCoach();
-      });
-      const u5 = await listenDesktopEvent('hotkey-toggle-mode', () => {
+      const u4 = await listenDesktopEvent('hotkey-toggle-mode', () => {
         handleToggleMode();
       });
 
       if (cancelled) {
-        [u1, u2, u3, u4, u5].forEach((fn) => fn());
+        [u1, u2, u3, u4].forEach((fn) => fn());
       } else {
-        unlisteners.push(u1, u2, u3, u4, u5);
+        unlisteners.push(u1, u2, u3, u4);
       }
     }
 
@@ -661,7 +592,7 @@ export default function App() {
       cancelled = true;
       unlisteners.forEach((fn) => fn());
     };
-  }, [handleParseRawText, handleAskCoach, handleToggleMode]);
+  }, [handleParseRawText, handleToggleMode]);
 
   // Escape closes modals -> exits Scan Mode -> hides Overlay
   useEffect(() => {
@@ -722,8 +653,6 @@ export default function App() {
           scanWeaponSet={scanWeaponSet}
           scanTargetSlot={scanTargetSlot}
           scannedSession={scannedSession}
-          coachLoading={coachLoading}
-          coachResponse={coachResponse}
           onSelectCharacter={(id) => {
             setActiveCharacterId(id);
             setCompareSlotOverride(null);
@@ -747,7 +676,6 @@ export default function App() {
           onInspectClipboard={handleInspectClipboard}
           onPinEquipped={() => handlePinCurrentItem()}
           onClearEquippedSlot={handleClearSlot}
-          onAskCoach={handleAskCoach}
           onOpenProfileEditor={() => setShowProfileEditor(true)}
           onOpenProfileImport={() => setShowProfileImport(true)}
           onSwitchToCompanion={() => setSettings((s) => ({ ...s, displayMode: 'companion' }))}
@@ -778,8 +706,6 @@ export default function App() {
           scanTargetSlot={scanTargetSlot}
           scannedSession={scannedSession}
           history={history}
-          coachLoading={coachLoading}
-          coachResponse={coachResponse}
           onSelectCharacter={(id) => {
             setActiveCharacterId(id);
             setCompareSlotOverride(null);
@@ -814,7 +740,6 @@ export default function App() {
             setScanMode(false);
             handleParseRawText(raw, false);
           }}
-          onAskCoach={handleAskCoach}
           onOpenProfileEditor={() => setShowProfileEditor(true)}
           onOpenProfileImport={() => setShowProfileImport(true)}
           onSwitchToOverlay={() => setSettings((s) => ({ ...s, displayMode: 'overlay' }))}

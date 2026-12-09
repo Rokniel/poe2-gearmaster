@@ -1,12 +1,6 @@
-mod ai;
 mod client_log;
-mod oauth;
-mod secrets;
 
-use ai::{discover_local_models, run_ai_coach, AIProviderConfig, CoachRequestPayload, CoachResponse};
 use client_log::{detect_poe2_client_log, poll_log_updates, read_initial_context, GameContext};
-use oauth::start_chatgpt_oauth_flow;
-use secrets::{clear_chatgpt_tokens, get_secret_status, set_secret, SecretStatus};
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
@@ -16,7 +10,6 @@ use tauri::{
     AppHandle, Emitter, LogicalSize, Manager, State,
 };
 use tauri_plugin_global_shortcut::{GlobalShortcutExt, ShortcutState};
-use tauri_plugin_opener::OpenerExt;
 
 struct AppRuntimeState {
     auto_watch_clipboard: Arc<AtomicBool>,
@@ -144,57 +137,10 @@ fn show_window(app: AppHandle, focus: bool) -> Result<(), String> {
     Ok(())
 }
 
-#[tauri::command]
-fn save_api_key(provider: String, key: String) -> Result<SecretStatus, String> {
-    let secret_key = match provider.as_str() {
-        "openai_api" => "openai_api_key",
-        "gemini_api" => "gemini_api_key",
-        "anthropic_api" => "anthropic_api_key",
-        _ => return Err(format!("Unsupported API key provider: {provider}")),
-    };
-    set_secret(secret_key, &key)?;
-    Ok(get_secret_status())
-}
-
-#[tauri::command]
-fn get_secrets_status() -> SecretStatus {
-    get_secret_status()
-}
-
-#[tauri::command]
-async fn sign_in_with_chatgpt(app: AppHandle, client_id: String) -> Result<SecretStatus, String> {
-    let app_clone = app.clone();
-    start_chatgpt_oauth_flow(client_id, move |url| {
-        app_clone
-            .opener()
-            .open_url(url, None::<&str>)
-            .map_err(|e| format!("Failed to open browser: {e}"))
-    })
-    .await?;
-    Ok(get_secret_status())
-}
-
-#[tauri::command]
-fn sign_out_chatgpt() -> Result<SecretStatus, String> {
-    clear_chatgpt_tokens()?;
-    Ok(get_secret_status())
-}
-
-#[tauri::command]
-async fn ask_ai_coach(config: AIProviderConfig, payload: CoachRequestPayload) -> CoachResponse {
-    run_ai_coach(config, payload).await
-}
-
-#[tauri::command]
-async fn list_local_models(base_url: String) -> Result<Vec<String>, String> {
-    discover_local_models(base_url).await
-}
-
 fn register_default_hotkeys(app: &AppHandle) {
     let shortcuts = [
         ("Alt+D", "hotkey-inspect"),
         ("Alt+E", "hotkey-pin-equipped"),
-        ("Alt+Q", "hotkey-ask-coach"),
         ("Alt+Shift+M", "hotkey-toggle-mode"),
         ("Alt+G", "hotkey-toggle-visibility"),
     ];
@@ -217,7 +163,7 @@ fn register_default_hotkeys(app: &AppHandle) {
                     }
 
                     let clipboard_text = read_system_clipboard();
-                    if evt == "hotkey-inspect" || evt == "hotkey-ask-coach" {
+                    if evt == "hotkey-inspect" {
                         if let Some(win) = app_handle.get_webview_window("main") {
                             let _ = win.show();
                         }
@@ -310,7 +256,6 @@ pub fn run() {
         .plugin(tauri_plugin_opener::init())
         .manage(runtime_state)
         .setup(move |app| {
-            // System tray setup with explicit app icon
             let show_item =
                 MenuItem::with_id(app, "show", "Show / Hide GearMaster (Alt+G)", true, None::<&str>)?;
             let toggle_mode_item = MenuItem::with_id(
@@ -388,12 +333,6 @@ pub fn run() {
             set_click_through,
             hide_window,
             show_window,
-            save_api_key,
-            get_secrets_status,
-            sign_in_with_chatgpt,
-            sign_out_chatgpt,
-            ask_ai_coach,
-            list_local_models,
         ])
         .run(tauri::generate_context!())
         .expect("error while running PoE2 GearMaster");

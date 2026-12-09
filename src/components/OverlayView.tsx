@@ -15,11 +15,10 @@ import {
 } from 'lucide-react';
 import { ComparisonResult, EquippedSlotKey, ItemEvaluation, WeaponSet } from '../types/item';
 import { BuildProfile, CharacterLoadout, LevelingPriorities } from '../types/profile';
-import { AppSettings, CoachResponse, GameContext } from '../types/settings';
+import { AppSettings, GameContext } from '../types/settings';
 import { formatClassIdentity } from '../engine/classes';
 import { EvalCard } from './EvalCard';
 import { ComparePanel } from './ComparePanel';
-import { CoachPanel } from './CoachPanel';
 import { GearScanBanner } from './GearScanBanner';
 
 interface OverlayViewProps {
@@ -39,8 +38,6 @@ interface OverlayViewProps {
   scanWeaponSet: WeaponSet;
   scanTargetSlot: EquippedSlotKey | null;
   scannedSession: Set<EquippedSlotKey>;
-  coachLoading: boolean;
-  coachResponse: CoachResponse | null;
   onSelectCharacter: (charId: string) => void;
   onSelectProfile: (profileId: string) => void;
   onUpdateLevel: (level: number) => void;
@@ -53,7 +50,6 @@ interface OverlayViewProps {
   onInspectClipboard: () => void;
   onPinEquipped: () => void;
   onClearEquippedSlot: (slot: EquippedSlotKey) => void;
-  onAskCoach: (q?: string) => void;
   onOpenProfileEditor: () => void;
   onOpenProfileImport: () => void;
   onSwitchToCompanion: () => void;
@@ -78,8 +74,6 @@ export const OverlayView: React.FC<OverlayViewProps> = ({
   scanWeaponSet,
   scanTargetSlot,
   scannedSession,
-  coachLoading,
-  coachResponse,
   onSelectCharacter,
   onSelectProfile,
   onUpdateLevel,
@@ -92,7 +86,6 @@ export const OverlayView: React.FC<OverlayViewProps> = ({
   onInspectClipboard,
   onPinEquipped,
   onClearEquippedSlot,
-  onAskCoach,
   onOpenProfileEditor,
   onOpenProfileImport,
   onSwitchToCompanion,
@@ -318,17 +311,6 @@ export const OverlayView: React.FC<OverlayViewProps> = ({
               />
             )}
             <EvalCard evaluation={evaluation} compact />
-            <CoachPanel
-              provider={settings.ai.provider}
-              loading={coachLoading}
-              response={coachResponse}
-              hasItem={true}
-              compact
-              collapsible
-              defaultCollapsed
-              onAskCoach={onAskCoach}
-              onOpenSettings={onOpenSettings}
-            />
           </>
         ) : !scanMode ? (
           <div className="flex flex-col items-center justify-center text-center py-8 px-3 space-y-3">
