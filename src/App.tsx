@@ -5,18 +5,12 @@ import {
   AscendancyOverrideMap,
   BuildProfile,
   CharacterLoadout,
-  LevelingPriorities,
   PoE2Class,
 } from './types/profile';
 import { AppSettings, GameContext } from './types/settings';
-import { parsePoE2Item, refreshStoredItem } from './engine/parser';
-import { migrateAscendancyName, POE2_CLASSES } from './engine/classes';
-import {
-  BUILTIN_PROFILES,
-  DEFAULT_PRIORITIES,
-  getProfileById,
-  LEGACY_PROFILE_MIGRATION,
-} from './engine/profiles';
+import { parsePoE2Item } from './engine/parser';
+import { POE2_CLASSES } from './engine/classes';
+import { BUILTIN_PROFILES, DEFAULT_PRIORITIES, getProfileById } from './engine/profiles';
 import { comparisonLevel, evaluateItem } from './engine/evaluator';
 import { compareEvaluations } from './engine/comparator';
 import { attachKeepForOthers } from './engine/crossBuild';
@@ -35,7 +29,6 @@ import {
   resolvePinTargetSlot,
 } from './engine/slots';
 import {
-  DEFAULT_SETTINGS,
   getGameContext,
   getHotkeyFailures,
   hideNativeWindow,
@@ -47,147 +40,22 @@ import {
   setNativeDisplayMode,
 } from './lib/bridge';
 import { resolveManualPinSlot } from './lib/pinSlot';
+import { loadPersistedState, STORAGE_KEYS } from './lib/storage';
 import { OverlayView } from './components/OverlayView';
 import { CompanionView } from './components/CompanionView';
 import { SettingsModal } from './components/SettingsModal';
 import { ProfileEditorModal } from './components/ProfileEditorModal';
 import { ProfileImportModal } from './components/ProfileImportModal';
 
-const STORAGE_KEYS = {
-  settings: 'poe2gm_settings_v1',
-  characters: 'poe2gm_characters_v2',
-  activeCharId: 'poe2gm_active_char_v2',
-  customProfiles: 'poe2gm_custom_profiles_v1',
-  ascendancyOverrides: 'poe2gm_ascendancy_overrides_v1',
-  legacyPriorities: 'poe2gm_priorities_v1',
-  legacyEquipped: 'poe2gm_equipped_v1',
-};
-
-function loadJson<T>(key: string, fallback: T): T {
-  try {
-    const raw = localStorage.getItem(key);
-    if (!raw) return fallback;
-    return { ...fallback, ...JSON.parse(raw) };
-  } catch {
-    return fallback;
-  }
-}
-
-function loadCustomProfiles(): BuildProfile[] {
-  try {
-    const raw = localStorage.getItem(STORAGE_KEYS.customProfiles);
-    if (!raw) return [];
-    const parsed = JSON.parse(raw) as BuildProfile[];
-    return Array.isArray(parsed)
-      ? parsed.map((p) => ({
-          ...p,
-          isCustom: true,
-          ...(p.suggestedAscendancy ? { suggestedAscendancy: migrateAscendancyName(p.suggestedAscendancy) } : {}),
-        }))
-      : [];
-  } catch {
-    return [];
-  }
-}
-
-function loadAscendancyOverrides(): AscendancyOverrideMap {
-  try {
-    const raw = localStorage.getItem(STORAGE_KEYS.ascendancyOverrides);
-    if (!raw) return {};
-    const parsed = JSON.parse(raw) as AscendancyOverrideMap;
-    if (!parsed || typeof parsed !== 'object') return {};
-    return Object.fromEntries(
-      Object.entries(parsed).map(([name, o]) => [migrateAscendancyName(name), o])
-    );
-  } catch {
-    return {};
-  }
-}
-
-function normalizeCharacter(raw: Partial<CharacterLoadout>, fallbackProfileId: string): CharacterLoadout {
-  const rawProfileId = raw.profileId || fallbackProfileId || 'playstyle_general';
-  const legacyMap = LEGACY_PROFILE_MIGRATION[rawProfileId];
-
-  const poeClass: PoE2Class = raw.poeClass ?? legacyMap?.poeClass ?? 'Any';
-  const profileId = legacyMap ? legacyMap.profileId : rawProfileId;
-
-  return {
-    id: raw.id || `char-${Date.now()}`,
-    name: raw.name || 'Main Character',
-    poeClass,
-    ascendancy: migrateAscendancyName(raw.ascendancy ?? ''),
-    profileId,
-    priorities: { ...DEFAULT_PRIORITIES, ...(raw.priorities ?? {}) },
-    activeWeaponSet: raw.activeWeaponSet === 2 ? 2 : 1,
-    equipped: Object.fromEntries(
-      Object.entries(raw.equipped ?? {}).map(([slot, item]) => [slot, item && refreshStoredItem(item)])
-    ),
-  };
-}
-
-function createDefaultCharacter(settings: AppSettings): CharacterLoadout {
-  const legacyPriorities = loadJson<LevelingPriorities>(
-    STORAGE_KEYS.legacyPriorities,
-    DEFAULT_PRIORITIES
-  );
-  const migratedEquipped: Partial<Record<EquippedSlotKey, ParsedItem>> = {};
-  try {
-    const rawEq = localStorage.getItem(STORAGE_KEYS.legacyEquipped);
-    if (rawEq) {
-      const legacy = JSON.parse(rawEq) as Record<string, ParsedItem>;
-      if (legacy.weapon) migratedEquipped.weapon1 = legacy.weapon;
-      if (legacy.offhand) migratedEquipped.offhand1 = legacy.offhand;
-      if (legacy.ring) migratedEquipped.ring1 = legacy.ring;
-      for (const k of ['helmet', 'body', 'gloves', 'boots', 'amulet', 'belt'] as const) {
-        if (legacy[k]) migratedEquipped[k] = legacy[k];
-      }
-    }
-  } catch {
-    // ignore migration issues
-  }
-
-  return normalizeCharacter(
-    {
-      id: 'char-main',
-      name: 'Main Character',
-      profileId: settings.activeProfileId || 'playstyle_general',
-      priorities: legacyPriorities,
-      activeWeaponSet: 1,
-      equipped: migratedEquipped,
-    },
-    'playstyle_general'
-  );
-}
-
-function loadInitialCharacters(settings: AppSettings): CharacterLoadout[] {
-  try {
-    const raw = localStorage.getItem(STORAGE_KEYS.characters);
-    if (raw) {
-      const parsed = JSON.parse(raw) as Partial<CharacterLoadout>[];
-      if (Array.isArray(parsed) && parsed.length > 0) {
-        return parsed.map((c) => normalizeCharacter(c, settings.activeProfileId));
-      }
-    }
-  } catch {
-    // fall through
-  }
-  return [createDefaultCharacter(settings)];
-}
-
 export default function App() {
-  const [settings, setSettings] = useState<AppSettings>(() =>
-    loadJson(STORAGE_KEYS.settings, DEFAULT_SETTINGS)
+  const [persisted] = useState(() => loadPersistedState(localStorage));
+  const [settings, setSettings] = useState<AppSettings>(persisted.settings);
+  const [customProfiles, setCustomProfiles] = useState<BuildProfile[]>(persisted.customProfiles);
+  const [ascendancyOverrides, setAscendancyOverrides] = useState<AscendancyOverrideMap>(
+    persisted.ascendancyOverrides
   );
-  const [customProfiles, setCustomProfiles] = useState<BuildProfile[]>(() => loadCustomProfiles());
-  const [ascendancyOverrides, setAscendancyOverrides] = useState<AscendancyOverrideMap>(() =>
-    loadAscendancyOverrides()
-  );
-  const [characters, setCharacters] = useState<CharacterLoadout[]>(() =>
-    loadInitialCharacters(loadJson(STORAGE_KEYS.settings, DEFAULT_SETTINGS))
-  );
-  const [activeCharacterId, setActiveCharacterId] = useState<string>(() => {
-    return localStorage.getItem(STORAGE_KEYS.activeCharId) || 'char-main';
-  });
+  const [characters, setCharacters] = useState<CharacterLoadout[]>(persisted.characters);
+  const [activeCharacterId, setActiveCharacterId] = useState<string>(persisted.activeCharacterId);
 
   const activeCharacter = useMemo(
     () => characters.find((c) => c.id === activeCharacterId) ?? characters[0],
