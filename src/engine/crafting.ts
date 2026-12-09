@@ -167,11 +167,11 @@ export function createCraftStep(
       const contrib = evaluation.modContributions.find((mc) =>
         mc.text.toLowerCase().startsWith(clean)
       );
-      return !contrib || contrib.impact === 'low' || contrib.impact === 'neutral';
+      return !contrib || contrib.impact === 'low';
     });
     if (addedLowImpact) {
       outcome = 'dead_roll';
-      outcomeSummary = `Whiffed roll (+${Math.max(0, scoreDelta)} pts) — added low-impact mod for your build.`;
+      outcomeSummary = `Missed roll (+${Math.max(0, scoreDelta)} pts) — the new mod does little for your build.`;
     } else {
       outcome = 'meh';
       outcomeSummary = `Small gain (+${Math.max(0, scoreDelta)} pts) — useful tag, modest roll.`;
@@ -199,37 +199,32 @@ export function createCraftStep(
   };
 }
 
+/**
+ * Essence that guarantees a mod the build wants. Essences only upgrade Magic -> Rare (Perfect
+ * Essences replace a mod on a Rare); they never apply to Normal items. Haste is weapon attack
+ * speed, not movement speed, so boots get a defensive essence.
+ */
 function getEssenceHintForItem(
   item: ParsedItem,
   profile: BuildProfile,
   priorities: LevelingPriorities
 ): { essenceName: string; targetDesc: string } {
-  const isCaster =
-    profile.damageStyle === 'spell_caster' ||
-    profile.damageStyle === 'dot_chaos';
-  const isMinion = profile.damageStyle === 'minion';
-
   if (item.isWeapon) {
-    if (isMinion) return { essenceName: 'Essence of Command / Sorcery', targetDesc: 'Minion or Caster stats' };
-    if (isCaster) return { essenceName: 'Essence of Sorcery / Electricity / Flames / Ice', targetDesc: 'Spell or Elemental damage' };
-    if (profile.weights.pDps >= profile.weights.eDps) {
-      return { essenceName: 'Essence of Abrasion / Battle', targetDesc: 'Physical / Attack damage' };
+    if (item.isCasterWeapon) {
+      return item.itemClass.toLowerCase() === 'sceptres' && profile.damageStyle === 'minion'
+        ? { essenceName: 'Essence of Command', targetDesc: 'Minion stats' }
+        : { essenceName: 'Essence of Sorcery', targetDesc: 'Spell Damage' };
     }
-    return { essenceName: 'Essence of Electricity / Flames / Ice / Abrasion', targetDesc: 'Elemental or Physical attack damage' };
+    if (profile.weights.pDps >= profile.weights.eDps) {
+      return { essenceName: 'Essence of Abrasion', targetDesc: 'Physical weapon damage' };
+    }
+    return { essenceName: 'Essence of Flames / Ice / Electricity', targetDesc: 'Elemental weapon damage' };
   }
 
-  if (item.slot === 'boots') {
-    return { essenceName: 'Essence of Haste', targetDesc: 'Movement Speed' };
-  }
-
-  if (priorities.needFireRes) return { essenceName: 'Essence of Insulation / Flames', targetDesc: 'Fire Resistance' };
-  if (priorities.needColdRes) return { essenceName: 'Essence of Thawing / Ice', targetDesc: 'Cold Resistance' };
-  if (priorities.needLightningRes) return { essenceName: 'Essence of Grounding / Electricity', targetDesc: 'Lightning Resistance' };
-
-  if (profile.defenseStyle === 'energy_shield') {
-    return { essenceName: 'Essence of Enhancement / Body', targetDesc: 'Energy Shield or Life' };
-  }
-  return { essenceName: 'Essence of the Body / Resistance Essence', targetDesc: 'Maximum Life or Resistances' };
+  if (priorities.needFireRes) return { essenceName: 'Essence of Insulation', targetDesc: 'Fire Resistance' };
+  if (priorities.needColdRes) return { essenceName: 'Essence of Thawing', targetDesc: 'Cold Resistance' };
+  if (priorities.needLightningRes) return { essenceName: 'Essence of Grounding', targetDesc: 'Lightning Resistance' };
+  return { essenceName: 'Essence of the Body', targetDesc: 'Maximum Life' };
 }
 
 function getRuneSuggestionDetail(
@@ -242,7 +237,7 @@ function getRuneSuggestionDetail(
       return 'Socket Soul Cores or Spell/Mana runes suited to your caster skills.';
     }
     if (profile.weights.pDps >= profile.weights.eDps) {
-      return 'Socket Iron Runes (+16–25% Physical Damage each) for an immediate, zero-RNG weapon DPS boost.';
+      return 'Socket Iron Runes (more Physical Damage) for an immediate weapon DPS boost with no risk.';
     }
     return 'Socket Elemental Runes (Storm / Glacial / Desert) or Iron Runes for an instant weapon DPS jump.';
   }
@@ -375,16 +370,45 @@ export function buildCraftPlan(
     };
   }
 
-  if (item.corrupted) {
+  if (evaluation.assessment === 'unsupported') {
     return {
       status: 'locked',
-      statusLabel: 'Corrupted (Locked)',
-      headline: 'Corrupted items cannot be modified further.',
-      reasoning:
-        evaluation.score >= 58
-          ? `Still strong as-is (Grade ${evaluation.grade} · ${evaluation.score}/100) — equip or stash it.`
-          : `Final result is weak (Grade ${evaluation.grade} · ${evaluation.score}/100) — safe to move on.`,
+      statusLabel: 'Not Gear',
+      headline: 'Nothing to craft — GearMaster only tracks gear crafts.',
+      reasoning: evaluation.summary,
       suggestions: [],
+      targetStats,
+      maxSocketsForBase,
+      economyTier,
+    };
+  }
+
+  if (item.corrupted || item.mirrored || item.sanctified) {
+    const beats = comparison?.verdict === 'Strong Upgrade' || comparison?.verdict === 'Upgrade';
+    // Runes can still go into a corrupted item's empty sockets; mirrored/sanctified are fully fixed.
+    const socketable = item.corrupted && !item.mirrored && !item.sanctified && stats.emptySockets > 0;
+    const label = item.mirrored ? 'Mirrored' : item.sanctified ? 'Sanctified' : 'Corrupted';
+    return {
+      status: 'locked',
+      statusLabel: `${label} (Locked)`,
+      headline: socketable
+        ? 'Corrupted — no more orbs. Empty rune sockets can still be filled.'
+        : `${label} — can't be changed.`,
+      reasoning: beats
+        ? `Can't be improved, but it already beats ${comparison!.equipped.item.name}. Equip it.`
+        : "Can't be improved — judge it as it is.",
+      suggestions: socketable
+        ? [
+            {
+              id: 'socket_runes_corrupted',
+              label: `Fill ${stats.emptySockets} Empty Rune Socket${stats.emptySockets > 1 ? 's' : ''}`,
+              currency: 'Runes / Soul Cores',
+              role: 'recommended',
+              costTier: 'cheap',
+              detail: getRuneSuggestionDetail(item, profile, priorities),
+            },
+          ]
+        : [],
       targetStats,
       maxSocketsForBase,
       economyTier,
@@ -538,34 +562,25 @@ export function buildCraftPlan(
   };
 
   // --- STAGE 1: NORMAL (WHITE) BASE ---
+  // Essences cannot be used on Normal items: Transmutation is the only start.
   if (item.rarity === 'Normal') {
-    if (!isFlaskOrCharm && !isJewel) {
-      suggestions.push({
-        id: 'essence_normal',
-        label: `Targeted Upgrade → Magic (${essenceHint.targetDesc})`,
-        currency: essenceHint.essenceName,
-        role: 'recommended',
-        costTier: economyTier === 'early' ? 'moderate' : 'cheap',
-        detail: `Upgrades Normal → Magic while guaranteeing a ${essenceHint.targetDesc} modifier.`,
-      });
-    }
     suggestions.push({
       id: 'transmute',
       label: 'Upgrade Normal → Magic (Random 1st Mod)',
       currency: 'Orb of Transmutation',
-      role: isFlaskOrCharm || isJewel ? 'recommended' : 'fallback',
+      role: 'recommended',
       costTier: 'cheap',
-      detail:
-        isFlaskOrCharm || isJewel
-          ? 'Cheap first roll — check the mod before spending an Augmentation.'
-          : "Don't have a matching Essence? Transmutation Orbs are abundant and cheap for fishing a strong 1st mod.",
+      detail: 'Cheap first roll — check the mod before spending an Augmentation.',
     });
+    const onLevel = itemEffectiveLvl >= charLvl - 8;
 
     return {
       status: 'keep_going',
       statusLabel: 'Step 1 — Start Base',
-      headline: `Good ${item.baseType} base — roll it to Magic first.`,
-      reasoning: `Look for ${targetStats.slice(0, 2).join(' or ')} on the first roll. If it whiffs completely, you only spent 1 cheap orb and can move on.`,
+      headline: onLevel
+        ? `Good ${item.baseType} base — roll it to Magic first.`
+        : `${item.baseType} — roll it to Magic only if you have nothing better.`,
+      reasoning: `Look for ${targetStats.slice(0, 2).join(' or ')} on the first roll. If it misses, you only spent 1 cheap orb.`,
       suggestions,
       targetStats,
       maxSocketsForBase,
@@ -584,8 +599,7 @@ export function buildCraftPlan(
         highImpactCount >= 1 ||
         evaluation.score >= 30 ||
         (item.slot === 'boots' && stats.movementSpeed >= 10) ||
-        (evaluation.relevantSkillLevels ?? 0) >= 1 ||
-        economyTier === 'early';
+        (evaluation.relevantSkillLevels ?? 0) >= 1;
 
       if (!singleModWorthAug) {
         suggestions.push({
@@ -664,7 +678,7 @@ export function buildCraftPlan(
       (evaluation.relevantSkillLevels ?? 0) >= 2 ||
       (item.slot === 'boots' && stats.movementSpeed >= 15) ||
       (item.isWeapon && !item.isCasterWeapon && evaluation.score >= 42) ||
-      beatsEquipped;
+      (beatsEquipped && evaluation.score >= 40);
 
     if (!hasCoreMagicHook) {
       return {
@@ -792,10 +806,10 @@ export function buildCraftPlan(
 
     return {
       status: 'stop_abandon',
-      statusLabel: 'Stop — Bricked / Full',
+      statusLabel: 'Stop — Full of Weak Mods',
       headline: `All affix slots are full at ${evaluation.score}/100 — don't sink more currency here.`,
       reasoning:
-        'Too many low-impact rolls filled up the item. Keep looking for a cleaner base (or check if Keep for Trade / Alts flagged it for another build).',
+        'Low-impact rolls filled the item. Keep looking for a better base, or check whether another build wants it.',
       suggestions,
       targetStats,
       maxSocketsForBase,
@@ -806,12 +820,12 @@ export function buildCraftPlan(
   // 3b. Rare with Open Affix Slots (1–3 open on gear, 1 open on Jewel)
   const stalledAfterBadRolls =
     recentDeadRolls >= 2 && evaluation.score < 64 && !beatsEquipped;
-  const weakRareNotWorthExalt =
-    evaluation.score < (economyTier === 'early' ? 56 : 46) &&
-    highImpactCount < 2 &&
-    !beatsEquipped;
+  // An Exalt needs a B-grade item (52+) as it is, or a real, uncapped win over what's equipped.
+  const weakRareNotWorthExalt = evaluation.score < 52 && !beatsEquipped;
+  // Boots without Movement Speed stay capped at B; only an open prefix could still roll it.
+  const noSpeedBoots = item.slot === 'boots' && stats.movementSpeed <= 0;
 
-  if (stalledAfterBadRolls || weakRareNotWorthExalt) {
+  if (stalledAfterBadRolls || weakRareNotWorthExalt || (noSpeedBoots && stats.openPrefixes === 0)) {
     if (stats.emptySockets > 0 && (beatsEquipped || evaluation.score >= 42)) {
       suggestions.push({
         id: 'rune_salvage',
@@ -837,12 +851,14 @@ export function buildCraftPlan(
       status: 'stop_abandon',
       statusLabel: 'Stop — Save Exalts',
       headline: stalledAfterBadRolls
-        ? `Hit ${recentDeadRolls} dead rolls in a row — stop burning Exalted Orbs.`
-        : `Too weak (${evaluation.score}/100) to justify an Exalted Orb.`,
+        ? `${recentDeadRolls} missed rolls in a row — stop spending Exalted Orbs.`
+        : noSpeedBoots && !weakRareNotWorthExalt
+          ? 'No Movement Speed and no open prefix — an Exalt can never fix these boots.'
+          : `Too weak (${evaluation.score}/100) to justify an Exalted Orb.`,
       reasoning:
         stalledAfterBadRolls
-          ? 'Sunk-cost trap! Continuing to Exalt a stalled Rare rarely rescues it compared to starting fresh on a better drop.'
-          : 'Exalted Orbs are better saved for Rare items that already rolled 2+ strong stats for your build or for trading.',
+          ? 'More Exalts rarely rescue a stalled Rare; a fresh, better drop is the cheaper path.'
+          : 'Save Exalted Orbs for Rares that already rolled strong stats for your build, or for trading.',
       suggestions,
       targetStats,
       maxSocketsForBase,
@@ -852,7 +868,7 @@ export function buildCraftPlan(
 
   // Borderline Rare after 1 dead roll OR early-campaign Exalt conservation
   const earlyExaltConserve =
-    economyTier === 'early' && evaluation.score < 66 && !beatsEquipped;
+    (economyTier === 'early' && evaluation.score < 66 && !beatsEquipped) || noSpeedBoots;
   const justWhiffedOne = recentDeadRolls === 1 && evaluation.score < 68;
 
   if (earlyExaltConserve || justWhiffedOne) {
@@ -869,13 +885,15 @@ export function buildCraftPlan(
 
     suggestions.push({
       id: 'exalt_cautious',
-      label: `Optional: Slam 1 Exalted Orb (${openAffixes} open slot${openAffixes > 1 ? 's' : ''})`,
+      label: `Optional: Use 1 Exalted Orb (${openAffixes} open slot${openAffixes > 1 ? 's' : ''})`,
       currency: 'Exalted Orb',
       role: stats.emptySockets > 0 ? 'fallback' : 'recommended',
       costTier: economyTier === 'early' ? 'expensive' : 'moderate',
-      detail: earlyExaltConserve
-        ? 'In Acts 1–2, Exalted Orbs are rare — only slam if you plan to wear this item for a full Act or more.'
-        : 'Last roll whiffed — try at most 1 more Exalt if you have spares, then stop if it misses again.',
+      detail: noSpeedBoots
+        ? 'Only worth a gamble for Movement Speed in the open prefix.'
+        : earlyExaltConserve
+          ? 'In Acts 1–2, Exalted Orbs are rare — only use one if you plan to wear this item for a full Act or more.'
+          : 'Last roll missed — try at most 1 more Exalt if you have spares, then stop if it misses again.',
     });
 
     if (beatsEquipped || evaluation.score >= 55) {
@@ -891,10 +909,16 @@ export function buildCraftPlan(
 
     return {
       status: 'caution',
-      statusLabel: justWhiffedOne ? 'Caution — Last Roll Whiffed' : 'Caution — Conserve Exalts',
-      headline: justWhiffedOne
-        ? 'Last roll missed — fill sockets or try at most 1 more Exalt.'
-        : 'Usable piece, but think twice before spending early Exalts.',
+      statusLabel: noSpeedBoots
+        ? 'Caution — No Movement Speed'
+        : justWhiffedOne
+          ? 'Caution — Last Roll Missed'
+          : 'Caution — Conserve Exalts',
+      headline: noSpeedBoots
+        ? 'Boots without Movement Speed stay a stopgap — Exalt only to try for it.'
+        : justWhiffedOne
+          ? 'Last roll missed — fill sockets or try at most 1 more Exalt.'
+          : 'Usable piece, but think twice before spending early Exalts.',
       reasoning: earlyExaltConserve
         ? `At Lv.${charLvl}, gear gets replaced quickly. Socket runes first and only Exalt if this slot is holding you back.`
         : `Still has ${openAffixes} open slot(s) and sits at ${evaluation.score}/100, so 1 more Exalt is defensible — but stop if the next roll also whiffs.`,
@@ -908,7 +932,7 @@ export function buildCraftPlan(
   // Strong Rare with open slots — KEEP GOING!
   const affixSummary =
     stats.openPrefixes !== null && stats.openSuffixes !== null
-      ? `${stats.openPrefixes}P / ${stats.openSuffixes}S open`
+      ? `${stats.openPrefixes} open prefix${stats.openPrefixes === 1 ? '' : 'es'}, ${stats.openSuffixes} open suffix${stats.openSuffixes === 1 ? '' : 'es'}`
       : `~${openAffixes} open slot${openAffixes > 1 ? 's' : ''}`;
 
   if (stats.emptySockets > 0 && item.isWeapon) {
@@ -929,7 +953,7 @@ export function buildCraftPlan(
       currency: 'Exalted Orb',
       role: 'recommended',
       costTier: economyTier === 'early' ? 'expensive' : 'moderate',
-      detail: `Strong base (Grade ${evaluation.grade} · ${evaluation.score}/100) with ${affixSummary}. Slam an Exalt and Ctrl+C again to track the result.`,
+      detail: `Strong base (Grade ${evaluation.grade} · ${evaluation.score}/100) with ${affixSummary}. Use an Exalted Orb and Ctrl+C again to track the result.`,
     });
     if (economyTier === 'late' && stats.openPrefixes !== null && stats.openSuffixes !== null) {
       if (stats.openPrefixes > 0 && stats.openSuffixes > 0) {
@@ -962,7 +986,7 @@ export function buildCraftPlan(
     statusLabel: 'Keep Going — Exalt Worthy',
     headline: `Strong Rare (${affixSummary}) — worth an Exalted Orb!`,
     reasoning: beatsEquipped
-      ? `Already beats your equipped item (+${comparison!.scoreDelta} pts) and still has room to grow. Slam an Exalt, then Ctrl+C to re-evaluate.`
+      ? `Already beats your equipped item (+${comparison!.scoreDelta} pts) and still has room to grow. Use an Exalted Orb, then Ctrl+C to re-evaluate.`
       : `Solid core stats (${evaluation.score}/100) with ${affixSummary}. Looking for ${targetStats.slice(0, 2).join(' or ')}.`,
     suggestions,
     targetStats,

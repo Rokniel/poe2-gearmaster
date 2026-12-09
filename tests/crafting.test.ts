@@ -140,6 +140,30 @@ Item Level: 34
 +15% to Fire Resistance
 +12% to Cold Resistance`;
 
+const RARE_STRONG_ELE_BOW = `Item Class: Bows
+Rarity: Rare
+Storm Song
+Dualstring Bow
+--------
+Physical Damage: 24-44
+Critical Hit Chance: 5.00%
+Elemental Damage: 6-98 (augmented)
+Attacks per Second: 1.32 (augmented)
+--------
+Requires: Level 33, 60 Dex
+--------
+Item Level: 35
+--------
+{ Implicit Modifier — Attack }
++1(50)% Surpassing chance to fire an additional Arrow
+--------
+{ Prefix Modifier "Humming" (Tier: 5) — Damage, Elemental, Lightning, Attack }
+Adds 6(4-7) to 98(90-102) Lightning Damage
+{ Suffix Modifier "of Skill" (Tier: 4) — Attack, Speed }
+15(14-16)% increased Attack Speed
+{ Suffix Modifier "of the Volcano" (Tier: 5) — Elemental, Fire, Resistance }
++25(21-25)% to Fire Resistance`;
+
 describe('PoE 2 Crafting Mode Engine', () => {
   const bowProfile = getProfileById('playstyle_ele_bow');
   const prio34 = { ...DEFAULT_PRIORITIES, characterLevel: 34 };
@@ -157,7 +181,8 @@ describe('PoE 2 Crafting Mode Engine', () => {
     const s1 = createCraftStep(p1, evaluateItem(p1, bowProfile, prio34));
     const plan1 = buildCraftPlan([s1], bowProfile, prio34);
     expect(plan1.status).toBe('keep_going');
-    expect(plan1.suggestions.some((s) => s.currency.includes('Essence'))).toBe(true);
+    // Essences upgrade Magic -> Rare only; a Normal base starts with Transmutation.
+    expect(plan1.suggestions.some((s) => s.currency.includes('Essence'))).toBe(false);
     expect(plan1.suggestions.some((s) => s.currency === 'Orb of Transmutation')).toBe(true);
     // Strict PoE 2 accuracy: never recommend PoE 1 orbs
     expect(JSON.stringify(plan1)).not.toMatch(/Alteration|Scouring|Crafting Bench/i);
@@ -178,10 +203,20 @@ describe('PoE 2 Crafting Mode Engine', () => {
 
     const s4 = createCraftStep(p4, evaluateItem(p4, bowProfile, prio34), s3);
     expect(s4.scoreDelta).toBeGreaterThan(0);
+    // The finished Rare grades C for an elemental bow at Lv34: fill its sockets, keep the Exalts.
     const plan4 = buildCraftPlan([s1, s2, s3, s4], bowProfile, prio34);
-    expect(plan4.status).toBe('keep_going');
-    expect(plan4.suggestions.some((s) => s.currency === 'Exalted Orb')).toBe(true);
+    expect(s4.evaluation.grade).toBe('C');
+    expect(plan4.suggestions.some((s) => s.currency === 'Exalted Orb')).toBe(false);
     expect(plan4.suggestions.some((s) => s.currency.includes('Runes'))).toBe(true);
+  });
+
+  it('recommends an Exalted Orb for a Rare that already grades B or better and has open affixes', () => {
+    const bow = parsePoE2Item(RARE_STRONG_ELE_BOW)!;
+    const evaluation = evaluateItem(bow, bowProfile, prio34);
+    const plan = buildCraftPlan([createCraftStep(bow, evaluation)], bowProfile, prio34);
+    expect(['S', 'A', 'B']).toContain(evaluation.grade);
+    expect(plan.status).toBe('keep_going');
+    expect(plan.suggestions[0].currency).toBe('Exalted Orb');
   });
 
   it('tells the player to stop burning Exalted Orbs after two consecutive dead rolls on a weak Rare', () => {
@@ -262,5 +297,42 @@ Item Level: 34
     const corrStep = createCraftStep(corruptedBow, evaluateItem(corruptedBow, bowProfile, prio34));
     const corrPlan = buildCraftPlan([corrStep], bowProfile, prio34);
     expect(corrPlan.status).toBe('locked');
+  });
+});
+
+describe('Crafting advice on items that cannot be changed', () => {
+  const melee = getProfileById('playstyle_phys_melee');
+  const prio = { ...DEFAULT_PRIORITIES, characterLevel: 30 };
+  const helmet = (tail: string) =>
+    parsePoE2Item(`Item Class: Helmets
+Rarity: Rare
+Grim Crown
+Iron Cap
+--------
+Armour: 90
+--------
+Requires: Level 28
+--------
+Sockets: S
+--------
+Item Level: 30
+--------
++60 to maximum Life
++30% to Fire Resistance
+--------
+${tail}`)!;
+
+  it('offers only runes for the empty sockets of a corrupted item', () => {
+    const item = helmet('Corrupted');
+    const plan = buildCraftPlan([createCraftStep(item, evaluateItem(item, melee, prio))], melee, prio);
+    expect(plan.status).toBe('locked');
+    expect(plan.suggestions.map((s) => s.currency)).toEqual(['Runes / Soul Cores']);
+  });
+
+  it('offers nothing for a mirrored item', () => {
+    const item = helmet('Mirrored');
+    const plan = buildCraftPlan([createCraftStep(item, evaluateItem(item, melee, prio))], melee, prio);
+    expect(plan.status).toBe('locked');
+    expect(plan.suggestions).toEqual([]);
   });
 });
