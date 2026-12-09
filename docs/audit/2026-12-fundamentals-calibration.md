@@ -123,8 +123,9 @@ Changed:
   +30–50 Life) and Lifesprig (Life Regeneration after a spell instead of leech on cast); Foxshade and Enfolding
   Dawn values updated.
 
-Passed to the jewel roll-quality follow-up (K7): narrower 1.0 jewel ranges, and crit chance, weapon-specific
-attack speed and weapon-specific crit damage no longer rolling on jewels.
+Jewels (K7): 1.0 narrowed most jewel ranges, so rolls are measured only against the range a Ctrl+Alt+C copy
+shows; crit chance, weapon-specific attack speed and weapon-specific crit damage no longer roll on jewels, but
+jewels made before 1.0 keep them and are graded as they are.
 
 Not modelled, noted for the retune: new 1.0 tiers for body armour Life (T1 +225–250), amulet Spell Damage
 (T1 39–45%), ring elemental damage (T1 35–40%), cast speed on jewellery and caster weapons, quiver mods, and the
