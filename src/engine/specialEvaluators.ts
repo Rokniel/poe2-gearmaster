@@ -1,7 +1,6 @@
 import {
   DerivedStats,
   EvalCallout,
-  Grade,
   ItemEvaluation,
   ModContribution,
   ParsedItem,
@@ -13,18 +12,11 @@ import {
   StatWeights,
 } from '../types/profile';
 import { resolveEffectiveWeights } from './ascendancies';
+import { scoreToGrade } from './grade';
 import { charmRoll, describeRoll, groupJewelAffixes, jewelRoll, rollFactor } from './rollQuality';
 
 function clamp(n: number, min: number, max: number): number {
   return Math.max(min, Math.min(max, n));
-}
-
-function scoreToGrade(score: number): Grade {
-  if (score >= 82) return 'S';
-  if (score >= 68) return 'A';
-  if (score >= 52) return 'B';
-  if (score >= 35) return 'C';
-  return 'D';
 }
 
 /** Requirements the character can't meet yet, as shown on the item ("Lv.40", "60 Dex"). */

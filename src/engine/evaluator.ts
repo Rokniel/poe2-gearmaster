@@ -16,6 +16,7 @@ import {
 } from './calculator';
 import { isShieldClass } from './parser';
 import { resolveEffectiveWeights } from './ascendancies';
+import { scoreToGrade } from './grade';
 import { evaluateCharm, evaluateFlask, evaluateJewel } from './specialEvaluators';
 import { enhanceUniqueEvaluation } from './uniqueEvaluator';
 
@@ -260,14 +261,6 @@ function sumMods(item: ParsedItem, pattern: RegExp): number {
 // ---------------------------------------------------------------------------------------------
 // Grades and verdicts
 // ---------------------------------------------------------------------------------------------
-
-function scoreToGrade(score: number): Grade {
-  if (score >= 82) return 'S';
-  if (score >= 68) return 'A';
-  if (score >= 52) return 'B';
-  if (score >= 35) return 'C';
-  return 'D';
-}
 
 type CraftUpside = 'none' | 'socket' | 'magic' | 'affixes';
 

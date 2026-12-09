@@ -12,6 +12,7 @@ import {
   BuildProfile,
   LevelingPriorities,
 } from '../types/profile';
+import { scoreToGrade } from './grade';
 
 export interface CuratedUniqueEntry {
   name: string;
@@ -95,14 +96,6 @@ const UNIQUE_MECHANIC_PATTERNS: UniqueMechanicPattern[] = [
 
 function clamp(n: number, min: number, max: number): number {
   return Math.max(min, Math.min(max, n));
-}
-
-function scoreToGrade(score: number): Grade {
-  if (score >= 82) return 'S';
-  if (score >= 68) return 'A';
-  if (score >= 52) return 'B';
-  if (score >= 35) return 'C';
-  return 'D';
 }
 
 export function findCuratedUnique(name: string): CuratedUniqueEntry | undefined {
