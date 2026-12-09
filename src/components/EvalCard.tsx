@@ -1,12 +1,14 @@
 import React from 'react';
 import {
   AlertTriangle,
+  Coins,
   ExternalLink,
   Flame,
   Hammer,
   Shield,
   Sparkles,
   Swords,
+  Users,
   CheckCircle2,
   XCircle,
 } from 'lucide-react';
@@ -60,8 +62,18 @@ interface EvalCardProps {
 }
 
 export const EvalCard: React.FC<EvalCardProps> = ({ evaluation, compact = false }) => {
-  const { item, stats, score, grade, verdict, levelBenchmarkLabel, callouts, modContributions, craftingAdvice } =
-    evaluation;
+  const {
+    item,
+    stats,
+    score,
+    grade,
+    verdict,
+    levelBenchmarkLabel,
+    callouts,
+    modContributions,
+    craftingAdvice,
+    keepForOthers,
+  } = evaluation;
 
   const lookupTerm = item.rarity === 'Unique' ? item.name : item.baseType;
   const wikiUrl = `https://www.poe2wiki.net/wiki/${encodeURIComponent(lookupTerm.replace(/\s+/g, '_'))}`;
@@ -134,6 +146,51 @@ export const EvalCard: React.FC<EvalCardProps> = ({ evaluation, compact = false 
           </div>
         )}
       </div>
+
+      {/* Keep for Trade / Alts Highlight Banner */}
+      {keepForOthers && (
+        <div className="rounded-lg border border-cyan-400/50 bg-cyan-950/35 px-3 py-2 space-y-1.5 shadow-[0_0_18px_rgba(34,211,238,0.12)]">
+          <div className="flex items-start gap-2">
+            {keepForOthers.kind === 'alt_upgrade' ? (
+              <Users className="w-4 h-4 text-cyan-300 shrink-0 mt-0.5" />
+            ) : (
+              <Coins className="w-4 h-4 text-cyan-300 shrink-0 mt-0.5" />
+            )}
+            <div className="min-w-0 flex-1">
+              <div className="text-xs font-bold text-cyan-200 leading-snug">
+                {keepForOthers.headline}
+              </div>
+              <p className="text-[11px] text-cyan-100/85 leading-snug mt-0.5">
+                {keepForOthers.detail}
+              </p>
+            </div>
+          </div>
+
+          {(keepForOthers.altMatches.length > 0 || keepForOthers.archetypeMatches.length > 0) && (
+            <div className="flex flex-wrap gap-1 pl-6">
+              {keepForOthers.altMatches.map((alt) => (
+                <span
+                  key={alt.characterId}
+                  className="rounded border border-cyan-400/40 bg-cyan-500/20 px-1.5 py-0.5 text-[10px] font-semibold text-cyan-100"
+                >
+                  Alt: {alt.characterName} ({alt.grade} · {alt.score})
+                  {alt.upgradeDelta !== undefined && alt.upgradeDelta > 0
+                    ? ` +${alt.upgradeDelta}`
+                    : ''}
+                </span>
+              ))}
+              {keepForOthers.archetypeMatches.map((m) => (
+                <span
+                  key={m.profileId}
+                  className="rounded border border-stone-700 bg-stone-900/85 px-1.5 py-0.5 text-[10px] font-medium text-cyan-200/90"
+                >
+                  {m.grade} · {m.score} {m.profileName}
+                </span>
+              ))}
+            </div>
+          )}
+        </div>
+      )}
 
       {/* Key Derived Metrics Grid */}
       <div className="grid grid-cols-2 sm:grid-cols-3 gap-1.5">

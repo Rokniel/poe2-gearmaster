@@ -179,6 +179,33 @@ export interface ModContribution {
   score: number;
 }
 
+export interface AltMatch {
+  characterId: string;
+  characterName: string;
+  characterLevel: number;
+  profileName: string;
+  score: number;
+  grade: Grade;
+  upgradeDelta?: number; // score delta vs alt's equipped item if pinned
+  reason: string;
+}
+
+export interface ArchetypeMatch {
+  profileId: string;
+  profileName: string;
+  score: number;
+  grade: Grade;
+  reason: string;
+}
+
+export interface KeepForOthersRecommendation {
+  kind: 'alt_upgrade' | 'trade_or_alt';
+  headline: string;
+  detail: string;
+  altMatches: AltMatch[];
+  archetypeMatches: ArchetypeMatch[];
+}
+
 export interface ItemEvaluation {
   item: ParsedItem;
   stats: DerivedStats;
@@ -192,6 +219,7 @@ export interface ItemEvaluation {
   callouts: EvalCallout[];
   modContributions: ModContribution[];
   craftingAdvice: string[];
+  keepForOthers?: KeepForOthersRecommendation;
 }
 
 export interface StatDelta {

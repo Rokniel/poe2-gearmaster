@@ -19,6 +19,7 @@ import {
 } from './engine/profiles';
 import { evaluateItem } from './engine/evaluator';
 import { compareEvaluations } from './engine/comparator';
+import { attachKeepForOthers } from './engine/crossBuild';
 import {
   applyEquippedItem,
   getSlotShortLabel,
@@ -236,17 +237,32 @@ export default function App() {
     setTimeout(() => setToast((curr) => (curr === msg ? null : curr)), 2600);
   }, []);
 
-  // Re-evaluate live whenever item, profile, ascendancy, overrides, or priorities change
+  // Re-evaluate live whenever item, profile, ascendancy, overrides, characters, or priorities change
   const evaluation = useMemo(() => {
     if (!currentItem) return null;
-    return evaluateItem(
+    const base = evaluateItem(
       currentItem,
       profile,
       priorities,
       activeCharacter.ascendancy,
       ascendancyOverrides
     );
-  }, [currentItem, profile, priorities, activeCharacter.ascendancy, ascendancyOverrides]);
+    return attachKeepForOthers(base, {
+      activeCharacterId: activeCharacter.id,
+      characters,
+      customProfiles,
+      ascendancyOverrides,
+    });
+  }, [
+    currentItem,
+    profile,
+    priorities,
+    activeCharacter.id,
+    activeCharacter.ascendancy,
+    characters,
+    customProfiles,
+    ascendancyOverrides,
+  ]);
 
   const comparisonSlotInfo = useMemo(() => {
     if (!evaluation) return { selectedKey: null, availableKeys: [] as EquippedSlotKey[] };
@@ -355,13 +371,19 @@ export default function App() {
 
       setCurrentItem(parsed);
       setCompareSlotOverride(null);
-      const ev = evaluateItem(
+      const baseEv = evaluateItem(
         parsed,
         profile,
         priorities,
         activeCharacter.ascendancy,
         ascendancyOverrides
       );
+      const ev = attachKeepForOthers(baseEv, {
+        activeCharacterId: activeCharacter.id,
+        characters,
+        customProfiles,
+        ascendancyOverrides,
+      });
       setHistory((prev) =>
         [ev, ...prev.filter((h) => h.item.rawText !== parsed.rawText)].slice(0, 15)
       );
@@ -372,7 +394,10 @@ export default function App() {
       pinItemToEquipped,
       profile,
       priorities,
+      activeCharacter.id,
       activeCharacter.ascendancy,
+      characters,
+      customProfiles,
       ascendancyOverrides,
       showToast,
     ]

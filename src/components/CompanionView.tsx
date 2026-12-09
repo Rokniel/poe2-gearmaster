@@ -855,8 +855,15 @@ export const CompanionView: React.FC<CompanionViewProps> = ({
                     className="w-full flex items-center justify-between gap-2 rounded-md border border-stone-800 bg-stone-900/60 hover:border-stone-700 px-2.5 py-2 text-left transition"
                   >
                     <div className="min-w-0">
-                      <div className="text-xs font-medium text-stone-200 truncate">
-                        {h.item.name}
+                      <div className="flex items-center gap-1.5">
+                        <span className="text-xs font-medium text-stone-200 truncate">
+                          {h.item.name}
+                        </span>
+                        {h.keepForOthers && (
+                          <span className="shrink-0 rounded bg-cyan-500/20 border border-cyan-400/40 px-1 py-0 text-[9px] font-semibold text-cyan-200">
+                            {h.keepForOthers.kind === 'alt_upgrade' ? 'Alt' : 'Trade/Alt'}
+                          </span>
+                        )}
                       </div>
                       <div className="text-[10px] text-stone-400 truncate">{h.summary}</div>
                     </div>
