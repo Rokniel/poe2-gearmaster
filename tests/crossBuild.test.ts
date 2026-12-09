@@ -58,17 +58,32 @@ describe('Keep for Trade / Alts Cross-Build Engine', () => {
     });
 
     expect(enhanced.grade).toBe('D'); // honest for Warrior
-    expect(enhanced.verdict).toContain('Keep for Trade / Alts');
-    expect(enhanced.verdict).not.toContain('Safe to Vendor');
+    // Required level 26 is a leveling piece: the action comes from the keep result.
+    expect(enhanced.verdict).toBe('Wrong Weapon Type — Stash for an Alt');
+    expect(enhanced.keepForOthers?.headline).toContain('Good for an Alt');
     expect(enhanced.keepForOthers?.kind).toBe('trade_or_alt');
     expect(enhanced.keepForOthers?.archetypeMatches[0].profileId).toBe('playstyle_minion_army');
   });
 
   it('highlights a saved Alt character with exact upgrade delta over their equipped slot', () => {
     const rareWandRaw = SAMPLE_ITEMS.find((s) => s.id === 'wand_mediocre_rare')!.rawText;
-    const magicWandRaw = SAMPLE_ITEMS.find((s) => s.id === 'wand_secret_gem_magic')!.rawText;
     const rareWand = parsePoE2Item(rareWandRaw)!;
-    const magicWand = parsePoE2Item(magicWandRaw)!;
+    // A full leveling wand for her: +2 levels, cast speed and spell damage.
+    const magicWand = parsePoE2Item(`Item Class: Wands
+Rarity: Rare
+Storm Twig
+Attuned Wand
+--------
+Requires: Level 22, 42 Int
+--------
+Item Level: 25
+--------
+{ Prefix Modifier "Archmage's" (Tier: 2) — Caster, Gem }
++2 to Level of all Lightning Spell Skills
+{ Prefix Modifier "Mage's" (Tier: 6) — Damage, Caster }
+45% increased Spell Damage
+{ Suffix Modifier "of Alacrity" (Tier: 2) — Caster, Speed }
+19% increased Cast Speed`)!;
 
     const bowChar: CharacterLoadout = {
       id: 'char-bow',
@@ -135,7 +150,7 @@ describe('Keep for Trade / Alts Cross-Build Engine', () => {
     });
 
     expect(enhanced.keepForOthers).toBeUndefined();
-    expect(enhanced.verdict).toContain('Safe to Vendor');
+    expect(enhanced.verdict).toBe('Wrong Weapon Type for This Playstyle');
   });
 
   it('does not add noisy Trade/Alt banners when the item is already A/S-tier for your active build', () => {
@@ -194,6 +209,6 @@ Item Level: 34
     expect(enhanced.keepForOthers).toBeDefined();
     expect(enhanced.keepForOthers!.kind).toBe('trade_or_alt');
     expect(enhanced.keepForOthers!.archetypeMatches.some((m) => m.profileId === 'playstyle_phys_melee')).toBe(true);
-    expect(enhanced.verdict).toBe('Not for Your Build — Keep for Trade / Alts');
+    expect(enhanced.verdict).toBe('Wrong Weapon Type — Stash for an Alt');
   });
 });

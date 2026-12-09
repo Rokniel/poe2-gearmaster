@@ -402,7 +402,8 @@ export const OverlayView: React.FC<OverlayViewProps> = ({
       <div className="flex items-center justify-between gap-2 border-t border-stone-800/90 bg-stone-950/85 px-3 py-2 text-[11px]">
         <div className="flex items-center gap-1.5">
           {evaluation &&
-          (evaluation.item.slot === 'jewel' ||
+          (evaluation.assessment ||
+            evaluation.item.slot === 'jewel' ||
             evaluation.item.slot === 'flask' ||
             evaluation.item.slot === 'charm' ||
             evaluation.item.slot === 'other') ? (

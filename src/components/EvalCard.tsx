@@ -21,6 +21,7 @@ const GRADE_STYLES: Record<Grade, string> = {
   B: 'bg-sky-500/20 text-sky-300 border-sky-400/50',
   C: 'bg-stone-700/60 text-stone-300 border-stone-500/50',
   D: 'bg-rose-950/60 text-rose-300 border-rose-500/40',
+  '—': 'bg-stone-800/60 text-stone-400 border-stone-600/50',
 };
 
 const RARITY_TEXT: Record<ItemRarity, string> = {

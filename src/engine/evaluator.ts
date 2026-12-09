@@ -7,13 +7,14 @@ import {
   ParsedItem,
   SkillElement,
 } from '../types/item';
-import { AscendancyOverrideMap, BuildProfile, LevelingPriorities } from '../types/profile';
+import { AscendancyOverrideMap, BuildProfile, LevelingPriorities, StatWeights } from '../types/profile';
 import {
   calculateDerivedStats,
   parseSkillLevelMod,
   resolveSkillLevels,
   SkillCapability,
 } from './calculator';
+import { isShieldClass } from './parser';
 import { resolveEffectiveWeights } from './ascendancies';
 import { evaluateCharm, evaluateFlask, evaluateJewel } from './specialEvaluators';
 import { enhanceUniqueEvaluation } from './uniqueEvaluator';
@@ -22,17 +23,36 @@ function clamp(n: number, min: number, max: number): number {
   return Math.max(min, Math.min(max, n));
 }
 
+/** Piecewise-linear lookup; holds the end values outside the anchor range. */
+function interpolate(level: number, anchors: ReadonlyArray<readonly [number, number]>): number {
+  if (level <= anchors[0][0]) return anchors[0][1];
+  for (let i = 1; i < anchors.length; i++) {
+    const [l1, v1] = anchors[i];
+    if (level <= l1) {
+      const [l0, v0] = anchors[i - 1];
+      return v0 + ((v1 - v0) * (level - l0)) / (l1 - l0);
+    }
+  }
+  return anchors[anchors.length - 1][1];
+}
+
+/** Normalises 1.0's singular class names to the plural used in profiles. */
+function normalizeClass(itemClass: string): string {
+  const c = itemClass.trim().toLowerCase();
+  return c === 'quarterstaff' ? 'quarterstaves' : c;
+}
+
 const TWO_HAND_WEAPON_SET = new Set([
   'two hand swords',
   'two hand axes',
   'two hand maces',
   'quarterstaves',
-  'quarterstaff',
   'warstaves',
   'bows',
   'crossbows',
   'staves',
   'talismans',
+  'traps',
 ]);
 
 export interface CompatibilityCheck {
@@ -42,50 +62,47 @@ export interface CompatibilityCheck {
 }
 
 /**
- * Determines whether a weapon or offhand is actually usable by the build's skills/preferred weapons.
- * In PoE 2, active skills are strictly weapon-locked (e.g. Bow skills cannot fire with a Two Hand Mace).
+ * Whether a weapon or offhand can be used by the playstyle's skills. Legality comes only from the
+ * profile's preferred weapons: a profile with none accepts every weapon.
  */
 export function isItemCompatibleWithProfile(
   item: ParsedItem,
   profile: BuildProfile
 ): CompatibilityCheck {
-  const icl = item.itemClass.toLowerCase();
-  const preferred = profile.preferredWeapons;
+  const icl = normalizeClass(item.itemClass);
+  const preferred = profile.preferredWeapons.map((pw) => normalizeClass(pw));
+  if (preferred.length === 0) return { compatible: true };
 
-  if (item.isWeapon && preferred.length > 0) {
-    const matchesPreferred = preferred.some((pw) => {
-      const pwl = pw.toLowerCase();
-      return (
-        pwl === icl ||
-        (pwl === 'quarterstaves' && icl === 'warstaves') ||
-        (pwl === 'warstaves' && icl === 'quarterstaves')
-      );
-    });
+  if (item.isWeapon) {
+    const matchesPreferred = preferred.some(
+      (pw) =>
+        pw === icl ||
+        (pw === 'quarterstaves' && icl === 'warstaves') ||
+        (pw === 'warstaves' && icl === 'quarterstaves')
+    );
     if (!matchesPreferred) {
       return {
         compatible: false,
-        shortTitle: `Incompatible Weapon (${item.itemClass})`,
-        reason: `${profile.name} skills require ${preferred.join(' / ')} — equipping ${item.itemClass} would break your build.`,
+        shortTitle: 'Wrong Weapon Type for This Playstyle',
+        reason: `${item.itemClass} don't fit ${profile.name}, which uses ${profile.preferredWeapons.join(' / ')}.`,
       };
     }
   }
 
-  if (item.slot === 'offhand' && preferred.length > 0) {
-    if (icl === 'quivers' && !preferred.some((pw) => pw.toLowerCase() === 'bows')) {
+  if (item.slot === 'offhand') {
+    if (icl === 'quivers' && !preferred.includes('bows')) {
       return {
         compatible: false,
-        shortTitle: 'Incompatible Offhand (Quivers)',
-        reason: `Quivers only work with Bows — ${profile.name} uses ${preferred.join(' / ')}.`,
+        shortTitle: 'Wrong Offhand for This Playstyle',
+        reason: `Quivers only work with Bows, which ${profile.name} doesn't use.`,
       };
     }
-    if (
-      (icl === 'shields' || icl === 'bucklers' || icl === 'focuses' || icl === 'foci') &&
-      preferred.every((pw) => TWO_HAND_WEAPON_SET.has(pw.toLowerCase()))
-    ) {
+    const isShieldOrFocus = isShieldClass(icl) || icl === 'focuses' || icl === 'foci';
+    if (isShieldOrFocus && preferred.every((pw) => TWO_HAND_WEAPON_SET.has(pw))) {
       return {
         compatible: false,
-        shortTitle: `Incompatible Offhand (${item.itemClass})`,
-        reason: `${item.itemClass} cannot be equipped alongside two-handed ${preferred.join(' / ')}.`,
+        shortTitle: 'Wrong Offhand for This Playstyle',
+        reason: `${item.itemClass} can't be used beside ${profile.name}'s two-handed weapons.`,
       };
     }
   }
@@ -111,47 +128,59 @@ export function getUnmetRequirementLabels(req: ParsedItem['requirements']): stri
   return out.concat(getUnmetAttributeLabels(req));
 }
 
-/**
- * Expected "good leveling" DPS benchmark for a weapon at a given level.
- * Calibrated for PoE 2 campaign progression (Acts 1–6 / Cruel / Early Maps).
- * Note: Bows pair with a Quiver (which adds flat damage & attack speed), so Bow
- * standalone DPS is calibrated at ~1.0x rather than slow pure-2H melee's 1.42x.
- */
-function expectedWeaponDps(level: number, isTwoHanded: boolean, itemClass?: string): number {
-  const lvl = clamp(level, 1, 80);
-  // Calibrated to real PoE 2 campaign drops (Acts 1–6 / Early Maps):
-  // 1H / Bow curve: ~26 DPS at lv7, ~75 at lv24, ~102 at lv32, ~210 at lv60, ~275 at lv75
-  // 2H Melee / Crossbow (1.38x): ~36 at lv7, ~103 at lv24, ~145 at lv33, ~290 at lv60, ~380 at lv75
-  const oneHandBase = 12 + lvl * 1.2 + Math.pow(lvl, 1.43) * 0.36;
-  if (itemClass && itemClass.toLowerCase() === 'bows') {
-    return oneHandBase * 1.0;
-  }
-  return isTwoHanded ? oneHandBase * 1.38 : oneHandBase;
+// ---------------------------------------------------------------------------------------------
+// Level benchmarks. Provisional for 1.0: calibrated on 0.x base tables (see docs/audit).
+// ---------------------------------------------------------------------------------------------
+
+type WeaponFamily = 'one_hand' | 'dagger' | 'two_hand' | 'quarterstaff' | 'bow' | 'crossbow';
+
+const BENCH_LEVELS = [1, 10, 25, 40, 55, 70, 80] as const;
+const DPS_ANCHORS: Record<WeaponFamily, readonly number[]> = {
+  one_hand: [16, 42, 76, 125, 185, 253, 300],
+  dagger: [15, 34, 65, 112, 162, 210, 255],
+  two_hand: [21, 50, 91, 157, 243, 327, 390],
+  quarterstaff: [18, 39, 86, 145, 219, 292, 350],
+  bow: [12, 29, 67, 113, 175, 218, 265],
+  crossbow: [20, 54, 86, 164, 230, 322, 385], // burst DPS: reload is not modelled
+};
+
+function weaponFamily(item: ParsedItem): WeaponFamily {
+  const c = normalizeClass(item.itemClass);
+  if (c === 'daggers') return 'dagger';
+  if (c === 'quarterstaves' || c === 'warstaves') return 'quarterstaff';
+  if (c === 'bows') return 'bow';
+  if (c === 'crossbows') return 'crossbow';
+  return item.isTwoHanded ? 'two_hand' : 'one_hand';
 }
 
-/**
- * Expected "good leveling" flat life roll on an armour/jewellery slot at a given level.
- */
-function expectedLifeForLevel(level: number, slot: ParsedItem['slot']): number {
-  const lvl = clamp(level, 1, 80);
-  const base = 18 + lvl * 1.35;
-  if (slot === 'body') return base * 1.35;
-  if (slot === 'belt' || slot === 'helmet') return base * 1.1;
-  if (slot === 'ring' || slot === 'amulet') return base * 0.9;
-  return base;
+/** Displayed DPS of a typical good weapon of this family at this level. */
+export function expectedWeaponDps(level: number, family: WeaponFamily): number {
+  const values = DPS_ANCHORS[family];
+  return interpolate(clamp(level, 1, 80), BENCH_LEVELS.map((l, i) => [l, values[i]] as const));
 }
 
-/**
- * Expected "good leveling" total elemental resistance on a non-weapon piece.
- */
-function expectedResForLevel(level: number): number {
-  const lvl = clamp(level, 1, 80);
-  return 16 + lvl * 0.85; // ~28% at lvl 15, ~50% at lvl 40, ~72% at lvl 65
-}
+const LIFE_BUDGET: ReadonlyArray<readonly [number, number]> = [
+  [1, 15], [10, 24], [25, 48], [40, 75], [55, 105], [70, 130], [80, 145],
+];
+const SINGLE_RES_BUDGET: ReadonlyArray<readonly [number, number]> = [
+  [1, 8], [10, 10], [25, 18], [40, 23], [55, 28], [70, 33], [80, 38],
+];
+const QUIVER_FLAT: ReadonlyArray<readonly [number, number]> = [
+  [10, 6], [25, 9], [40, 12], [55, 16], [70, 20],
+];
+const QUIVER_BOW_DMG: ReadonlyArray<readonly [number, number]> = [
+  [10, 17], [25, 23], [40, 32], [55, 35], [70, 40],
+];
+const BOOT_SPEED_POINTS: ReadonlyArray<readonly [number, number]> = [
+  [0, 0], [10, 14], [15, 18], [20, 22], [25, 40], [30, 52],
+];
+/** Skill levels a good leveling caster weapon carries at this level. */
+const CASTER_LEVEL_REF: ReadonlyArray<readonly [number, number]> = [
+  [1, 1], [10, 1], [25, 2], [40, 2], [55, 3], [70, 3],
+];
+/** Boots without Movement Speed never grade above B. */
+const NO_SPEED_BOOTS_CAP = 67;
 
-/**
- * Expected base armour/evasion/ES for an armour piece by level.
- */
 function expectedDefenseForLevel(level: number, slot: ParsedItem['slot']): number {
   const lvl = clamp(level, 1, 80);
   const bodyRef = 55 + lvl * 7.5 + Math.pow(lvl, 1.35) * 1.2;
@@ -160,6 +189,10 @@ function expectedDefenseForLevel(level: number, slot: ParsedItem['slot']): numbe
   if (slot === 'helmet') return bodyRef * 0.5;
   return bodyRef * 0.4;
 }
+
+// ---------------------------------------------------------------------------------------------
+// Skill focus
+// ---------------------------------------------------------------------------------------------
 
 /** The kinds of skill a playstyle uses, and the elements its skills deal. */
 export function getSkillFocus(profile: BuildProfile): {
@@ -211,6 +244,23 @@ function modMatchesSkillTags(modText: string, profile: BuildProfile): boolean {
   return resolveSkillLevels([mod], capabilities, elements) > 0;
 }
 
+function usesProjectiles(profile: BuildProfile): boolean {
+  return profile.skillTags.length === 0 || profile.skillTags.includes('projectile');
+}
+
+function sumMods(item: ParsedItem, pattern: RegExp): number {
+  let total = 0;
+  for (const mod of item.mods) {
+    const m = mod.text.match(pattern);
+    if (m) total += Number(m[1]);
+  }
+  return total;
+}
+
+// ---------------------------------------------------------------------------------------------
+// Grades and verdicts
+// ---------------------------------------------------------------------------------------------
+
 function scoreToGrade(score: number): Grade {
   if (score >= 82) return 'S';
   if (score >= 68) return 'A';
@@ -219,631 +269,736 @@ function scoreToGrade(score: number): Grade {
   return 'D';
 }
 
-function gradeToVerdict(grade: Grade, hasCraftUpside: boolean): string {
+type CraftUpside = 'none' | 'socket' | 'magic' | 'affixes';
+
+function gradeToVerdict(grade: Grade, upside: CraftUpside): string {
+  const hasUpside = upside !== 'none';
   switch (grade) {
     case 'S':
-      return 'Exceptional Leveling Item — Equip & Keep';
+      return hasUpside ? 'Exceptional — Equip, Then Finish It' : 'Exceptional — Equip and Keep';
     case 'A':
-      return 'Strong Piece — Likely Upgrade';
+      return hasUpside ? 'Strong — Worth Finishing' : 'Strong — Likely Upgrade';
     case 'B':
-      return hasCraftUpside
-        ? 'Solid Base with Strong Craft Potential'
-        : 'Usable — Check Against Equipped';
+      if (upside === 'socket') return 'Solid — Fill the Socket';
+      return hasUpside ? 'Solid — Worth a Cheap Craft' : 'Solid — Usable Now';
     case 'C':
-      return hasCraftUpside
-        ? 'Mediocre As-Is, Worth Crafting Only If Desperate'
-        : 'Below Average — Mostly Filler';
-    case 'D':
-      return 'Weak for Your Build — Safe to Vendor / Disenchant';
+      return hasUpside ? 'Middling — Cheap Crafts Only' : 'Stopgap — Replace When You Can';
+    default:
+      return hasUpside ? 'Weak As-Is — Cheap Gamble Only' : 'Weak for This Build — Vendor';
   }
 }
+
+/** The level an item is judged against: the character's, or the item's requirement if higher. */
+export function benchmarkLevelFor(item: ParsedItem, characterLevel: number): number {
+  return clamp(Math.max(characterLevel, item.requirements.level || 1), 1, 80);
+}
+
+/**
+ * One level for both sides of a comparison, so identical stats compare equal even when one item
+ * needs a higher level.
+ */
+export function comparisonLevel(a: ParsedItem, b: ParsedItem, characterLevel: number): number {
+  return Math.max(benchmarkLevelFor(a, characterLevel), benchmarkLevelFor(b, characterLevel));
+}
+
+export interface EvaluateOptions {
+  /** Benchmark at this level instead of benchmarkLevelFor(item, characterLevel). */
+  benchmarkLevel?: number;
+}
+
+/** Unidentified items and non-gear get no grade, verdict, craft plan or keep advice. */
+function ungradedEvaluation(
+  item: ParsedItem,
+  stats: DerivedStats,
+  profile: BuildProfile,
+  assessment: 'unidentified' | 'unsupported'
+): ItemEvaluation {
+  const unidentified = assessment === 'unidentified';
+  return {
+    item,
+    stats,
+    profileId: profile.id,
+    profileName: profile.name,
+    score: 0,
+    grade: '—',
+    assessment,
+    verdict: unidentified ? 'Unidentified — Identify First' : 'Not Gear — Nothing to Grade',
+    summary: unidentified
+      ? 'Identify it, then copy it again.'
+      : `${item.itemClass} isn't scored. GearMaster grades weapons, armour, jewellery, flasks, charms and jewels.`,
+    levelBenchmarkLabel: '',
+    benchmarkLevel: 0,
+    callouts: [],
+    modContributions: [],
+    craftingAdvice: [],
+  };
+}
+
+// ---------------------------------------------------------------------------------------------
+// Scorers
+// ---------------------------------------------------------------------------------------------
+
+interface ScorerContext {
+  item: ParsedItem;
+  stats: DerivedStats;
+  profile: BuildProfile;
+  priorities: LevelingPriorities;
+  w: StatWeights;
+  level: number;
+  relevantLevels: number;
+  callouts: EvalCallout[];
+}
+
+interface ScorerResult {
+  score: number;
+  benchmarkLabel: string;
+}
+
+/** Wands, staves and sceptres: skill levels, spell or minion damage, cast speed, Spirit. */
+function scoreCasterWeapon(ctx: ScorerContext): ScorerResult {
+  const { item, stats, profile, w, level, relevantLevels } = ctx;
+  const isStaff = item.isTwoHanded;
+  const levelRef = interpolate(level, CASTER_LEVEL_REF) + (isStaff ? 1 : 0);
+  const minionBuild = profile.damageStyle === 'minion';
+
+  let score: number;
+  if (minionBuild) {
+    // A level-25 +2 / 100 Spirit sceptre lands at 52 (B); increased Spirit above a base's 100
+    // pays for another minion type, so it counts up to 150.
+    const spiritPts = 20 * Math.min(1.5, stats.flatSpirit / 100) * w.spirit;
+    const levelPts = Math.min(32, (32 * relevantLevels) / levelRef) * w.plusSkillLevels;
+    const minionRef = 40 + level * 0.9;
+    const dmgPts = Math.min(24, (24 * stats.minionDamagePct) / minionRef) * w.minionDamage;
+    const extraPts = Math.min(8, stats.minionSpeedPct * 0.4 + stats.minionLifePct * 0.2);
+    score = spiritPts + levelPts + dmgPts + extraPts;
+  } else {
+    // Weights are normalised so the playstyle's strongest caster stat counts in full.
+    const norm = Math.max(w.spellDamage, w.plusSkillLevels, w.castSpeed, 0.01);
+    // Typical good increased spell damage at this level (one strong prefix early, two later).
+    const dmgRef = isStaff ? 40 + level * 1.7 : 25 + level * 1.1;
+    const incDmg = stats.spellDamagePct + stats.elementalDamagePct * 0.75;
+    // 1.0 "more" prefix values are not final: provisional reference, kept separate from increased.
+    const moreRef = (isStaff ? 20 : 12) + level * 0.25;
+    const dmgPts =
+      Math.min(40, (34 * incDmg) / dmgRef + (34 * stats.moreSpellDamagePct) / moreRef) * (w.spellDamage / norm);
+    const levelPts = Math.min(32, (24 * relevantLevels) / levelRef) * (w.plusSkillLevels / norm);
+    const castPts = Math.min(16, (12 * stats.castSpeedPct) / 22) * (w.castSpeed / norm);
+    const critPts = Math.min(8, ((stats.critChancePct + stats.critBonusPct) / 60) * 8 * w.crit);
+    const manaPts = Math.min(6, (stats.totalMana / (40 + level * 1.5)) * 6 * w.mana);
+    const spiritPts = stats.flatSpirit > 0 ? Math.min(10, (stats.flatSpirit / 100) * 10 * w.spirit) : 0;
+    score = dmgPts + levelPts + castPts + critPts + manaPts + spiritPts;
+  }
+
+  return { score, benchmarkLabel: `Caster/minion weapon at Lv.${level}` };
+}
+
+/** Throw-only traps have no DPS line: cooldown recovery, trap levels, speed and crit. */
+function scoreTrap(ctx: ScorerContext): ScorerResult {
+  const { item, w, relevantLevels } = ctx;
+  const cdr = sumMods(item, /(\d+)%\s+increased Cooldown Recovery Rate/i);
+  const speed = sumMods(item, /(\d+)%\s+increased (?:Trap Throwing|Attack) Speed/i);
+  const critBase = item.properties.critChance ?? 0;
+  const score =
+    25 +
+    Math.min(20, cdr) +
+    Math.min(32, 16 * relevantLevels) +
+    Math.min(15, speed * 0.75) +
+    Math.min(10, Math.max(0, critBase - 5) * 1.6 * w.crit);
+  return { score, benchmarkLabel: `Trap utility at Lv.${ctx.level}` };
+}
+
+function scoreAttackWeapon(ctx: ScorerContext): ScorerResult & { dpsRatio: number; expectedDps: number } {
+  const { item, stats, profile, w, level, relevantLevels } = ctx;
+  const family = weaponFamily(item);
+  const expectedDps = expectedWeaponDps(level, family);
+  const weightedDps =
+    stats.pDps * Math.max(0.2, w.pDps) + stats.eDps * Math.max(0.2, w.eDps) + stats.cDps * Math.max(0.15, w.cDps);
+  // Normalise against the primary weight so pure phys and hybrid builds score fairly.
+  const effectiveDps = weightedDps / Math.max(w.pDps, w.eDps, 0.8);
+  const dpsRatio = effectiveDps / expectedDps;
+
+  // 1.0x the benchmark is 64 points, capped at 82.
+  const dpsScore = clamp(dpsRatio * 64, 0, 82);
+  const lvlBonus = Math.min(24, relevantLevels * 7.5 * w.plusSkillLevels);
+  const speedBonus = Math.min(7, (stats.attackSpeedPct / 20) * 6 * w.attackSpeed);
+  // Displayed weapon crit counts once (DPS above does not include crit).
+  const displayedCrit = item.properties.critChance ?? 0;
+  const critBonus =
+    Math.min(10, Math.max(0, displayedCrit - 5) * 1.6 * w.crit) +
+    Math.min(6, (stats.critChancePct + stats.critBonusPct) * 0.1 * w.crit);
+  const leechBonus = Math.min(5, stats.leechPct * 1.2 * w.leechAndSustain);
+  const arrowBonus = family === 'bow' && usesProjectiles(profile) ? Math.min(14, stats.extraArrows * 11) : 0;
+  const ailmentBonus = Math.min(10, stats.ailmentDamagePct * 0.18 * Math.max(w.pDps, w.cDps));
+  const trapBonus = Math.min(14, stats.trapAndCooldownPct * 0.25);
+
+  const score =
+    dpsScore + lvlBonus + speedBonus + critBonus + arrowBonus + ailmentBonus + trapBonus + leechBonus;
+
+  if (arrowBonus >= 10) {
+    ctx.callouts.push({
+      severity: 'good',
+      title: `Extra Arrows (+${Math.round(stats.extraArrows * 100) / 100} per attack)`,
+      detail: 'Extra arrows multiply clear speed and single-target overlap on Bow builds.',
+    });
+  }
+  if (displayedCrit >= 9 && w.crit >= 0.5 && item.rarity !== 'Unique') {
+    ctx.callouts.push({
+      severity: 'good',
+      title: `High Crit Weapon (${displayedCrit.toFixed(1)}%)`,
+      detail: 'High base weapon crit is valuable now that the passive tree offers less crit.',
+    });
+  }
+  if (dpsRatio >= 1.25) {
+    ctx.callouts.push({
+      severity: 'gem',
+      title: `High DPS for Lv.${level}`,
+      detail: `${stats.totalDps} DPS vs ~${Math.round(expectedDps)} typical at this level.`,
+    });
+  } else if (dpsRatio < 0.65 && item.rarity === 'Rare') {
+    ctx.callouts.push({
+      severity: 'trap',
+      title: 'Lots of Mods, Low Weapon DPS',
+      detail: `Only ${stats.totalDps} DPS vs ~${Math.round(expectedDps)} typical at Lv.${level}.`,
+    });
+  }
+
+  const burst = family === 'crossbow' ? ' burst' : '';
+  return {
+    score,
+    dpsRatio,
+    expectedDps,
+    benchmarkLabel: `${stats.totalDps}${burst} DPS vs ~${Math.round(expectedDps)} typical (Lv.${level})`,
+  };
+}
+
+/** Armour, jewellery and offhands: life, resistances, defences, slot specials, offence. */
+function scoreDefensive(
+  ctx: ScorerContext,
+  ascMod: ReturnType<typeof resolveEffectiveWeights>['modifier'],
+  isCasterProfile: boolean
+): ScorerResult & { noSpeedBoots: boolean } {
+  const { item, stats, profile, priorities, w, level, relevantLevels, callouts } = ctx;
+  const isQuiver = normalizeClass(item.itemClass) === 'quivers';
+  const isBoots = item.slot === 'boots';
+  const survMult = priorities.prioritizeSurvivability ? 1.2 : 1.0;
+
+  // Life and resistances against per-level budgets; boots weigh them at 0.72.
+  const lifeBudget = interpolate(level, LIFE_BUDGET) * (item.slot === 'ring' || item.slot === 'amulet' ? 0.8 : 1);
+  const resBudget = interpolate(level, SINGLE_RES_BUDGET);
+  const effectiveLife =
+    stats.totalLife + (ascMod?.bodyEsAsLife && item.slot === 'body' ? item.properties.energyShield : 0);
+
+  const fireW = (priorities.needFireRes ? 1.65 : 1.0) * (ascMod?.fireResMultiplier ?? 1.0);
+  const coldW = priorities.needColdRes ? 1.65 : 1.0;
+  const lightW = priorities.needLightningRes ? 1.65 : 1.0;
+  const chaosW = (priorities.needChaosRes ? 1.8 : ascMod?.highlightChaosRes ? 1.5 : 0.8) * w.chaosRes;
+  const weightedRes =
+    stats.fireRes * fireW + stats.coldRes * coldW + stats.lightningRes * lightW + stats.chaosRes * chaosW;
+
+  const neutralMult = isBoots ? 0.72 : 1.0;
+  const lifeScore = Math.min(32, (29 * effectiveLife) / lifeBudget) * w.life * survMult * neutralMult;
+  const resScore = Math.min(45, (20 * weightedRes) / resBudget) * w.elementalRes * survMult * neutralMult;
+
+  // Base defences: 12 points for a contemporary base of the slot (cap 16), plus shield block.
+  let defScore = 0;
+  if (item.isArmour) {
+    const weightedDef =
+      item.properties.armour * w.armour +
+      item.properties.evasion * w.evasion +
+      item.properties.energyShield * 2.2 * w.energyShield;
+    const maxDefWeight = Math.max(w.armour, w.evasion, w.energyShield, 0.5);
+    defScore = Math.min(16, (weightedDef / maxDefWeight / expectedDefenseForLevel(level, item.slot)) * 12);
+    if (stats.blockChance >= 20) defScore += Math.min(12, (stats.blockChance / 35) * 10);
+  }
+
+  let slotBonus = 0;
+  const noSpeedBoots = isBoots && stats.movementSpeed <= 0;
+  if (isBoots) {
+    const msMult = w.movementSpeed * (priorities.prioritizeMovementSpeed ? 1.2 : 1.0);
+    slotBonus += interpolate(stats.movementSpeed, BOOT_SPEED_POINTS) * msMult;
+    if (stats.movementSpeed >= 25) {
+      callouts.push({
+        severity: 'gem',
+        title: `Fast Boots (${stats.movementSpeed}% Movement Speed)`,
+        detail: 'High movement speed dramatically speeds up campaign clearing and dodging.',
+      });
+    } else if (noSpeedBoots) {
+      callouts.push({
+        severity: 'trap',
+        title: 'No Movement Speed on Boots',
+        detail: 'Boots without Movement Speed feel sluggish — wear them only if you badly need the life or resistances.',
+      });
+    }
+  }
+
+  if ((item.slot === 'amulet' || item.slot === 'helmet' || item.slot === 'offhand') && !isQuiver) {
+    if (relevantLevels > 0) {
+      slotBonus += Math.min(28, relevantLevels * 15 * w.plusSkillLevels);
+      callouts.push({
+        severity: 'gem',
+        title: `+${relevantLevels} Skill Levels on ${item.itemClass}`,
+        detail: 'Skill levels outside your main weapon are rare and a big damage boost.',
+      });
+    }
+  }
+
+  if (stats.flatSpirit > 0) {
+    slotBonus += Math.min(22, (stats.flatSpirit / 35) * 14 * w.spirit);
+    if (stats.flatSpirit >= 30) {
+      callouts.push({
+        severity: 'good',
+        title: `+${stats.flatSpirit} Spirit`,
+        detail: 'Extra Spirit unlocks another aura, minion or persistent buff.',
+      });
+    }
+  }
+
+  if (item.slot === 'belt' && (item.properties.charmSlots ?? 0) > 1) {
+    slotBonus += Math.min(6, ((item.properties.charmSlots ?? 1) - 1) * 3);
+  }
+
+  const attackWeight = Math.max(w.pDps, w.eDps, w.cDps);
+  const ailmentScore = Math.min(14, stats.ailmentDamagePct * 0.25 * Math.max(w.cDps, w.pDps, w.spellDamage * 0.6));
+  const casterScore =
+    Math.min(18, stats.spellDamagePct * 0.25 * w.spellDamage + stats.elementalDamagePct * 0.25 * Math.max(w.spellDamage, w.eDps * 0.5)) +
+    Math.min(14, stats.moreSpellDamagePct * 0.5 * w.spellDamage) +
+    Math.min(12, stats.castSpeedPct * 0.7 * w.castSpeed);
+  const minionScore = Math.min(10, (stats.minionDamagePct * 0.25 + stats.minionSpeedPct * 0.3) * w.minionDamage);
+  const critScore = Math.min(12, (stats.critChancePct + stats.critBonusPct) * 0.22 * w.crit);
+
+  let offDmgScore: number;
+  if (isQuiver) {
+    // Quivers: flat and bow damage against per-level references, expected arrows counted once.
+    const flatRef = interpolate(level, QUIVER_FLAT);
+    const bowRef = interpolate(level, QUIVER_BOW_DMG);
+    const projectileLevels = resolveSkillLevels(stats.skillLevelMods, [{ delivery: 'attack', projectile: true }], getSkillFocus(profile).elements);
+    offDmgScore =
+      (Math.min(45, (38 * stats.flatAddedAttackDmg) / flatRef) +
+        Math.min(26, (24 * stats.bowAndProjDamagePct) / bowRef) +
+        Math.min(6, (6 * stats.accuracy) / (20 + level)) +
+        Math.min(20, 14 * projectileLevels) +
+        Math.min(12, 0.8 * stats.attackSpeedPct) +
+        Math.min(14, 11 * stats.extraArrows)) *
+        (attackWeight / Math.max(attackWeight, 0.8)) +
+      critScore +
+      ailmentScore;
+    if (stats.flatAddedAttackDmg >= flatRef * 0.8) {
+      callouts.push({
+        severity: 'good',
+        title: `Strong Flat Attack Quiver (+${stats.flatAddedAttackDmg} per hit)`,
+        detail: 'Flat attack damage on a quiver scales with every bow attack.',
+      });
+    }
+  } else {
+    // Gloves, rings and amulets roll smaller flat attack damage than weapons.
+    const smallSlot = item.slot === 'gloves' || item.slot === 'ring' || item.slot === 'amulet';
+    const flatAttackBench = (4 + level * 0.45) * (smallSlot ? 0.6 : 1);
+    const flatAttackScore =
+      !isCasterProfile && stats.flatAddedAttackDmg > 0
+        ? Math.min(30, (stats.flatAddedAttackDmg / flatAttackBench) * 22 * attackWeight)
+        : 0;
+    const projScore =
+      !isCasterProfile && usesProjectiles(profile) ? Math.min(24, stats.bowAndProjDamagePct * 0.48 * attackWeight) : 0;
+    const attackDmgScore = !isCasterProfile ? Math.min(12, stats.attackDamagePct * 0.3 * attackWeight) : 0;
+    const accuracyScore = !isCasterProfile ? Math.min(6, (stats.accuracy / (80 + level * 6)) * 5) : 0;
+    offDmgScore =
+      flatAttackScore +
+      projScore +
+      attackDmgScore +
+      accuracyScore +
+      ailmentScore +
+      Math.min(14, stats.trapAndCooldownPct * 0.28) +
+      casterScore +
+      Math.min(14, stats.attackSpeedPct * 0.75 * w.attackSpeed) +
+      minionScore +
+      critScore;
+  }
+
+  const attrCap = ascMod?.highlightAttributes ? 15 : 8;
+  const attrScore = Math.min(attrCap, (stats.totalAttributes / 30) * (ascMod?.highlightAttributes ? 10 : 6) * w.attributes);
+  const manaScore = Math.min(
+    ascMod?.highlightMana ? 12 : 6,
+    ((stats.totalMana / (40 + level * 1.5)) * 6 + stats.manaRegenPct * 0.1) * w.mana
+  );
+  const sustainScore = Math.min(
+    8,
+    (stats.lifeRegen * 0.35 + stats.lifeOnKill * 0.25 + stats.manaRegenPct * 0.12 + stats.leechPct * 1.5) * w.leechAndSustain
+  );
+
+  const score = lifeScore + resScore + defScore + slotBonus + offDmgScore + attrScore + manaScore + sustainScore;
+
+  if (ascMod) {
+    if (ascMod.fireResMultiplier && stats.fireRes >= 20) {
+      callouts.push({
+        severity: 'good',
+        title: `${ascMod.ascendancy} Synergy (+${stats.fireRes}% Fire Res)`,
+        detail: `Fire Resistance is weighted ${ascMod.fireResMultiplier}× for your ascendancy.`,
+      });
+    }
+    if (ascMod.highlightNormalBody && item.slot === 'body' && item.rarity === 'Normal') {
+      callouts.push({
+        severity: 'craft',
+        title: `${ascMod.ascendancy} — Normal Body Base`,
+        detail: 'Eligible for your ascendancy’s normal body armour traits.',
+      });
+    }
+    if (ascMod.bodyEsAsLife && item.slot === 'body' && item.properties.energyShield >= 45) {
+      callouts.push({
+        severity: 'gem',
+        title: `${ascMod.ascendancy} Synergy (+${item.properties.energyShield} Body ES → Life)`,
+        detail: 'Energy Shield on your Body Armour counts toward your effective Life.',
+      });
+    }
+    if (ascMod.highlightChaosRes && stats.chaosRes >= 15) {
+      callouts.push({
+        severity: 'good',
+        title: `${ascMod.ascendancy} (+${stats.chaosRes}% Chaos Res)`,
+        detail: 'Chaos Resistance is a high-value defensive layer for your ascendancy.',
+      });
+    }
+    if (ascMod.highlightMana && (stats.totalMana >= 40 || stats.manaRegenPct >= 30)) {
+      callouts.push({
+        severity: 'good',
+        title: `${ascMod.ascendancy} Mana Scaling`,
+        detail: 'Mana and Mana Regeneration support your ascendancy’s scaling.',
+      });
+    }
+    if (ascMod.highlightAttributes && stats.totalAttributes >= 25) {
+      callouts.push({
+        severity: 'good',
+        title: `${ascMod.ascendancy} Attribute Value (+${stats.totalAttributes} Attributes)`,
+        detail: 'Attributes are prioritised for your ascendancy.',
+      });
+    }
+    if (ascMod.highlightSpirit && stats.flatSpirit >= 25) {
+      callouts.push({
+        severity: 'good',
+        title: `${ascMod.ascendancy} Spirit Value (+${stats.flatSpirit} Spirit)`,
+        detail: 'Extra Spirit unlocks stronger reservations, minions or companions.',
+      });
+    }
+  }
+
+  if (stats.totalElementalRes >= resBudget * 3) {
+    callouts.push({
+      severity: 'good',
+      title: `High Resistances (${stats.totalElementalRes}% total)`,
+      detail: 'Covers several resistances at once, freeing your other gear for damage.',
+    });
+  }
+
+  return { score, noSpeedBoots, benchmarkLabel: `Benchmarked for Lv.${level}` };
+}
+
+// ---------------------------------------------------------------------------------------------
+// Per-mod breakdown labels
+// ---------------------------------------------------------------------------------------------
+
+function describeMod(
+  text: string,
+  item: ParsedItem,
+  profile: BuildProfile,
+  w: StatWeights,
+  isCasterProfile: boolean
+): Pick<ModContribution, 'impact' | 'reason' | 'score'> {
+  const t = text.toLowerCase();
+  const attackW = Math.max(w.pDps, w.eDps, w.cDps);
+  const wantsProj = usesProjectiles(profile) && !isCasterProfile;
+
+  if (/^(?:your\s+)?minions?\b|^allies in your presence\b|^companions?\b/.test(t)) {
+    if (t.includes('to level of all')) {
+      const relevant = modMatchesSkillTags(text, profile);
+      return relevant
+        ? { impact: 'high', reason: 'Skill levels for your minions', score: 25 }
+        : { impact: 'low', reason: 'Only helps minion builds', score: 0 };
+    }
+    return w.minionDamage >= 0.5
+      ? { impact: 'high', reason: 'Buffs your minions and allies', score: 16 }
+      : { impact: 'low', reason: 'Buffs minions/allies, not you', score: 0 };
+  }
+  if (t.includes('to level of all')) {
+    const relevant = modMatchesSkillTags(text, profile);
+    return relevant
+      ? { impact: 'high', reason: 'Skill levels for your main skills', score: 25 }
+      : { impact: 'low', reason: 'Levels skills your build does not use', score: 2 };
+  }
+  if (/\breduced\b|^-\d|\bless\b/.test(t) && !t.includes('reduced charges used') && !t.includes('cooldown')) {
+    return { impact: 'low', reason: 'Drawback', score: 0 };
+  }
+  if (t.includes('movement speed')) return { impact: 'high', reason: 'Top-priority leveling stat', score: 20 };
+  if (t.includes('to maximum life')) return { impact: 'high', reason: 'Core survivability pool', score: 16 };
+  if (t.includes('resistance')) return { impact: 'high', reason: 'Helps reach resistance caps', score: 15 };
+  if (t.includes('spirit')) {
+    return w.spirit >= 0.6
+      ? { impact: 'high', reason: 'Unlocks extra persistent buffs or minions', score: 20 }
+      : { impact: 'medium', reason: 'Unlocks extra persistent buffs', score: 10 };
+  }
+  if (t.includes('gain') && t.includes('as extra')) {
+    return { impact: 'high', reason: 'Extra damage of another type — very strong', score: 18 };
+  }
+  if (t.includes('adds') && t.includes('damage to attacks')) {
+    return attackW >= 0.5 && !isCasterProfile
+      ? { impact: 'high', reason: 'Flat damage for every attack', score: 18 }
+      : { impact: 'low', reason: 'Attack-only flat damage', score: 1 };
+  }
+  if (t.includes('additional arrow') || t.includes('additional projectile')) {
+    return wantsProj
+      ? { impact: 'high', reason: 'Extra projectiles multiply clear and hit coverage', score: 18 }
+      : { impact: 'low', reason: 'Projectile mod your build does not use', score: 1 };
+  }
+  if (/bow skills|projectile speed|projectile damage|chain|pierce|fork/.test(t)) {
+    return wantsProj
+      ? { impact: 'high', reason: 'Scales bow and projectile attacks', score: 16 }
+      : { impact: 'low', reason: 'Projectile mod your build does not use', score: 1 };
+  }
+  if (t.includes('trap') || t.includes('cooldown recovery')) {
+    return { impact: 'medium', reason: 'Scales traps and cooldown skills', score: 12 };
+  }
+  if (/poison|bleed|ailment|ignite/.test(t)) {
+    return w.cDps >= 0.5 || w.pDps >= 0.6
+      ? { impact: 'medium', reason: 'Boosts damage over time from ailments', score: 11 }
+      : { impact: 'low', reason: 'Ailment damage your build barely uses', score: 3 };
+  }
+  if (t.includes('more') && /spell|fire|cold|lightning|chaos|elemental/.test(t) && t.includes('damage')) {
+    return w.spellDamage >= 0.5
+      ? { impact: 'high', reason: 'Multiplies spell damage', score: 20 }
+      : { impact: 'low', reason: 'Not used by attack builds', score: 1 };
+  }
+  if (t.includes('increased spell damage') || t.includes('cast speed')) {
+    return w.spellDamage >= 0.5 || w.castSpeed >= 0.5
+      ? { impact: 'high', reason: 'Core caster damage', score: 16 }
+      : { impact: 'low', reason: 'Not used by attack builds', score: 1 };
+  }
+  if (t.includes('with attacks') || t.includes('attack damage')) {
+    return attackW >= 0.5 && !isCasterProfile
+      ? { impact: 'medium', reason: 'Scales attack damage', score: 10 }
+      : { impact: 'low', reason: 'Attack-only damage', score: 1 };
+  }
+  if (t.includes('physical damage')) {
+    const local = item.isWeapon;
+    return w.pDps >= 0.6
+      ? { impact: 'high', reason: local ? 'Raises this weapon’s physical damage' : 'Scales physical damage', score: 18 }
+      : { impact: 'low', reason: 'Low value for non-physical builds', score: 2 };
+  }
+  if (/(fire|cold|lightning) damage/.test(t)) {
+    if (item.isWeapon && !item.isCasterWeapon && t.includes('adds')) {
+      return w.eDps >= 0.5
+        ? { impact: 'high', reason: 'Raises this weapon’s elemental damage', score: 16 }
+        : { impact: 'medium', reason: 'Adds weapon damage', score: 8 };
+    }
+    return w.eDps >= 0.5 || w.spellDamage >= 0.5
+      ? { impact: 'medium', reason: 'Scales elemental damage', score: 10 }
+      : { impact: 'low', reason: 'Elemental damage your build barely uses', score: 2 };
+  }
+  if (t.includes('chaos damage')) {
+    return w.cDps >= 0.5 || profile.damageStyle === 'dot_chaos'
+      ? { impact: 'high', reason: 'Scales chaos damage', score: 14 }
+      : { impact: 'low', reason: 'Chaos damage your build barely uses', score: 2 };
+  }
+  if (t.includes('attack speed')) {
+    return w.attackSpeed >= 0.5
+      ? { impact: 'high', reason: 'More attacks per second', score: 14 }
+      : { impact: 'low', reason: 'Little value for casters', score: 1 };
+  }
+  if (t.includes('critical')) {
+    return w.crit >= 0.5
+      ? { impact: 'medium', reason: 'Scales critical hits', score: 10 }
+      : { impact: 'low', reason: 'Crit your build barely uses', score: 3 };
+  }
+  if (/armour|evasion|energy shield/.test(t)) {
+    const relevant =
+      (t.includes('armour') && w.armour >= 0.5) ||
+      (t.includes('evasion') && w.evasion >= 0.5) ||
+      (t.includes('energy shield') && w.energyShield >= 0.5);
+    return relevant
+      ? { impact: 'medium', reason: 'Defences of your type', score: 9 }
+      : { impact: 'low', reason: 'Defence type your build does not stack', score: 3 };
+  }
+  if (t.includes('maximum mana') || t.includes('mana regeneration')) {
+    return w.mana >= 0.5
+      ? { impact: 'medium', reason: 'Mana for your skills', score: 8 }
+      : { impact: 'low', reason: 'Some mana sustain', score: 3 };
+  }
+  if (/strength|dexterity|intelligence|all attributes/.test(t)) {
+    return { impact: 'medium', reason: 'Helps meet gem and gear requirements', score: 7 };
+  }
+  if (t.includes('rarity of items')) return { impact: 'medium', reason: 'Finds better loot', score: 6 };
+  if (/stun|armour break|area of effect/.test(t)) {
+    return { impact: 'low', reason: 'Situational utility', score: 3 };
+  }
+  if (t.includes('light radius') || t.includes('thorns')) {
+    return { impact: 'low', reason: 'Filler modifier', score: 0 };
+  }
+  return { impact: 'neutral', reason: 'Situational / minor utility', score: 0 };
+}
+
+// ---------------------------------------------------------------------------------------------
+// Entry point
+// ---------------------------------------------------------------------------------------------
 
 export function evaluateItem(
   item: ParsedItem,
   profile: BuildProfile,
   priorities: LevelingPriorities,
   ascendancy?: string,
-  ascendancyOverrides?: AscendancyOverrideMap
+  ascendancyOverrides?: AscendancyOverrideMap,
+  options: EvaluateOptions = {}
 ): ItemEvaluation {
   const stats = calculateDerivedStats(item);
+  if (!item.isGradable) return ungradedEvaluation(item, stats, profile, 'unsupported');
+  if (item.unidentified) return ungradedEvaluation(item, stats, profile, 'unidentified');
 
-  // Route non-gear standalone item types to their dedicated evaluators
+  const level = options.benchmarkLevel ?? benchmarkLevelFor(item, priorities.characterLevel);
+
   if (item.slot === 'jewel') {
     return evaluateJewel(item, stats, profile, priorities, ascendancy, ascendancyOverrides);
   }
-  if (item.slot === 'flask') {
-    return evaluateFlask(item, stats, profile, priorities);
-  }
-  if (item.slot === 'charm') {
-    return evaluateCharm(item, stats, profile, priorities);
-  }
+  if (item.slot === 'flask') return evaluateFlask(item, stats, profile, priorities);
+  if (item.slot === 'charm') return evaluateCharm(item, stats, profile, priorities);
 
-  const { weights: w, modifier: ascMod } = resolveEffectiveWeights(
-    profile,
-    ascendancy,
-    ascendancyOverrides
-  );
-  const effLevel = clamp(
-    Math.max(item.requirements.level || 1, Math.min(priorities.characterLevel, item.itemLevel || priorities.characterLevel)),
-    1,
-    80
-  );
-
+  const { weights: w, modifier: ascMod } = resolveEffectiveWeights(profile, ascendancy, ascendancyOverrides);
   const callouts: EvalCallout[] = [];
-  const modContributions: ModContribution[] = [];
   const craftingAdvice: string[] = [];
-
   const relevantLevels = getRelevantSkillLevels(stats, profile);
   const compat = isItemCompatibleWithProfile(item, profile);
-  let isIncompatible = !compat.compatible;
-  let incompatibleReason = compat.reason;
+  const isIncompatible = !compat.compatible;
   const isCasterProfile =
-    profile.damageStyle === 'spell_caster' ||
-    profile.damageStyle === 'minion' ||
-    profile.damageStyle === 'dot_chaos';
+    profile.damageStyle === 'spell_caster' || profile.damageStyle === 'minion' || profile.damageStyle === 'dot_chaos';
 
-  let rawScore = 0;
-  let benchmarkLabel = `Benchmarked for Lv.${effLevel}`;
+  const ctx: ScorerContext = { item, stats, profile, priorities, w, level, relevantLevels, callouts };
 
-  // --- 1. WEAPON EVALUATION ---
-  if (item.isWeapon) {
-    if (item.isCasterWeapon || isCasterProfile) {
-      // Evaluate caster / minion weapon by skill levels, spell/ele/minion %, cast speed, spirit
-      const levelCap = item.isTwoHanded ? 4 : 2.5;
-      const lvlScore = Math.min(48, (relevantLevels / levelCap) * 44);
-
-      const dmgPct =
-        profile.damageStyle === 'minion'
-          ? stats.minionDamagePct
-          : stats.spellDamagePct + stats.elementalDamagePct * 0.75;
-      const expectedDmgPct = (item.isTwoHanded ? 85 : 55) + effLevel * 0.9;
-      const dmgScore = Math.min(30, (dmgPct / expectedDmgPct) * 28);
-
-      const speedScore =
-        profile.damageStyle === 'minion'
-          ? Math.min(26, (stats.flatSpirit / (100 + effLevel * 1.2)) * 24)
-          : Math.min(18, (stats.castSpeedPct / 22) * 18);
-
-      const critScore = Math.min(10, ((stats.critChancePct + stats.critBonusPct) / 60) * 10 * w.crit);
-      const manaScore = Math.min(8, (stats.flatMana / (40 + effLevel * 1.5)) * 8);
-
-      rawScore = lvlScore + dmgScore + speedScore + critScore + manaScore;
-
-      // Penalize mismatched weapon type (e.g. Warrior looking at a Wand or Sorceress looking at a 2H Mace)
-      if (!isCasterProfile && item.isCasterWeapon) {
-        rawScore *= 0.25;
-        isIncompatible = true;
-        incompatibleReason =
-          incompatibleReason ??
-          `${item.itemClass} scale spells/minions, not ${profile.name} attacks.`;
-        callouts.push({
-          severity: 'trap',
-          title: compat.shortTitle ?? 'Wrong Weapon Archetype',
-          detail: incompatibleReason,
-        });
-      } else if (isCasterProfile && !item.isCasterWeapon) {
-        rawScore *= 0.25;
-        isIncompatible = true;
-        incompatibleReason =
-          incompatibleReason ??
-          `This ${item.itemClass} scales weapon attacks rather than ${profile.name} spells/minions.`;
-        callouts.push({
-          severity: 'trap',
-          title: compat.shortTitle ?? 'Attack Weapon on Caster/Minion Profile',
-          detail: incompatibleReason,
-        });
-      } else if (!compat.compatible) {
-        rawScore *= 0.25;
-        callouts.push({
-          severity: 'trap',
-          title: compat.shortTitle!,
-          detail: compat.reason!,
-        });
-      }
-
-      if (relevantLevels >= 2 && !isIncompatible) {
-        callouts.push({
-          severity: 'gem',
-          title: `+${relevantLevels} to Relevant Skill Levels`,
-          detail:
-            'Skill levels are the single strongest leveling multiplier in PoE 2 — this alone beats many higher-rarity drops.',
-        });
-      }
-      if (profile.damageStyle === 'minion' && stats.flatSpirit >= 120 && !isIncompatible) {
-        callouts.push({
-          severity: 'gem',
-          title: `High Spirit (${stats.flatSpirit})`,
-          detail: 'More Spirit lets you summon extra minions or run another persistent buff.',
-        });
-      }
-
-      benchmarkLabel = `Caster/Minion weapon @ Lv.${effLevel}`;
-    } else {
-      // Evaluate Attack Weapon by weighted DPS relative to level curve
-      const expectedDps = expectedWeaponDps(effLevel, item.isTwoHanded, item.itemClass);
-      const weightedDps =
-        stats.pDps * Math.max(0.2, w.pDps) +
-        stats.eDps * Math.max(0.2, w.eDps) +
-        stats.cDps * Math.max(0.15, w.cDps);
-
-      // Normalize against max primary weight so pure phys & hybrid builds score fairly
-      const normFactor = Math.max(w.pDps, w.eDps, 0.8);
-      const effectiveDps = weightedDps / normFactor;
-      const dpsRatio = effectiveDps / expectedDps;
-
-      // 1.0x expected leveling DPS -> ~64 points; 1.35x+ -> ~85+ points
-      const dpsScore = clamp(dpsRatio * 64, 0, 82);
-      const lvlBonus = Math.min(24, relevantLevels * 7.5 * w.plusSkillLevels);
-      const speedBonus = Math.min(7, (stats.attackSpeedPct / 20) * 6 * w.attackSpeed);
-      const critBonus = Math.min(8, ((stats.critChancePct + stats.critBonusPct) / 60) * 8 * w.crit);
-      const leechBonus = Math.min(5, stats.leechPct * 1.2 * w.leechAndSustain);
-      const extraArrowBonus =
-        stats.extraArrows > 0 &&
-        (profile.skillTags.length === 0 || profile.skillTags.includes('projectile'))
-          ? Math.min(14, stats.extraArrows * 11)
-          : 0;
-
-      // 1.0 Crit Scarcity: high local weapon base crit is extra valuable now that tree/jewel crit was stripped
-      const localCritBonus =
-        item.properties.critChance && item.properties.critChance >= 9.0 && w.crit >= 0.5
-          ? Math.min(10, (item.properties.critChance - 7.5) * 2.5 * w.crit)
-          : 0;
-      const ailmentBonus = Math.min(10, stats.ailmentDamagePct * 0.18 * Math.max(w.pDps, w.cDps));
-      const trapBonus = Math.min(14, stats.trapAndCooldownPct * 0.25);
-
-      rawScore =
-        dpsScore +
-        lvlBonus +
-        speedBonus +
-        critBonus +
-        localCritBonus +
-        extraArrowBonus +
-        ailmentBonus +
-        trapBonus +
-        leechBonus;
-
-      if (!compat.compatible) {
-        rawScore *= 0.25;
-        callouts.push({
-          severity: 'trap',
-          title: compat.shortTitle!,
-          detail: compat.reason!,
-        });
-      } else {
-        if (relevantLevels >= 2) {
-          callouts.push({
-            severity: 'gem',
-            title: `+${relevantLevels} to Relevant Skill Levels`,
-            detail:
-              'High +Skill Levels on a weapon heavily multiply attack skill damage during leveling.',
-          });
-        }
-
-        if (extraArrowBonus >= 10) {
-          callouts.push({
-            severity: 'good',
-            title: `Additional Arrow Base (+${stats.extraArrows} Arrow)`,
-            detail: 'Extra arrows multiply clear speed and single-target overlap on Bow builds.',
-          });
-        }
-
-        if (localCritBonus >= 4.5 && item.rarity !== 'Unique') {
-          callouts.push({
-            severity: 'good',
-            title: `High Local Crit Weapon (${item.properties.critChance!.toFixed(1)}%)`,
-            detail: 'High base weapon crit is extra valuable in PoE 2 v1.0 after passive-tree crit reductions.',
-          });
-        }
-
-        if (dpsRatio >= 1.25) {
-          callouts.push({
-            severity: 'gem',
-            title: `Crusher DPS for Lv.${effLevel} (${stats.totalDps} DPS)`,
-            detail: `About ${Math.round((dpsRatio - 1) * 100)}% above typical leveling weapons at this level.`,
-          });
-        } else if (dpsRatio < 0.65 && item.rarity === 'Rare') {
-          callouts.push({
-            severity: 'trap',
-            title: 'Shiny Rare, Low Weapon DPS',
-            detail: `Only ${stats.totalDps} DPS vs ~${Math.round(expectedDps)} benchmark at Lv.${effLevel}. Don't be fooled by lots of low-impact lines.`,
-          });
-        }
-      }
-
-      benchmarkLabel = `${stats.totalDps} DPS vs ~${Math.round(expectedDps)} benchmark (Lv.${effLevel})`;
-    }
+  let result: ScorerResult;
+  let noSpeedBoots = false;
+  const isThrowOnlyTrap = normalizeClass(item.itemClass) === 'traps' && stats.totalDps === 0;
+  if (isThrowOnlyTrap) {
+    result = scoreTrap(ctx);
+  } else if (item.isWeapon && item.isCasterWeapon) {
+    result = scoreCasterWeapon(ctx);
+  } else if (item.isWeapon) {
+    result = scoreAttackWeapon(ctx);
   } else {
-    // --- 2. ARMOUR / OFFHAND / JEWELLERY EVALUATION ---
-    const lifeBench = expectedLifeForLevel(effLevel, item.slot);
-    const resBench = expectedResForLevel(effLevel);
-    const defBench = expectedDefenseForLevel(effLevel, item.slot);
-
-    const survMult = priorities.prioritizeSurvivability ? 1.2 : 1.0;
-
-    // Life score (Blood Mage Crimson Power adds Body Armour Energy Shield to effective Life)
-    const effectiveLifePool =
-      stats.totalLife +
-      (ascMod?.bodyEsAsLife && item.slot === 'body' ? item.properties.energyShield : 0);
-    const lifeScore = Math.min(34, (effectiveLifePool / lifeBench) * 24 * w.life * survMult);
-
-    // Weighted resistance score (boosts resistances marked as needed + ascendancy synergies!)
-    const fireW = (priorities.needFireRes ? 1.65 : 1.0) * (ascMod?.fireResMultiplier ?? 1.0);
-    const coldW = priorities.needColdRes ? 1.65 : 1.0;
-    const lightW = priorities.needLightningRes ? 1.65 : 1.0;
-    const chaosW = priorities.needChaosRes ? 1.8 : ascMod?.highlightChaosRes ? 1.5 : 0.8;
-
-    const weightedRes =
-      stats.fireRes * fireW +
-      stats.coldRes * coldW +
-      stats.lightningRes * lightW +
-      stats.chaosRes * chaosW;
-    const resScore = Math.min(34, (weightedRes / resBench) * 24 * w.elementalRes * survMult);
-
-    // Base defense score (Armour / Evasion / ES + Shield/Buckler Block Chance)
-    let defScore = 0;
-    if (item.isArmour) {
-      const weightedDef =
-        item.properties.armour * w.armour +
-        item.properties.evasion * w.evasion +
-        item.properties.energyShield * 2.2 * w.energyShield;
-      const maxDefWeight = Math.max(w.armour, w.evasion, w.energyShield, 0.5);
-      defScore = Math.min(20, (weightedDef / maxDefWeight / defBench) * 16);
-      if (stats.blockChance >= 20) {
-        defScore += Math.min(12, (stats.blockChance / 35) * 10);
-      }
-    }
-
-    // Slot-specific high-leverage stats
-    let slotBonus = 0;
-
-    if (item.slot === 'boots') {
-      const msMult = priorities.prioritizeMovementSpeed ? 1.2 : 0.9;
-      if (stats.movementSpeed >= 25) {
-        slotBonus += 28 * msMult;
-        callouts.push({
-          severity: 'gem',
-          title: `Fast Boots (${stats.movementSpeed}% Movement Speed)`,
-          detail: 'High movement speed dramatically speeds up campaign clearing and boss dodging.',
-        });
-      } else if (stats.movementSpeed >= 15) {
-        slotBonus += 20 * msMult;
-      } else if (stats.movementSpeed >= 10) {
-        slotBonus += 13 * msMult;
-      } else {
-        rawScore -= 14;
-        callouts.push({
-          severity: 'trap',
-          title: 'No Movement Speed on Boots',
-          detail:
-            'Even great defensive boots feel sluggish without Movement Speed — only equip if you desperately need the resists/life.',
-        });
-      }
-    }
-
-    if (item.slot === 'amulet' || item.slot === 'helmet' || item.slot === 'offhand') {
-      if (relevantLevels > 0) {
-        slotBonus += Math.min(28, relevantLevels * 15 * w.plusSkillLevels);
-        callouts.push({
-          severity: 'gem',
-          title: `+${relevantLevels} Skill Levels on ${item.itemClass}`,
-          detail: 'Rare and huge damage multiplier outside of your main weapon slot.',
-        });
-      }
-    }
-
-    if (stats.flatSpirit > 0) {
-      slotBonus += Math.min(22, (stats.flatSpirit / 35) * 14 * w.spirit);
-      if (stats.flatSpirit >= 30) {
-        callouts.push({
-          severity: 'good',
-          title: `+${stats.flatSpirit} Spirit`,
-          detail: 'Extra Spirit on gear unlocks additional aura/minion/meta-gem setups.',
-        });
-      }
-    }
-
-    // Offensive mods on Quivers / Gloves / Rings / Amulets / Focuses
-    const attackWeight = Math.max(w.pDps, w.eDps, w.cDps);
-    const flatAttackBench = 4 + effLevel * 0.45; // ~15 avg flat dmg at Lv.25, ~24 at Lv.45
-    const flatAttackScore =
-      !isCasterProfile && stats.flatAddedAttackDmg > 0
-        ? Math.min(30, (stats.flatAddedAttackDmg / flatAttackBench) * 22 * attackWeight)
-        : 0;
-    const bowProjScore =
-      !isCasterProfile &&
-      (profile.skillTags.length === 0 || profile.skillTags.includes('projectile'))
-        ? Math.min(24, stats.bowAndProjDamagePct * 0.48 * attackWeight)
-        : 0;
-    const ailmentScore = Math.min(
-      14,
-      stats.ailmentDamagePct * 0.25 * Math.max(w.cDps, w.pDps, w.spellDamage * 0.6)
-    );
-    const trapCdScore = Math.min(14, stats.trapAndCooldownPct * 0.28);
-    const accuracyScore = !isCasterProfile ? Math.min(6, (stats.accuracy / (80 + effLevel * 6)) * 5) : 0;
-
-    const isQuiver = item.itemClass.toLowerCase() === 'quivers';
-    const offSlotMult = isQuiver ? 1.35 : 1.0;
-
-    const offDmgScore =
-      (flatAttackScore +
-        bowProjScore +
-        ailmentScore +
-        trapCdScore +
-        accuracyScore +
-        Math.min(18, (stats.spellDamagePct + stats.elementalDamagePct) * 0.25 * Math.max(w.spellDamage, w.eDps * 0.5)) +
-        Math.min(14, stats.attackSpeedPct * 0.75 * w.attackSpeed) +
-        Math.min(12, stats.castSpeedPct * 0.7 * w.castSpeed) +
-        Math.min(10, stats.minionDamagePct * 0.25 * w.minionDamage) +
-        Math.min(12, (stats.critChancePct + stats.critBonusPct) * 0.22 * w.crit)) *
-      offSlotMult;
-
-    if (isQuiver && stats.flatAddedAttackDmg >= flatAttackBench * 0.8) {
-      callouts.push({
-        severity: 'good',
-        title: `Strong Flat Attack Quiver (+${stats.flatAddedAttackDmg} avg dmg/hit)`,
-        detail: 'Flat added attack damage on Quivers directly multiplies with Bow attack speed and skill scaling.',
-      });
-    }
-
-    const attrCap = ascMod?.highlightAttributes ? 15 : 8;
-    const attrScore = Math.min(attrCap, (stats.totalAttributes / 30) * (ascMod?.highlightAttributes ? 10 : 6) * w.attributes);
-    const manaBonus = ascMod?.highlightMana
-      ? Math.min(12, ((stats.flatMana / (40 + effLevel * 1.5)) * 8 + stats.manaRegenPct * 0.1) * w.mana)
-      : 0;
-    const sustainScore = Math.min(
-      8,
-      (stats.lifeRegen * 0.35 + stats.lifeOnKill * 0.25 + stats.manaRegenPct * 0.12 + stats.leechPct * 1.5) *
-        w.leechAndSustain
-    );
-
-    rawScore += lifeScore + resScore + defScore + slotBonus + offDmgScore + attrScore + manaBonus + sustainScore;
-
-    // Ascendancy-specific itemization callouts
-    if (ascMod) {
-      if (ascMod.fireResMultiplier && stats.fireRes >= 20) {
-        callouts.push({
-          severity: 'good',
-          title: `${ascMod.ascendancy} Synergy (+${stats.fireRes}% Fire Res)`,
-          detail: `Fire Resistance is weighted ${ascMod.fireResMultiplier}× for your ascendancy.`,
-        });
-      }
-      if (ascMod.highlightNormalBody && item.slot === 'body' && item.rarity === 'Normal') {
-        callouts.push({
-          severity: 'craft',
-          title: `${ascMod.ascendancy} — Normal Body Base`,
-          detail: 'Eligible for Masterwork / custom normal body armour traits.',
-        });
-      }
-      if (ascMod.bodyEsAsLife && item.slot === 'body' && item.properties.energyShield >= 45) {
-        callouts.push({
-          severity: 'gem',
-          title: `${ascMod.ascendancy} Synergy (+${item.properties.energyShield} Body ES → Life)`,
-          detail: 'Energy Shield on your Body Armour contributes directly toward effective Life.',
-        });
-      }
-      if (ascMod.highlightChaosRes && stats.chaosRes >= 15) {
-        callouts.push({
-          severity: 'good',
-          title: `${ascMod.ascendancy} (+${stats.chaosRes}% Chaos Res)`,
-          detail: 'Chaos Resistance is prioritized as a high-value defensive layer.',
-        });
-      }
-      if (ascMod.highlightMana && (stats.flatMana >= 40 || stats.manaRegenPct >= 30)) {
-        callouts.push({
-          severity: 'good',
-          title: `${ascMod.ascendancy} Mana Scaling`,
-          detail: 'Strong Mana / Mana Regen directly supports your ascendancy scaling.',
-        });
-      }
-      if (ascMod.highlightAttributes && stats.totalAttributes >= 25) {
-        callouts.push({
-          severity: 'good',
-          title: `${ascMod.ascendancy} Attribute Value (+${stats.totalAttributes} Attributes)`,
-          detail: 'High Attributes are prioritized for your ascendancy.',
-        });
-      }
-      if (ascMod.highlightSpirit && stats.flatSpirit >= 25) {
-        callouts.push({
-          severity: 'good',
-          title: `${ascMod.ascendancy} Spirit Value (+${stats.flatSpirit} Spirit)`,
-          detail: 'Extra Spirit unlocks stronger reservations, minions, or companions.',
-        });
-      }
-    }
-
-    if (stats.totalElementalRes >= resBench * 1.35 && !isIncompatible) {
-      callouts.push({
-        severity: 'good',
-        title: `Resistance Powerhouse (${stats.totalElementalRes}% Total Ele Res)`,
-        detail: 'Fixes multiple resistance slots at once, freeing up your other gear for pure damage.',
-      });
-    }
-
-    if (!compat.compatible) {
-      rawScore *= 0.25;
-      callouts.unshift({
-        severity: 'trap',
-        title: compat.shortTitle!,
-        detail: compat.reason!,
-      });
-    }
+    const defensive = scoreDefensive(ctx, ascMod, isCasterProfile);
+    result = defensive;
+    noSpeedBoots = defensive.noSpeedBoots;
   }
 
-  // --- 3. CRAFTING HEADROOM & "SECRET LEVELING GEM" DETECTION ---
-  let hasCraftUpside = false;
+  if (item.isWeapon && relevantLevels >= 2) {
+    callouts.push({
+      severity: 'gem',
+      title: `+${relevantLevels} Skill Levels`,
+      detail: 'Skill levels are the strongest leveling multiplier in PoE 2.',
+    });
+  }
+  if (item.isWeapon && profile.damageStyle === 'minion' && stats.flatSpirit >= 120) {
+    callouts.push({
+      severity: 'gem',
+      title: `High Spirit (${stats.flatSpirit})`,
+      detail: 'More Spirit lets you summon extra minions or run another persistent buff.',
+    });
+  }
 
-  if (!item.corrupted && !item.unidentified && !isIncompatible) {
-    if (stats.emptySockets > 0) {
-      hasCraftUpside = true;
-      rawScore += Math.min(8, stats.emptySockets * 4);
-      const runeTip = item.isWeapon && !item.isCasterWeapon
-        ? 'Socket Iron Runes (+20% Phys each) or elemental runes for an instant DPS jump.'
-        : 'Socket Resistance or Life/Mana Runes to patch whatever your character is missing.';
-      callouts.push({
-        severity: 'craft',
-        title: `${stats.emptySockets} Empty Rune Socket${stats.emptySockets > 1 ? 's' : ''}`,
-        detail: runeTip,
-      });
-      craftingAdvice.push(runeTip);
-    }
+  let rawScore = result.score;
+  if (isIncompatible) rawScore *= 0.25;
+  // The score is always the item as it is: craft upside changes the verdict text, never the points.
+  let finalScore = Math.round(clamp(rawScore, 0, 100));
+  if (noSpeedBoots) finalScore = Math.min(finalScore, NO_SPEED_BOOTS_CAP);
+  const grade = scoreToGrade(finalScore);
 
-    if (item.rarity === 'Magic' && rawScore >= 46) {
-      hasCraftUpside = true;
-      rawScore += 8;
+  // --- Crafting headroom ---
+  let upside: CraftUpside = 'none';
+  const lockedForOrbs = item.corrupted || item.mirrored || item.sanctified;
+  // Runes can still be socketed into a corrupted item's empty sockets.
+  const canSocket = !item.mirrored && !item.sanctified;
+  if (!isIncompatible && canSocket && stats.emptySockets > 0) {
+    upside = 'socket';
+    const runeTip =
+      item.isWeapon && !item.isCasterWeapon
+        ? 'Socket damage runes for an instant DPS jump.'
+        : 'Socket resistance or life/mana runes to patch what your character is missing.';
+    callouts.push({
+      severity: 'craft',
+      title: `${stats.emptySockets} Empty Rune Socket${stats.emptySockets > 1 ? 's' : ''}`,
+      detail: runeTip,
+    });
+    craftingAdvice.push(runeTip);
+  }
+  if (!isIncompatible && !lockedForOrbs) {
+    if (item.rarity === 'Magic' && finalScore >= 46) {
+      upside = 'magic';
       callouts.push({
         severity: 'gem',
-        title: 'Secret Magic Leveling Gem!',
-        detail:
-          'This blue item already rolled high-impact stats for your build. Use a Regal Orb to turn it Rare (and Exalt if it hits well)!',
+        title: 'Sleeper Blue — Worth a Regal',
+        detail: 'Already strong as a Magic item. A Regal Orb makes it Rare and adds a mod.',
       });
-      craftingAdvice.push(
-        'Strong Magic base: apply a Regal Orb (or Greater Essence if available) to upgrade to Rare without losing these stats.'
-      );
-    } else if (item.rarity === 'Rare' && stats.estimatedOpenAffixes >= 2 && rawScore >= 52) {
-      hasCraftUpside = true;
-      rawScore += 4;
+      craftingAdvice.push('Strong Magic item: a Regal Orb makes it Rare and keeps these mods.');
+    } else if (item.rarity === 'Rare' && stats.estimatedOpenAffixes >= 2 && finalScore >= 52) {
+      upside = 'affixes';
       const affixText =
         stats.openPrefixes !== null && stats.openSuffixes !== null
           ? `${stats.openPrefixes} open prefix(es), ${stats.openSuffixes} open suffix(es)`
           : `~${stats.estimatedOpenAffixes} open affix slot(s)`;
       callouts.push({
         severity: 'craft',
-        title: `Craftable Upside (${affixText})`,
-        detail: 'Solid core stats with room to grow via Exalted Orbs.',
+        title: `Room to Craft (${affixText})`,
+        detail: 'Solid core stats with room for an Exalted Orb.',
       });
-      craftingAdvice.push(`Has ${affixText} — good candidate for an Exalted Orb if you plan to wear it for an Act or more.`);
+      craftingAdvice.push(`Has ${affixText} — an Exalted Orb is worth it if you'll wear this for an Act or more.`);
     }
-  } else if (item.corrupted) {
+  }
+  if (item.corrupted) {
     callouts.push({
       severity: 'warning',
-      title: 'Corrupted Item',
-      detail: 'Cannot be modified further with crafting orbs or runes.',
+      title: stats.emptySockets > 0 ? 'Corrupted — no more orbs' : "Corrupted — can't be changed",
+      detail:
+        stats.emptySockets > 0
+          ? 'Corrupted — no more orbs. Empty rune sockets can still be filled.'
+          : "Corrupted — can't be changed. Judge it as it is.",
     });
-  }
-
-  if (item.unidentified) {
+  } else if (item.mirrored || item.sanctified) {
+    const label = item.mirrored ? 'Mirrored' : 'Sanctified';
     callouts.push({
       severity: 'warning',
-      title: 'Unidentified',
-      detail: 'Identify this item first with a Scroll of Wisdom or the Hooded One before evaluating.',
+      title: `${label} — can't be changed`,
+      detail: "Can't be improved — judge it as it is.",
     });
   }
 
-  // --- 4. PER-MOD BREAKDOWN ---
-  for (const mod of item.mods) {
-    const t = mod.text.toLowerCase();
-    let impact: ModContribution['impact'] = 'neutral';
-    let reason = 'Situational / minor utility';
-    let mScore = 0;
+  // --- Per-mod breakdown ---
+  const modContributions: ModContribution[] = item.mods.map((mod) => ({
+    text: mod.text + (mod.tier ? ` [T${mod.tier}]` : ''),
+    ...describeMod(mod.text, item, profile, w, isCasterProfile),
+  }));
 
-    if (t.includes('to level of all')) {
-      const relevant = modMatchesSkillTags(mod.text, profile);
-      impact = relevant ? 'high' : 'low';
-      reason = relevant ? 'Massive leveling multiplier for your skills' : 'Wrong skill tag for your build';
-      mScore = relevant ? 25 : 2;
-    } else if (t.includes('movement speed')) {
-      impact = 'high';
-      reason = 'Top-priority campaign QoL & survivability stat';
-      mScore = 20;
-    } else if (t.includes('to maximum life')) {
-      impact = 'high';
-      reason = 'Core survivability pool';
-      mScore = 16;
-    } else if (t.includes('resistance')) {
-      impact = 'high';
-      reason = 'Helps hit elemental/chaos resistance caps';
-      mScore = 15;
-    } else if (t.includes('spirit')) {
-      impact = w.spirit >= 0.6 ? 'high' : 'medium';
-      reason = 'Unlocks extra persistent buffs or minions';
-      mScore = w.spirit >= 0.6 ? 20 : 10;
-    } else if (t.includes('gain') && t.includes('as extra')) {
-      impact = 'high';
-      reason = 'Multiplicative extra damage — very strong in PoE 2';
-      mScore = 18;
-    } else if (t.includes('adds') && t.includes('damage to attacks')) {
-      const attW = Math.max(w.pDps, w.eDps, w.cDps);
-      impact = attW >= 0.5 ? 'high' : 'low';
-      reason = attW >= 0.5 ? 'High-value flat added damage for attacks' : 'Attack-only flat damage';
-      mScore = attW >= 0.5 ? 18 : 1;
-    } else if (t.includes('additional arrow') || t.includes('additional projectile')) {
-      const wantsProj = profile.skillTags.length === 0 || profile.skillTags.includes('projectile');
-      impact = wantsProj && !isCasterProfile ? 'high' : 'low';
-      reason = impact === 'high' ? 'Extra projectiles multiply clear & hit coverage' : 'Off-tag projectile mod';
-      mScore = impact === 'high' ? 18 : 1;
-    } else if (t.includes('bow skills') || t.includes('projectile speed') || t.includes('projectile damage')) {
-      const wantsProj = profile.skillTags.length === 0 || profile.skillTags.includes('projectile');
-      impact = wantsProj && !isCasterProfile ? 'high' : 'low';
-      reason = impact === 'high' ? 'Directly scales bow / projectile attacks' : 'Off-tag projectile mod';
-      mScore = impact === 'high' ? 16 : 1;
-    } else if (t.includes('trap') || t.includes('cooldown recovery')) {
-      impact = 'medium';
-      reason = 'Scales Traps & Cooldown skills (PoE 2 v1.0)';
-      mScore = 12;
-    } else if (t.includes('poison') || t.includes('bleed') || t.includes('ailment')) {
-      impact = w.cDps >= 0.5 || w.pDps >= 0.6 ? 'medium' : 'low';
-      reason = 'Boosts DoT / Ailment output (buffed in 1.0)';
-      mScore = impact === 'medium' ? 11 : 3;
-    } else if (t.includes('increased physical damage') || (t.includes('adds') && t.includes('physical damage'))) {
-      impact = w.pDps >= 0.6 ? 'high' : 'low';
-      reason = w.pDps >= 0.6 ? 'Directly scales weapon physical DPS' : 'Low value for non-phys builds';
-      mScore = w.pDps >= 0.6 ? 18 : 2;
-    } else if (t.includes('increased spell damage') || t.includes('cast speed')) {
-      impact = w.spellDamage >= 0.5 || w.castSpeed >= 0.5 ? 'high' : 'low';
-      reason = impact === 'high' ? 'Core caster DPS scaling' : 'Not used by attack builds';
-      mScore = impact === 'high' ? 16 : 1;
-    } else if (t.includes('minion')) {
-      impact = w.minionDamage >= 0.5 ? 'high' : 'low';
-      reason = impact === 'high' ? 'Directly scales minion army' : 'Dead mod for non-minion builds';
-      mScore = impact === 'high' ? 18 : 0;
-    } else if (t.includes('attack speed')) {
-      impact = w.attackSpeed >= 0.5 ? 'high' : 'low';
-      reason = impact === 'high' ? 'Boosts DPS and makes attacks feel snappier' : 'Little value for pure casters';
-      mScore = impact === 'high' ? 14 : 1;
-    } else if (t.includes('critical')) {
-      impact = w.crit >= 0.5 ? 'medium' : 'low';
-      reason = 'Scales critical hits (stronger mid-to-late game)';
-      mScore = w.crit >= 0.5 ? 10 : 3;
-    } else if (t.includes('strength') || t.includes('dexterity') || t.includes('intelligence') || t.includes('all attributes')) {
-      impact = 'medium';
-      reason = 'Helps meet gem & gear attribute requirements';
-      mScore = 7;
-    } else if (t.includes('rarity of items')) {
-      impact = 'medium';
-      reason = 'Nice leveling bonus for finding better loot';
-      mScore = 6;
-    } else if (t.includes('light radius') || t.includes('reduced attribute') || t.includes('thorns')) {
-      impact = 'low';
-      reason = 'Low-impact / filler modifier';
-      mScore = 0;
+  // --- Verdict ---
+  let verdict: string;
+  if (isIncompatible) {
+    verdict = compat.shortTitle ?? 'Wrong Weapon Type for This Playstyle';
+  } else if (noSpeedBoots && grade === 'B') {
+    verdict = 'Good Stats, No Movement Speed — Stopgap';
+  } else {
+    verdict = gradeToVerdict(grade, upside);
+  }
+  if (item.requirements.level > priorities.characterLevel) verdict += ` · Needs Lv.${item.requirements.level}`;
+
+  if (isIncompatible) {
+    // Praise for an item the build can't use contradicts the verdict: keep only the warning.
+    for (let i = callouts.length - 1; i >= 0; i--) {
+      if (callouts[i].severity !== 'warning' && callouts[i].severity !== 'trap') callouts.splice(i, 1);
     }
-
-    modContributions.push({
-      text: mod.text + (mod.tier ? ` [T${mod.tier}]` : ''),
-      impact,
-      reason,
-      score: mScore,
-    });
+    callouts.unshift({ severity: 'trap', title: compat.shortTitle!, detail: compat.reason! });
   }
-
-  const finalScore = Math.round(clamp(rawScore, 0, 100));
-  const grade = scoreToGrade(finalScore);
-  const verdict = isIncompatible
-    ? `Incompatible ${item.isWeapon ? 'Weapon' : 'Offhand'} — Safe to Vendor / Disenchant`
-    : gradeToVerdict(grade, hasCraftUpside);
 
   const unmetAttrs = getUnmetAttributeLabels(item.requirements);
   if (unmetAttrs.length > 0) {
     callouts.push({
       severity: 'warning',
       title: `Cannot Equip — Unmet Attributes (${unmetAttrs.join(', ')})`,
-      detail: 'Your character currently does not meet the attribute requirements to wield this item.',
+      detail: 'Your character does not meet the attribute requirements yet.',
     });
   }
-
   if (item.requirements.level > priorities.characterLevel) {
     const levelsAway = item.requirements.level - priorities.characterLevel;
-    const worthStashing = !isIncompatible && (finalScore >= 58 || (hasCraftUpside && finalScore >= 48));
+    const worthStashing = !isIncompatible && (finalScore >= 58 || (upside !== 'none' && finalScore >= 48));
     callouts.push({
       severity: 'warning',
       title: `Requires Lv.${item.requirements.level} (You are Lv.${priorities.characterLevel})`,
@@ -855,26 +1010,30 @@ export function evaluateItem(
     callouts.push({
       severity: 'warning',
       title: `Cannot Equip — Unmet Level (Req Lv.${item.requirements.level})`,
-      detail: 'PoE 2 reports your character level is currently too low to equip this item.',
+      detail: 'Your character level is too low to equip this item.',
     });
   }
 
-  // Build concise human summary
+  // --- Summary ---
   const summaryParts: string[] = [];
   if (item.isWeapon && !item.isCasterWeapon && stats.totalDps > 0) {
     summaryParts.push(`${stats.totalDps} DPS (${stats.pDps} pDPS / ${stats.eDps} eDPS)`);
   }
-  if (relevantLevels > 0) summaryParts.push(`+${relevantLevels} Skill Lvls`);
-  if (stats.totalLife > 0) summaryParts.push(`+${stats.totalLife} Eff. Life`);
+  if (relevantLevels > 0) summaryParts.push(`+${relevantLevels} Skill Levels`);
+  if (stats.totalLife > 0) {
+    const fromStr = stats.strength * 2;
+    summaryParts.push(
+      fromStr > 0 && stats.flatLife > 0
+        ? `+${stats.totalLife} Life (${stats.flatLife} + ${fromStr} from Str)`
+        : `+${stats.totalLife} Life`
+    );
+  }
   if (stats.totalElementalRes > 0) summaryParts.push(`${stats.totalElementalRes}% Ele Res`);
   if (stats.movementSpeed > 0) summaryParts.push(`${stats.movementSpeed}% MS`);
   if (stats.flatSpirit > 0) summaryParts.push(`+${stats.flatSpirit} Spirit`);
   if (stats.emptySockets > 0) summaryParts.push(`${stats.emptySockets} Open Socket${stats.emptySockets > 1 ? 's' : ''}`);
-
   const summary =
-    summaryParts.length > 0
-      ? summaryParts.join(' • ')
-      : `Lv.${item.requirements.level} ${item.rarity} ${item.itemClass}`;
+    summaryParts.length > 0 ? summaryParts.join(' • ') : `Lv.${item.requirements.level} ${item.rarity} ${item.itemClass}`;
 
   const baseEvaluation: ItemEvaluation = {
     item,
@@ -885,25 +1044,17 @@ export function evaluateItem(
     grade,
     verdict,
     summary,
-    levelBenchmarkLabel: benchmarkLabel,
+    levelBenchmarkLabel: result.benchmarkLabel,
+    benchmarkLevel: level,
     callouts,
     modContributions,
     craftingAdvice,
     relevantSkillLevels: relevantLevels,
-    incompatibleReason,
+    incompatibleReason: isIncompatible ? compat.reason : undefined,
   };
 
   if (item.rarity === 'Unique') {
-    return enhanceUniqueEvaluation(
-      item,
-      stats,
-      baseEvaluation,
-      profile,
-      priorities,
-      ascendancy,
-      ascendancyOverrides
-    );
+    return enhanceUniqueEvaluation(item, stats, baseEvaluation, profile, priorities, ascendancy, ascendancyOverrides);
   }
-
   return baseEvaluation;
 }

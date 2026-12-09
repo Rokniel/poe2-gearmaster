@@ -215,7 +215,8 @@ export interface DerivedStats {
   emptySockets: number;
 }
 
-export type Grade = 'S' | 'A' | 'B' | 'C' | 'D';
+/** '—' means not graded (unidentified items, non-gear). */
+export type Grade = 'S' | 'A' | 'B' | 'C' | 'D' | '—';
 
 export type CalloutSeverity = 'gem' | 'good' | 'craft' | 'warning' | 'trap';
 
@@ -239,7 +240,8 @@ export interface AltMatch {
   profileName: string;
   score: number;
   grade: Grade;
-  upgradeDelta?: number; // score delta vs alt's equipped item if pinned
+  upgradeDelta?: number; // as-is score delta vs the alt's equipped item, at one level
+  slotLabel?: string; // the alt's slot that delta is against
   reason: string;
 }
 
@@ -264,11 +266,15 @@ export interface ItemEvaluation {
   stats: DerivedStats;
   profileId: string;
   profileName: string;
-  score: number; // 0 - 100
+  score: number; // 0 - 100, the item as it is (craft upside never adds points)
   grade: Grade;
+  /** Set when the item is not graded at all. */
+  assessment?: 'unidentified' | 'unsupported';
   verdict: string;
   summary: string;
   levelBenchmarkLabel: string;
+  /** Level the score was benchmarked at (0 when not graded). */
+  benchmarkLevel: number;
   callouts: EvalCallout[];
   modContributions: ModContribution[];
   craftingAdvice: string[];

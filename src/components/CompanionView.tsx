@@ -798,7 +798,8 @@ export const CompanionView: React.FC<CompanionViewProps> = ({
                       Pin Ring 2
                     </button>
                   </>
-                ) : evaluation.item.slot === 'jewel' ||
+                ) : evaluation.assessment ||
+                  evaluation.item.slot === 'jewel' ||
                   evaluation.item.slot === 'flask' ||
                   evaluation.item.slot === 'charm' ||
                   evaluation.item.slot === 'other' ? (

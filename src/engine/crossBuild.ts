@@ -11,8 +11,8 @@ import {
   LevelingPriorities,
 } from '../types/profile';
 import { BUILTIN_PROFILES, DEFAULT_PRIORITIES, getProfileById } from './profiles';
-import { evaluateItem } from './evaluator';
-import { pickComparisonSlot } from './slots';
+import { comparisonLevel, evaluateItem } from './evaluator';
+import { getSlotShortLabel, pickComparisonSlot } from './slots';
 
 function extractTopReason(ev: ItemEvaluation): string {
   const gemOrGood = ev.callouts.find((c) => c.severity === 'gem' || c.severity === 'good');
@@ -20,13 +20,15 @@ function extractTopReason(ev: ItemEvaluation): string {
   return ev.summary;
 }
 
+/** Below this required level an off-build item is a leveling piece for an alt, above it a trade piece. */
+const TRADE_LEVEL = 45;
+
 /**
- * Evaluates whether an item that is weak/mediocre for the currently active character
- * is actually exceptional for:
- *  1) One of the player's OTHER saved CharacterLoadouts (Alts), and/or
- *  2) Another PoE 2 Playstyle archetype (Trade / future Alt value).
+ * Evaluates whether an item that is weak or mediocre for the active character is strong for:
+ *  1) one of the player's other saved characters (alts), judged against what they wear, and/or
+ *  2) another playstyle (or this one at the item's own level), for trade or a future alt.
  *
- * Strictly filtered with high thresholds so ordinary junk never triggers false alarms.
+ * Thresholds are strict so ordinary junk never raises a keep flag.
  */
 export function analyzeKeepForTradeOrAlts(
   currentEval: ItemEvaluation,
@@ -39,34 +41,21 @@ export function analyzeKeepForTradeOrAlts(
 ): KeepForOthersRecommendation | undefined {
   const { item } = currentEval;
 
-  // Flasks & Charms are universal (already scored build-agnostically), skip cross-build scan
-  if (item.slot === 'flask' || item.slot === 'charm' || item.slot === 'other') {
-    return undefined;
-  }
-
-  // Unidentified items cannot be judged yet
-  if (item.unidentified) {
-    return undefined;
-  }
+  // Flasks and charms are scored build-agnostically; ungraded items get no keep advice.
+  if (item.slot === 'flask' || item.slot === 'charm' || currentEval.assessment) return undefined;
 
   const altMatches: AltMatch[] = [];
   const archetypeMatches: ArchetypeMatch[] = [];
 
-  // 1. Check all OTHER saved characters (Alts)
+  // 1. Other saved characters (alts)
   for (const alt of options.characters) {
     if (alt.id === options.activeCharacterId) continue;
 
     const altProfile = getProfileById(alt.profileId, options.customProfiles);
-    const altEval = evaluateItem(
-      item,
-      altProfile,
-      alt.priorities,
-      alt.ascendancy,
-      options.ascendancyOverrides
-    );
+    const altEval = evaluateItem(item, altProfile, alt.priorities, alt.ascendancy, options.ascendancyOverrides);
 
-    // Check if it beats what that alt currently wears in that slot
     let upgradeDelta: number | undefined;
+    let slotLabel: string | undefined;
     const slotPick = pickComparisonSlot(
       item,
       alt.equipped,
@@ -77,24 +66,21 @@ export function analyzeKeepForTradeOrAlts(
       alt.ascendancy,
       options.ascendancyOverrides
     );
-    if (slotPick.selectedKey) {
-      const altEq = alt.equipped[slotPick.selectedKey];
-      if (altEq && altEq.rawText !== item.rawText) {
-        const altEqEval = evaluateItem(
-          altEq,
-          altProfile,
-          alt.priorities,
-          alt.ascendancy,
-          options.ascendancyOverrides
-        );
-        upgradeDelta = altEval.score - altEqEval.score;
-      }
+    const altEq = slotPick.selectedKey ? alt.equipped[slotPick.selectedKey] : undefined;
+    if (slotPick.selectedKey && altEq && altEq.rawText !== item.rawText) {
+      // Both sides at one level, so identical stats compare equal.
+      const level = comparisonLevel(item, altEq, alt.priorities.characterLevel);
+      const opts = { benchmarkLevel: level };
+      const candidate = evaluateItem(item, altProfile, alt.priorities, alt.ascendancy, options.ascendancyOverrides, opts);
+      const equipped = evaluateItem(altEq, altProfile, alt.priorities, alt.ascendancy, options.ascendancyOverrides, opts);
+      upgradeDelta = candidate.score - equipped.score;
+      slotLabel = getSlotShortLabel(slotPick.selectedKey);
     }
 
+    // An occupied slot needs a real as-is gain; an empty one a strong item.
     const isStrongForAlt =
-      altEval.score >= 70 || (upgradeDelta !== undefined && upgradeDelta >= 12 && altEval.score >= 58);
+      upgradeDelta !== undefined ? altEval.score >= 58 && upgradeDelta >= 5 : altEval.score >= 70;
 
-    // Only surface if it's meaningfully better for the alt than for the active character (or active char doesn't want it)
     if (isStrongForAlt && (currentEval.score < 68 || altEval.score >= currentEval.score + 12)) {
       altMatches.push({
         characterId: alt.id,
@@ -104,39 +90,34 @@ export function analyzeKeepForTradeOrAlts(
         score: altEval.score,
         grade: altEval.grade,
         upgradeDelta,
+        slotLabel,
         reason: extractTopReason(altEval),
       });
     }
   }
-
   altMatches.sort((a, b) => b.score - a.score);
 
-  // 2. Check other built-in Playstyles for Trade / Future Alt value
-  // Only show generic trade/alt alerts when the item isn't already A/S-tier for your current character
-  // (or when another archetype scores dramatically higher, e.g., an off-build S-tier Unique/Weapon/Jewel).
-  if (currentEval.score < 72) {
-    // Benchmark against the item's own natural level bracket so a god-tier Lv.16 leveling wand
-    // dropped while you're Lv.38 is judged fairly for a Lv.16 character!
-    const naturalLevel = Math.max(
-      1,
-      Math.min(80, item.requirements.level > 1 ? item.requirements.level : item.itemLevel || 1)
-    );
-    const neutralPriorities: LevelingPriorities = {
-      ...DEFAULT_PRIORITIES,
-      characterLevel: naturalLevel,
-    };
+  // 2. Other playstyles, judged at the item's own level so a strong Lv.16 wand found at Lv.38 is
+  //    judged for a Lv.16 character. The active playstyle is included when the item is well below
+  //    the character's level (old leveling gear for an alt of the same build).
+  const naturalLevel = Math.max(1, Math.min(80, item.requirements.level > 1 ? item.requirements.level : item.itemLevel || 1));
+  // Jewel scoring is keyword-based (roll quality is not checked): only full, well-matched jewels.
+  const jewelEligible =
+    item.slot !== 'jewel' ||
+    (currentEval.modContributions.length >= 4 &&
+      item.mods.filter((m) => m.kind !== 'implicit' && m.kind !== 'enchant').length >= 4);
+  if (currentEval.score < 72 && jewelEligible) {
+    const neutralPriorities: LevelingPriorities = { ...DEFAULT_PRIORITIES, characterLevel: naturalLevel };
+    const includeOwn = naturalLevel <= currentEval.benchmarkLevel - 10;
 
     for (const candidateProfile of BUILTIN_PROFILES) {
-      if (
-        candidateProfile.id === currentEval.profileId ||
-        candidateProfile.id === 'playstyle_general'
-      ) {
-        continue;
-      }
+      if (candidateProfile.id === 'playstyle_general') continue;
+      if (candidateProfile.id === currentEval.profileId && !includeOwn) continue;
 
       const otherEval = evaluateItem(item, candidateProfile, neutralPriorities);
+      const highMatches = otherEval.modContributions.filter((c) => c.impact === 'high').length;
+      if (item.slot === 'jewel' && highMatches < 3) continue;
 
-      // Strict bar: must be solid Grade A or S (70+) AND significantly better than for current build (+18 pts)
       if (otherEval.score >= 70 && otherEval.score >= currentEval.score + 18) {
         archetypeMatches.push({
           profileId: candidateProfile.id,
@@ -147,46 +128,45 @@ export function analyzeKeepForTradeOrAlts(
         });
       }
     }
-
     archetypeMatches.sort((a, b) => b.score - a.score);
   }
 
   const topAlts = altMatches.slice(0, 2);
   const topArchetypes = archetypeMatches.slice(0, 3);
-
-  if (topAlts.length === 0 && topArchetypes.length === 0) {
-    return undefined;
-  }
+  if (topAlts.length === 0 && topArchetypes.length === 0) return undefined;
 
   if (topAlts.length > 0) {
     const bestAlt = topAlts[0];
-    const deltaNote =
-      bestAlt.upgradeDelta !== undefined && bestAlt.upgradeDelta > 0
-        ? ` (+${bestAlt.upgradeDelta} pts over their equipped slot)`
-        : '';
+    const hasDelta = bestAlt.upgradeDelta !== undefined && bestAlt.slotLabel;
     return {
       kind: 'alt_upgrade',
-      headline: `Keep for Alt: ${bestAlt.characterName} (${bestAlt.grade} · ${bestAlt.score}/100)`,
-      detail: `Strong fit for ${bestAlt.characterName} (Lv.${bestAlt.characterLevel} ${bestAlt.profileName})${deltaNote} — ${bestAlt.reason}.`,
+      headline: hasDelta
+        ? `Upgrade for ${bestAlt.characterName} (+${bestAlt.upgradeDelta} over their ${bestAlt.slotLabel}).`
+        : `Good for ${bestAlt.characterName} — ${bestAlt.grade} for ${bestAlt.profileName}`,
+      detail: `Strong for ${bestAlt.characterName} (Lv.${bestAlt.characterLevel} ${bestAlt.profileName}): ${bestAlt.reason}.`,
       altMatches: topAlts,
       archetypeMatches: topArchetypes,
     };
   }
 
-  const bestArch = topArchetypes[0];
-  const tierWord = bestArch.grade === 'S' ? 'Exceptional' : 'Strong';
+  const best = topArchetypes[0];
+  const forTrade = naturalLevel >= TRADE_LEVEL || (best.grade === 'S' && (item.rarity === 'Unique' || item.slot === 'jewel'));
   return {
     kind: 'trade_or_alt',
-    headline: `Keep for Trade / Alts (${bestArch.grade} · ${bestArch.score}/100 for ${bestArch.profileName})`,
-    detail: `${tierWord} for its level on ${bestArch.profileName} — ${bestArch.reason}. Don't vendor just because it doesn't fit your current build!`,
+    headline: forTrade
+      ? `Keep for Trade — ${best.grade} for ${best.profileName}`
+      : `Good for an Alt — ${best.grade} for ${best.profileName}`,
+    detail: forTrade
+      ? `Not for this build, but a ${best.profileName} player would want it. Stash or sell it.`
+      : `Strong for a Lv.${naturalLevel} ${best.profileName} character. Stash it if you plan to level one; otherwise vendor.`,
     altMatches: [],
     archetypeMatches: topArchetypes,
   };
 }
 
 /**
- * Attaches a `keepForOthers` recommendation to `evaluation` if warranted,
- * and softens a "Safe to Vendor" verdict so players don't accidentally trash valuable off-build loot.
+ * Attaches a `keepForOthers` recommendation when warranted. For weak (D) and wrong-type items the
+ * action half of the verdict comes from the keep result, so "Vendor" never sits beside "Keep".
  */
 export function attachKeepForOthers(
   evaluation: ItemEvaluation,
@@ -200,19 +180,20 @@ export function attachKeepForOthers(
   const rec = analyzeKeepForTradeOrAlts(evaluation, options);
   if (!rec) return evaluation;
 
-  const softenedVerdict =
-    evaluation.verdict.includes('Safe to Vendor') ||
-    evaluation.verdict.includes('Weak / Off-Build') ||
-    evaluation.verdict.includes('Incompatible') ||
-    evaluation.verdict.includes('Mostly Filler')
-      ? rec.kind === 'alt_upgrade'
-        ? `Not for This Character — Stash for ${rec.altMatches[0].characterName}`
-        : 'Not for Your Build — Keep for Trade / Alts'
-      : evaluation.verdict;
+  const action =
+    rec.kind === 'alt_upgrade'
+      ? `Stash for ${rec.altMatches[0].characterName}`
+      : rec.headline.startsWith('Keep for Trade')
+        ? 'Keep for Trade'
+        : 'Stash for an Alt';
+  const needsLevel = evaluation.verdict.match(/ · Needs Lv\.\d+$/)?.[0] ?? '';
+  let verdict = evaluation.verdict;
+  if (evaluation.incompatibleReason) {
+    const head = evaluation.item.isWeapon ? 'Wrong Weapon Type' : 'Wrong Offhand';
+    verdict = `${head} — ${action}${needsLevel}`;
+  } else if (evaluation.grade === 'D') {
+    verdict = `Weak for This Build — ${action}${needsLevel}`;
+  }
 
-  return {
-    ...evaluation,
-    verdict: softenedVerdict,
-    keepForOthers: rec,
-  };
+  return { ...evaluation, verdict, keepForOthers: rec };
 }

@@ -17,7 +17,7 @@ import {
   getProfileById,
   LEGACY_PROFILE_MIGRATION,
 } from './engine/profiles';
-import { evaluateItem } from './engine/evaluator';
+import { comparisonLevel, evaluateItem } from './engine/evaluator';
 import { compareEvaluations } from './engine/comparator';
 import { attachKeepForOthers } from './engine/crossBuild';
 import {
@@ -309,17 +309,18 @@ export default function App() {
   ]);
 
   const comparison = useMemo(() => {
-    if (!evaluation || !comparisonSlotInfo.selectedKey) return null;
+    if (!evaluation || evaluation.assessment || !comparisonSlotInfo.selectedKey) return null;
     const eqItem = equippedBySlot[comparisonSlotInfo.selectedKey];
     if (!eqItem || eqItem.rawText === evaluation.item.rawText) return null;
-    const eqEval = evaluateItem(
-      eqItem,
-      profile,
-      priorities,
-      activeCharacter.ascendancy,
-      ascendancyOverrides
-    );
-    return compareEvaluations(eqEval, evaluation, profile, priorities);
+    // Both sides at one level, so identical stats compare equal even if one needs a higher level.
+    const level = comparisonLevel(eqItem, evaluation.item, priorities.characterLevel);
+    const atLevel = { benchmarkLevel: level };
+    const eqEval = evaluateItem(eqItem, profile, priorities, activeCharacter.ascendancy, ascendancyOverrides, atLevel);
+    const candidateEval =
+      evaluation.benchmarkLevel === level
+        ? evaluation
+        : evaluateItem(evaluation.item, profile, priorities, activeCharacter.ascendancy, ascendancyOverrides, atLevel);
+    return compareEvaluations(eqEval, candidateEval, profile, priorities);
   }, [
     evaluation,
     comparisonSlotInfo.selectedKey,
