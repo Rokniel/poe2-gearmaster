@@ -3,8 +3,8 @@ import {
   AscendancyOverride,
   AscendancyOverrideMap,
   BuildProfile,
+  BuildSetup,
   CharacterLoadout,
-  DamageStyle,
   DefenseStyle,
   LevelingPriorities,
   PoE2Class,
@@ -13,10 +13,11 @@ import {
 } from '../types/profile';
 import { AppSettings, DisplayMode } from '../types/settings';
 import { parsePoE2Item } from '../engine/parser';
-import { POE2_CLASSES } from '../engine/classes';
+import { ALL_WEAPON_CLASSES, POE2_CLASSES } from '../engine/classes';
 import { BUILTIN_PROFILES, DEFAULT_PRIORITIES } from '../engine/profiles';
 import { FOCUS_STATS, MAX_BUILD_FOCUS, STAT_WEIGHT_LABELS } from '../engine/ascendancies';
 import { ALL_EQUIPPED_SLOTS } from '../engine/slots';
+import { DAMAGE_STYLES, DAMAGE_TYPES, DELIVERIES } from '../engine/buildSetup';
 import { DEFAULT_SETTINGS } from './bridge';
 
 export const STORAGE_KEYS = {
@@ -38,14 +39,6 @@ export interface PersistedState {
 const DEFAULT_PROFILE_ID = 'playstyle_general';
 const DISPLAY_MODES: DisplayMode[] = ['overlay', 'companion'];
 const CLASS_IDS: PoE2Class[] = POE2_CLASSES.map((c) => c.id);
-const DAMAGE_STYLES: DamageStyle[] = [
-  'physical_attack',
-  'elemental_attack',
-  'spell_caster',
-  'minion',
-  'dot_chaos',
-  'hybrid_melee_ele',
-];
 const DEFENSE_STYLES: DefenseStyle[] = ['armour', 'evasion', 'energy_shield', 'hybrid'];
 const SKILL_TAGS: SkillTag[] = ['melee', 'projectile', 'spell', 'minion'];
 const STAT_KEYS = Object.keys(STAT_WEIGHT_LABELS) as (keyof StatWeights)[];
@@ -120,6 +113,22 @@ function normalizeSettings(value: unknown): AppSettings {
   };
 }
 
+/** Unknown or wrongly typed settings fall back to the playstyle's own (left unset). */
+function normalizeBuildSetup(value: unknown): BuildSetup {
+  const raw = asRecord(value);
+  const setup: BuildSetup = {};
+  if (Array.isArray(raw.weapons)) {
+    const weapons = [...new Set(raw.weapons.filter((w): w is string => ALL_WEAPON_CLASSES.includes(w)))];
+    // An empty list means any weapon; a list of only unknown names means nothing usable was saved.
+    if (weapons.length > 0 || raw.weapons.length === 0) setup.weapons = weapons;
+  }
+  const delivery = oneOf(raw.delivery, DELIVERIES);
+  if (delivery) setup.delivery = delivery;
+  const damageType = oneOf(raw.damageType, DAMAGE_TYPES);
+  if (damageType) setup.damageType = damageType;
+  return setup;
+}
+
 function normalizePriorities(value: unknown): LevelingPriorities {
   const raw = asRecord(value);
   const d = DEFAULT_PRIORITIES;
@@ -163,6 +172,7 @@ function normalizeCharacter(raw: StoredRecord, fallbackProfileId: string, fallba
     poeClass: oneOf(raw.poeClass, CLASS_IDS) ?? 'Any',
     ascendancy: stringOr(raw.ascendancy, ''),
     profileId: stringOr(raw.profileId, '') || fallbackProfileId || DEFAULT_PROFILE_ID,
+    buildSetup: normalizeBuildSetup(raw.buildSetup),
     priorities: normalizePriorities(raw.priorities),
     activeWeaponSet: raw.activeWeaponSet === 2 ? 2 : 1,
     equipped: normalizeEquipped(raw.equipped),

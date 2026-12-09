@@ -41,6 +41,7 @@ const DAMAGE_STYLES: { id: DamageStyle; label: string }[] = [
   { id: 'spell_caster', label: 'Spellcaster' },
   { id: 'minion', label: 'Minion Army' },
   { id: 'dot_chaos', label: 'Chaos / DoT Caster' },
+  { id: 'hybrid_attack_spell', label: 'Hybrid Attack + Spell' },
 ];
 
 const DEFENSE_STYLES: { id: DefenseStyle; label: string }[] = [

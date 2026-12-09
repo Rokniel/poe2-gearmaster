@@ -14,6 +14,7 @@ import {
 import { BUILTIN_PROFILES, DEFAULT_PRIORITIES, getProfileById } from './profiles';
 import { compareEvaluations } from './comparator';
 import { resolveEffectiveWeights } from './ascendancies';
+import { applyBuildSetup } from './buildSetup';
 import { comparisonLevel, evaluateItem } from './evaluator';
 import { getDisplacedOffhand, getSlotShortLabel, pickComparisonSlot } from './slots';
 
@@ -54,7 +55,7 @@ export function analyzeKeepForTradeOrAlts(
   for (const alt of options.characters) {
     if (alt.id === options.activeCharacterId) continue;
 
-    const altProfile = getProfileById(alt.profileId, options.customProfiles);
+    const altProfile = applyBuildSetup(getProfileById(alt.profileId, options.customProfiles), alt.buildSetup);
     const altEval = evaluateItem(item, altProfile, alt.priorities, alt.ascendancy, options.ascendancyOverrides);
 
     let upgradeDelta: number | undefined;
@@ -121,10 +122,15 @@ export function analyzeKeepForTradeOrAlts(
   if (currentEval.score < 72 && jewelEligible) {
     const neutralPriorities: LevelingPriorities = { ...DEFAULT_PRIORITIES, characterLevel: naturalLevel };
     const includeOwn = naturalLevel <= currentEval.benchmarkLevel - 10;
+    // A character whose settings change its playstyle (say Minion Army played with spells) is a
+    // different build from that playstyle as it comes, so the playstyle itself is worth asking.
+    const active = options.characters.find((c) => c.id === options.activeCharacterId);
+    const ownPreset = BUILTIN_PROFILES.find((p) => p.id === currentEval.profileId);
+    const playsOwnPresetAsIs = !ownPreset || applyBuildSetup(ownPreset, active?.buildSetup) === ownPreset;
 
     for (const candidateProfile of BUILTIN_PROFILES) {
       if (candidateProfile.id === 'playstyle_general') continue;
-      if (candidateProfile.id === currentEval.profileId && !includeOwn) continue;
+      if (candidateProfile.id === currentEval.profileId && playsOwnPresetAsIs && !includeOwn) continue;
 
       const otherEval = evaluateItem(item, candidateProfile, neutralPriorities);
       const highMatches = otherEval.modContributions.filter((c) => c.impact === 'high').length;

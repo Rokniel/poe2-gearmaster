@@ -9,17 +9,10 @@ import {
   SkillTag,
   StatWeights,
 } from '../types/profile';
+import { DAMAGE_STYLES } from './buildSetup';
 
 export const PROFILE_CODE_PREFIX = 'POE2GM1:';
 
-const VALID_DAMAGE_STYLES: DamageStyle[] = [
-  'physical_attack',
-  'elemental_attack',
-  'spell_caster',
-  'minion',
-  'dot_chaos',
-  'hybrid_melee_ele',
-];
 
 const VALID_DEFENSE_STYLES: DefenseStyle[] = [
   'armour',
@@ -215,7 +208,7 @@ export function importProfileFromString(rawCode: string): DecodeProfileResult {
     return { ok: false, error: 'Profile is missing a valid name.' };
   }
 
-  const damageStyle: DamageStyle = VALID_DAMAGE_STYLES.includes(parsed.ds as DamageStyle)
+  const damageStyle: DamageStyle = DAMAGE_STYLES.includes(parsed.ds as DamageStyle)
     ? (parsed.ds as DamageStyle)
     : 'hybrid_melee_ele';
 

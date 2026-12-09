@@ -338,7 +338,7 @@ export const BUILTIN_PROFILES: BuildProfile[] = [
     id: 'playstyle_hybrid_caster',
     name: 'Hybrid Spell & Melee (Shapeshift / Battlemage)',
     description: 'Balanced Spell/Elemental + Melee/Weapon scaling, Armour/ES hybrid, Life & Spirit.',
-    damageStyle: 'spell_caster',
+    damageStyle: 'hybrid_attack_spell',
     defenseStyle: 'hybrid',
     preferredWeapons: ['Staves', 'Wands', 'Quarterstaves', 'Warstaves', 'Talismans', 'One Hand Maces', 'Two Hand Maces'],
     skillTags: ['spell', 'melee'],

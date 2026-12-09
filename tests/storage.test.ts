@@ -100,6 +100,7 @@ describe('Loading saved state', () => {
           poeClass: 'Any',
           ascendancy: '',
           profileId: DEFAULT_SETTINGS.activeProfileId,
+          buildSetup: {},
           priorities: { ...DEFAULT_PRIORITIES, needFireRes: true },
           activeWeaponSet: 1,
           equipped: {},
@@ -116,6 +117,23 @@ describe('Loading saved state', () => {
         })
       );
       expect(characters[0].priorities.buildFocus).toEqual(['crit', 'spirit']);
+    });
+
+    it('keeps valid build settings and leaves unknown ones to the playstyle', () => {
+      const { characters } = loadPersistedState(
+        storageWith({
+          [STORAGE_KEYS.characters]: [
+            { id: 'a', buildSetup: { weapons: ['Talismans', 'Talismans', 'Pitchforks'], delivery: 'attack', damageType: 'laser' } },
+            { id: 'b', buildSetup: { weapons: [], delivery: 'telepathy' } },
+            { id: 'c', buildSetup: { weapons: ['Pitchforks'] } },
+          ],
+        })
+      );
+      expect(characters.map((c) => c.buildSetup)).toEqual([
+        { weapons: ['Talismans'], delivery: 'attack' },
+        { weapons: [] }, // any weapon
+        {},
+      ]);
     });
 
     it('drops records that are not characters, and gives id-less ones distinct ids', () => {
