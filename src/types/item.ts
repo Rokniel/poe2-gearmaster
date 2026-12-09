@@ -76,11 +76,19 @@ export interface ItemProperties {
   durationSeconds?: number;
 }
 
+export interface UnmetRequirements {
+  level: boolean;
+  str: boolean;
+  dex: boolean;
+  int: boolean;
+}
+
 export interface ItemRequirements {
   level: number;
   str: number;
   dex: number;
   int: number;
+  unmet?: UnmetRequirements;
 }
 
 export interface ParsedItem {
@@ -154,6 +162,7 @@ export interface DerivedStats {
   trapAndCooldownPct: number;
   blockChance: number;
   accuracy: number;
+  extraArrows: number;
   openPrefixes: number | null; // null when cannot determine
   openSuffixes: number | null;
   estimatedOpenAffixes: number;
@@ -219,6 +228,8 @@ export interface ItemEvaluation {
   callouts: EvalCallout[];
   modContributions: ModContribution[];
   craftingAdvice: string[];
+  relevantSkillLevels?: number;
+  incompatibleReason?: string;
   keepForOthers?: KeepForOthersRecommendation;
 }
 
@@ -238,7 +249,8 @@ export type UpgradeVerdict =
   | 'Upgrade'
   | 'Sidegrade / Situational'
   | 'Craft Potential'
-  | 'Downgrade';
+  | 'Downgrade'
+  | 'Incompatible';
 
 export interface ComparisonResult {
   equipped: ItemEvaluation;

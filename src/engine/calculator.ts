@@ -67,6 +67,7 @@ export function calculateDerivedStats(item: ParsedItem): DerivedStats {
   let trapAndCooldownPct = 0;
   let blockChance = props.blockChance;
   let accuracy = 0;
+  let extraArrows = 0;
 
   let runeModCount = 0;
 
@@ -75,7 +76,26 @@ export function calculateDerivedStats(item: ParsedItem): DerivedStats {
     const tl = t.toLowerCase();
 
     if (mod.kind === 'rune') {
-      runeModCount++;
+      // PoE 2 merges identical socketed runes into a single combined (rune) line
+      // (e.g. 2x Lesser Iron Rune -> "32% increased Physical Damage (rune)").
+      let estRunes = 1;
+      let rm: RegExpMatchArray | null;
+      if (item.sockets > 1) {
+        if ((rm = t.match(/(\d+)%\s+increased Physical Damage/i)) && Number(rm[1]) >= 30) {
+          estRunes = Math.min(item.sockets, Math.ceil(Number(rm[1]) / 25));
+        } else if (
+          (rm = t.match(/\+(\d+)%\s+to (?:Fire|Cold|Lightning) Resistance/i)) &&
+          Number(rm[1]) >= 20
+        ) {
+          estRunes = Math.min(item.sockets, Math.ceil(Number(rm[1]) / 14));
+        } else if (
+          (rm = t.match(/\+(\d+)\s+to maximum (?:Life|Mana)/i)) &&
+          Number(rm[1]) >= 50
+        ) {
+          estRunes = Math.min(item.sockets, Math.ceil(Number(rm[1]) / 40));
+        }
+      }
+      runeModCount += estRunes;
     }
 
     // Flat Life / Mana / ES / Spirit
@@ -244,6 +264,15 @@ export function calculateDerivedStats(item: ParsedItem): DerivedStats {
     if ((m = t.match(/\+(\d+)\s+to Accuracy Rating/i))) {
       accuracy += Number(m[1]);
     }
+
+    // Dualstring Bow / Additional Arrow implicits & mods
+    if (
+      /additional Arrow/i.test(t) ||
+      /additional Projectile/i.test(t)
+    ) {
+      const arrowM = t.match(/\+(\d+)/);
+      extraArrows += arrowM ? Number(arrowM[1]) : 1;
+    }
   }
 
   // In PoE 2, each point of Strength grants +2 maximum Life
@@ -363,6 +392,7 @@ export function calculateDerivedStats(item: ParsedItem): DerivedStats {
     trapAndCooldownPct: round1(trapAndCooldownPct),
     blockChance: round1(blockChance),
     accuracy,
+    extraArrows,
     openPrefixes,
     openSuffixes,
     estimatedOpenAffixes,

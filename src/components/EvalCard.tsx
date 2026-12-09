@@ -216,11 +216,11 @@ export const EvalCard: React.FC<EvalCardProps> = ({ evaluation, compact = false 
         {stats.blockChance > 0 && (
           <MetricChip label="Block Chance" value={`${Math.round(stats.blockChance)}%`} />
         )}
-        {stats.plusSkillLevels > 0 && (
+        {(evaluation.relevantSkillLevels ?? stats.plusSkillLevels) > 0 && (
           <MetricChip
             icon={<Sparkles className="w-3.5 h-3.5 text-amber-300" />}
             label="+Skill Levels"
-            value={`+${stats.plusSkillLevels}`}
+            value={`+${evaluation.relevantSkillLevels ?? stats.plusSkillLevels}`}
           />
         )}
         {stats.totalLife > 0 && (

@@ -203,6 +203,7 @@ export function attachKeepForOthers(
   const softenedVerdict =
     evaluation.verdict.includes('Safe to Vendor') ||
     evaluation.verdict.includes('Weak / Off-Build') ||
+    evaluation.verdict.includes('Incompatible') ||
     evaluation.verdict.includes('Mostly Filler')
       ? rec.kind === 'alt_upgrade'
         ? `Not for This Character — Stash for ${rec.altMatches[0].characterName}`

@@ -196,4 +196,95 @@ Item Level: 40
     expect(reqCallout!.detail).toContain('not strong enough');
     expect(reqCallout!.detail).not.toContain('future upgrade');
   });
+
+  it('never recommends an incompatible Two Hand Mace with unmet Str over an equipped Bow on an Archer', () => {
+    const maceRaw = `Item Class: Two Hand Maces
+Rarity: Magic
+Reaver's Leaden Greathammer of Dueling
+--------
+Quality: +16% (augmented)
+Physical Damage: 88-119 (augmented)
+Critical Hit Chance: 5.00%
+Attacks per Second: 1.10
+--------
+Requires: Level 33, 60 (unmet) Str
+--------
+Sockets: S S
+--------
+Item Level: 34
+--------
+{ Prefix Modifier "Reaver's" (Tier: 6) — Damage, Physical, Attack }
+31(25-34)% increased Physical Damage
++64(47-72) to Accuracy Rating
+{ Suffix Modifier "of Dueling" (Tier: 4) — Attack }
++3(2) to Level of all Melee Skills`;
+
+    const bowRaw = `Item Class: Bows
+Rarity: Rare
+Rapture Thirst
+Dualstring Bow
+--------
+Physical Damage: 45-82 (augmented)
+Critical Hit Chance: 5.00%
+Attacks per Second: 1.15
+--------
+Requires: Level 28, 52 Dex
+--------
+Sockets: S S
+--------
+Item Level: 32
+--------
+32% increased Physical Damage (rune)
+--------
+{ Implicit Modifier — Attack }
++1(50)% Surpassing chance to fire an additional Arrow
+--------
+{ Prefix Modifier "Polished" (Tier: 7) — Damage, Physical, Attack }
+Adds 7(6-9) to 12(11-16) Physical Damage
+{ Prefix Modifier "Deliberate" (Tier: 7) — Attack }
++88(85-123) to Accuracy Rating
+{ Prefix Modifier "Heavy" (Tier: 8) — Damage, Physical, Attack }
+42(40-49)% increased Physical Damage
+{ Suffix Modifier "of Ire" (Tier: 6) — Damage, Attack, Critical }
++12(10-11)% to Critical Damage Bonus
+{ Suffix Modifier "of Shining" (Tier: 3) — Attack }
++18(10-20) to Accuracy Rating
+5% increased Light Radius
+{ Suffix Modifier "of the Fox" (Tier: 6) — Attribute }
++15(13-16) to Dexterity`;
+
+    const mace = parsePoE2Item(maceRaw)!;
+    const bow = parsePoE2Item(bowRaw)!;
+    const bowProfile = getProfileById('playstyle_ele_bow');
+    const prio = { ...DEFAULT_PRIORITIES, characterLevel: 37 };
+
+    // 1. Unmet attribute requirement parsing
+    expect(mace.requirements.level).toBe(33);
+    expect(mace.requirements.str).toBe(60);
+    expect(mace.requirements.unmet?.str).toBe(true);
+    expect(mace.requirements.unmet?.level).toBe(false);
+
+    // 2. Merged rune lines on Dualstring Bow (2x 16% = 32% fills both sockets) + extra arrow detection
+    const bowEval = evaluateItem(bow, bowProfile, prio, 'Deadeye');
+    expect(bowEval.stats.emptySockets).toBe(0);
+    expect(bowEval.stats.extraArrows).toBe(1);
+
+    // 3. Incompatible mace evaluation: low score, 0 relevant skill levels, trap callout, unmet Str callout, no rune/craft advice
+    const maceEval = evaluateItem(mace, bowProfile, prio, 'Deadeye');
+    expect(maceEval.score).toBeLessThan(20);
+    expect(maceEval.score).toBeLessThan(bowEval.score);
+    expect(maceEval.relevantSkillLevels).toBe(0);
+    expect(maceEval.incompatibleReason).toContain('Bows');
+    expect(maceEval.callouts.some((c) => c.severity === 'trap' && c.title.includes('Incompatible'))).toBe(true);
+    expect(maceEval.callouts.some((c) => c.title.includes('Unmet Attributes') && c.title.includes('60 Str'))).toBe(true);
+    expect(maceEval.craftingAdvice).toHaveLength(0);
+
+    // 4. Comparison: hard Incompatible verdict, no misleading DPS/Skill/Regal highlights, clear warnings
+    const cmp = compareEvaluations(bowEval, maceEval, bowProfile, prio);
+    expect(cmp.verdict).toBe('Incompatible');
+    expect(cmp.deltas).toHaveLength(0);
+    expect(cmp.highlights).toHaveLength(0);
+    expect(cmp.warnings.some((w) => w.includes('Bows'))).toBe(true);
+    expect(cmp.warnings.some((w) => w.includes('60 Str'))).toBe(true);
+  });
 });

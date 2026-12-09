@@ -16,14 +16,108 @@ function clamp(n: number, min: number, max: number): number {
   return Math.max(min, Math.min(max, n));
 }
 
+const TWO_HAND_WEAPON_SET = new Set([
+  'two hand swords',
+  'two hand axes',
+  'two hand maces',
+  'quarterstaves',
+  'quarterstaff',
+  'warstaves',
+  'bows',
+  'crossbows',
+  'staves',
+  'talismans',
+]);
+
+export interface CompatibilityCheck {
+  compatible: boolean;
+  shortTitle?: string;
+  reason?: string;
+}
+
+/**
+ * Determines whether a weapon or offhand is actually usable by the build's skills/preferred weapons.
+ * In PoE 2, active skills are strictly weapon-locked (e.g. Bow skills cannot fire with a Two Hand Mace).
+ */
+export function isItemCompatibleWithProfile(
+  item: ParsedItem,
+  profile: BuildProfile
+): CompatibilityCheck {
+  const icl = item.itemClass.toLowerCase();
+  const preferred = profile.preferredWeapons;
+
+  if (item.isWeapon && preferred.length > 0) {
+    const matchesPreferred = preferred.some((pw) => {
+      const pwl = pw.toLowerCase();
+      return (
+        pwl === icl ||
+        (pwl === 'quarterstaves' && icl === 'warstaves') ||
+        (pwl === 'warstaves' && icl === 'quarterstaves')
+      );
+    });
+    if (!matchesPreferred) {
+      return {
+        compatible: false,
+        shortTitle: `Incompatible Weapon (${item.itemClass})`,
+        reason: `${profile.name} skills require ${preferred.join(' / ')} — equipping ${item.itemClass} would break your build.`,
+      };
+    }
+  }
+
+  if (item.slot === 'offhand' && preferred.length > 0) {
+    if (icl === 'quivers' && !preferred.some((pw) => pw.toLowerCase() === 'bows')) {
+      return {
+        compatible: false,
+        shortTitle: 'Incompatible Offhand (Quivers)',
+        reason: `Quivers only work with Bows — ${profile.name} uses ${preferred.join(' / ')}.`,
+      };
+    }
+    if (
+      (icl === 'shields' || icl === 'bucklers' || icl === 'focuses' || icl === 'foci') &&
+      preferred.every((pw) => TWO_HAND_WEAPON_SET.has(pw.toLowerCase()))
+    ) {
+      return {
+        compatible: false,
+        shortTitle: `Incompatible Offhand (${item.itemClass})`,
+        reason: `${item.itemClass} cannot be equipped alongside two-handed ${preferred.join(' / ')}.`,
+      };
+    }
+  }
+
+  return { compatible: true };
+}
+
+export function getUnmetAttributeLabels(req: ParsedItem['requirements']): string[] {
+  const unmet = req.unmet;
+  if (!unmet) return [];
+  const out: string[] = [];
+  if (unmet.str && req.str > 0) out.push(`${req.str} Str`);
+  if (unmet.dex && req.dex > 0) out.push(`${req.dex} Dex`);
+  if (unmet.int && req.int > 0) out.push(`${req.int} Int`);
+  return out;
+}
+
+export function getUnmetRequirementLabels(req: ParsedItem['requirements']): string[] {
+  const unmet = req.unmet;
+  if (!unmet) return [];
+  const out: string[] = [];
+  if (unmet.level && req.level > 1) out.push(`Lv.${req.level}`);
+  return out.concat(getUnmetAttributeLabels(req));
+}
+
 /**
  * Expected "good leveling" DPS benchmark for a weapon at a given level.
  * Calibrated for PoE 2 campaign progression (Acts 1–6 / Cruel / Early Maps).
+ * Note: Bows pair with a Quiver (which adds flat damage & attack speed), so Bow
+ * standalone DPS is calibrated at ~1.0x rather than slow pure-2H melee's 1.42x.
  */
-function expectedWeaponDps(level: number, isTwoHanded: boolean): number {
+function expectedWeaponDps(level: number, isTwoHanded: boolean, itemClass?: string): number {
   const lvl = clamp(level, 1, 80);
   // 1H curve: ~18 DPS at lvl 5, ~55 at lvl 20, ~135 at lvl 40, ~250 at lvl 60, ~360 at lvl 75
   const oneHandBase = 12 + lvl * 1.4 + Math.pow(lvl, 1.48) * 0.42;
+  if (itemClass && itemClass.toLowerCase() === 'bows') {
+    return oneHandBase * 1.0;
+  }
   return isTwoHanded ? oneHandBase * 1.42 : oneHandBase;
 }
 
@@ -59,7 +153,7 @@ function expectedDefenseForLevel(level: number, slot: ParsedItem['slot']): numbe
   return bodyRef * 0.4;
 }
 
-function getRelevantSkillLevels(stats: DerivedStats, profile: BuildProfile): number {
+export function getRelevantSkillLevels(stats: DerivedStats, profile: BuildProfile): number {
   const tags = profile.skillTags;
   if (!tags || tags.length === 0) {
     return stats.plusSkillLevels;
@@ -148,6 +242,9 @@ export function evaluateItem(
   const craftingAdvice: string[] = [];
 
   const relevantLevels = getRelevantSkillLevels(stats, profile);
+  const compat = isItemCompatibleWithProfile(item, profile);
+  let isIncompatible = !compat.compatible;
+  let incompatibleReason = compat.reason;
   const isCasterProfile =
     profile.damageStyle === 'spell_caster' ||
     profile.damageStyle === 'minion' ||
@@ -182,22 +279,37 @@ export function evaluateItem(
 
       // Penalize mismatched weapon type (e.g. Warrior looking at a Wand or Sorceress looking at a 2H Mace)
       if (!isCasterProfile && item.isCasterWeapon) {
-        rawScore *= 0.3;
+        rawScore *= 0.25;
+        isIncompatible = true;
+        incompatibleReason =
+          incompatibleReason ??
+          `${item.itemClass} scale spells/minions, not ${profile.name} attacks.`;
         callouts.push({
           severity: 'trap',
-          title: 'Wrong Weapon Archetype',
-          detail: `${item.itemClass} scale spells/minions, not ${profile.name} attacks.`,
+          title: compat.shortTitle ?? 'Wrong Weapon Archetype',
+          detail: incompatibleReason,
         });
       } else if (isCasterProfile && !item.isCasterWeapon) {
-        rawScore *= 0.35;
+        rawScore *= 0.25;
+        isIncompatible = true;
+        incompatibleReason =
+          incompatibleReason ??
+          `This ${item.itemClass} scales weapon attacks rather than ${profile.name} spells/minions.`;
         callouts.push({
           severity: 'trap',
-          title: 'Attack Weapon on Caster/Minion Profile',
-          detail: `This ${item.itemClass} mainly scales weapon DPS rather than your spells/minions.`,
+          title: compat.shortTitle ?? 'Attack Weapon on Caster/Minion Profile',
+          detail: incompatibleReason,
+        });
+      } else if (!compat.compatible) {
+        rawScore *= 0.25;
+        callouts.push({
+          severity: 'trap',
+          title: compat.shortTitle!,
+          detail: compat.reason!,
         });
       }
 
-      if (relevantLevels >= 2) {
+      if (relevantLevels >= 2 && !isIncompatible) {
         callouts.push({
           severity: 'gem',
           title: `+${relevantLevels} to Relevant Skill Levels`,
@@ -205,7 +317,7 @@ export function evaluateItem(
             'Skill levels are the single strongest leveling multiplier in PoE 2 — this alone beats many higher-rarity drops.',
         });
       }
-      if (profile.damageStyle === 'minion' && stats.flatSpirit >= 120) {
+      if (profile.damageStyle === 'minion' && stats.flatSpirit >= 120 && !isIncompatible) {
         callouts.push({
           severity: 'gem',
           title: `High Spirit (${stats.flatSpirit})`,
@@ -216,7 +328,7 @@ export function evaluateItem(
       benchmarkLabel = `Caster/Minion weapon @ Lv.${effLevel}`;
     } else {
       // Evaluate Attack Weapon by weighted DPS relative to level curve
-      const expectedDps = expectedWeaponDps(effLevel, item.isTwoHanded);
+      const expectedDps = expectedWeaponDps(effLevel, item.isTwoHanded, item.itemClass);
       const weightedDps =
         stats.pDps * Math.max(0.2, w.pDps) +
         stats.eDps * Math.max(0.2, w.eDps) +
@@ -233,6 +345,11 @@ export function evaluateItem(
       const speedBonus = Math.min(7, (stats.attackSpeedPct / 20) * 6 * w.attackSpeed);
       const critBonus = Math.min(8, ((stats.critChancePct + stats.critBonusPct) / 60) * 8 * w.crit);
       const leechBonus = Math.min(5, stats.leechPct * 1.2 * w.leechAndSustain);
+      const extraArrowBonus =
+        stats.extraArrows > 0 &&
+        (profile.skillTags.length === 0 || profile.skillTags.includes('projectile'))
+          ? Math.min(14, stats.extraArrows * 11)
+          : 0;
 
       // 1.0 Crit Scarcity: high local weapon base crit is extra valuable now that tree/jewel crit was stripped
       const localCritBonus =
@@ -248,50 +365,48 @@ export function evaluateItem(
         speedBonus +
         critBonus +
         localCritBonus +
+        extraArrowBonus +
         ailmentBonus +
         trapBonus +
         leechBonus;
 
-      if (localCritBonus >= 4.5 && item.rarity !== 'Unique') {
-        callouts.push({
-          severity: 'good',
-          title: `High Local Crit Weapon (${item.properties.critChance!.toFixed(1)}%)`,
-          detail: 'High base weapon crit is extra valuable in PoE 2 v1.0 after passive-tree crit reductions.',
-        });
-      }
-
-      if (
-        profile.preferredWeapons.length > 0 &&
-        !profile.preferredWeapons.some((pw) => {
-          const pwl = pw.toLowerCase();
-          const icl = item.itemClass.toLowerCase();
-          return (
-            pwl === icl ||
-            (pwl === 'quarterstaves' && icl === 'warstaves') ||
-            (pwl === 'warstaves' && icl === 'quarterstaves')
-          );
-        })
-      ) {
-        rawScore *= 0.72;
-        callouts.push({
-          severity: 'warning',
-          title: `Off-Archetype Base (${item.itemClass})`,
-          detail: `${profile.name} typically uses ${profile.preferredWeapons.join(' / ')}.`,
-        });
-      }
-
-      if (dpsRatio >= 1.25) {
-        callouts.push({
-          severity: 'gem',
-          title: `Crusher DPS for Lv.${effLevel} (${stats.totalDps} DPS)`,
-          detail: `About ${Math.round((dpsRatio - 1) * 100)}% above typical leveling weapons at this level.`,
-        });
-      } else if (dpsRatio < 0.65 && item.rarity === 'Rare') {
+      if (!compat.compatible) {
+        rawScore *= 0.25;
         callouts.push({
           severity: 'trap',
-          title: 'Shiny Rare, Low Weapon DPS',
-          detail: `Only ${stats.totalDps} DPS vs ~${Math.round(expectedDps)} benchmark at Lv.${effLevel}. Don't be fooled by lots of low-impact lines.`,
+          title: compat.shortTitle!,
+          detail: compat.reason!,
         });
+      } else {
+        if (extraArrowBonus >= 10) {
+          callouts.push({
+            severity: 'good',
+            title: `Additional Arrow Base (+${stats.extraArrows} Arrow)`,
+            detail: 'Extra arrows multiply clear speed and single-target overlap on Bow builds.',
+          });
+        }
+
+        if (localCritBonus >= 4.5 && item.rarity !== 'Unique') {
+          callouts.push({
+            severity: 'good',
+            title: `High Local Crit Weapon (${item.properties.critChance!.toFixed(1)}%)`,
+            detail: 'High base weapon crit is extra valuable in PoE 2 v1.0 after passive-tree crit reductions.',
+          });
+        }
+
+        if (dpsRatio >= 1.25) {
+          callouts.push({
+            severity: 'gem',
+            title: `Crusher DPS for Lv.${effLevel} (${stats.totalDps} DPS)`,
+            detail: `About ${Math.round((dpsRatio - 1) * 100)}% above typical leveling weapons at this level.`,
+          });
+        } else if (dpsRatio < 0.65 && item.rarity === 'Rare') {
+          callouts.push({
+            severity: 'trap',
+            title: 'Shiny Rare, Low Weapon DPS',
+            detail: `Only ${stats.totalDps} DPS vs ~${Math.round(expectedDps)} benchmark at Lv.${effLevel}. Don't be fooled by lots of low-impact lines.`,
+          });
+        }
       }
 
       benchmarkLabel = `${stats.totalDps} DPS vs ~${Math.round(expectedDps)} benchmark (Lv.${effLevel})`;
@@ -495,11 +610,20 @@ export function evaluateItem(
       }
     }
 
-    if (stats.totalElementalRes >= resBench * 1.35) {
+    if (stats.totalElementalRes >= resBench * 1.35 && !isIncompatible) {
       callouts.push({
         severity: 'good',
         title: `Resistance Powerhouse (${stats.totalElementalRes}% Total Ele Res)`,
         detail: 'Fixes multiple resistance slots at once, freeing up your other gear for pure damage.',
+      });
+    }
+
+    if (!compat.compatible) {
+      rawScore *= 0.25;
+      callouts.unshift({
+        severity: 'trap',
+        title: compat.shortTitle!,
+        detail: compat.reason!,
       });
     }
   }
@@ -507,7 +631,7 @@ export function evaluateItem(
   // --- 3. CRAFTING HEADROOM & "SECRET LEVELING GEM" DETECTION ---
   let hasCraftUpside = false;
 
-  if (!item.corrupted && !item.unidentified) {
+  if (!item.corrupted && !item.unidentified && !isIncompatible) {
     if (stats.emptySockets > 0) {
       hasCraftUpside = true;
       rawScore += Math.min(8, stats.emptySockets * 4);
@@ -601,6 +725,11 @@ export function evaluateItem(
       impact = attW >= 0.5 ? 'high' : 'low';
       reason = attW >= 0.5 ? 'High-value flat added damage for attacks' : 'Attack-only flat damage';
       mScore = attW >= 0.5 ? 18 : 1;
+    } else if (t.includes('additional arrow') || t.includes('additional projectile')) {
+      const wantsProj = profile.skillTags.length === 0 || profile.skillTags.includes('projectile');
+      impact = wantsProj && !isCasterProfile ? 'high' : 'low';
+      reason = impact === 'high' ? 'Extra projectiles multiply clear & hit coverage' : 'Off-tag projectile mod';
+      mScore = impact === 'high' ? 18 : 1;
     } else if (t.includes('bow skills') || t.includes('projectile speed') || t.includes('projectile damage')) {
       const wantsProj = profile.skillTags.length === 0 || profile.skillTags.includes('projectile');
       impact = wantsProj && !isCasterProfile ? 'high' : 'low';
@@ -658,17 +787,34 @@ export function evaluateItem(
 
   const finalScore = Math.round(clamp(rawScore, 0, 100));
   const grade = scoreToGrade(finalScore);
-  const verdict = gradeToVerdict(grade, hasCraftUpside);
+  const verdict = isIncompatible
+    ? `Incompatible ${item.isWeapon ? 'Weapon' : 'Offhand'} — Safe to Vendor / Disenchant`
+    : gradeToVerdict(grade, hasCraftUpside);
+
+  const unmetAttrs = getUnmetAttributeLabels(item.requirements);
+  if (unmetAttrs.length > 0) {
+    callouts.push({
+      severity: 'warning',
+      title: `Cannot Equip — Unmet Attributes (${unmetAttrs.join(', ')})`,
+      detail: 'Your character currently does not meet the attribute requirements to wield this item.',
+    });
+  }
 
   if (item.requirements.level > priorities.characterLevel) {
     const levelsAway = item.requirements.level - priorities.characterLevel;
-    const worthStashing = finalScore >= 58 || (hasCraftUpside && finalScore >= 48);
+    const worthStashing = !isIncompatible && (finalScore >= 58 || (hasCraftUpside && finalScore >= 48));
     callouts.push({
       severity: 'warning',
       title: `Requires Lv.${item.requirements.level} (You are Lv.${priorities.characterLevel})`,
       detail: worthStashing
         ? `Cannot equip for ${levelsAway} more level(s) — strong enough to stash as a future upgrade.`
         : `Cannot equip for ${levelsAway} more level(s) — not strong enough to bother stashing.`,
+    });
+  } else if (item.requirements.unmet?.level) {
+    callouts.push({
+      severity: 'warning',
+      title: `Cannot Equip — Unmet Level (Req Lv.${item.requirements.level})`,
+      detail: 'PoE 2 reports your character level is currently too low to equip this item.',
     });
   }
 
@@ -702,6 +848,8 @@ export function evaluateItem(
     callouts,
     modContributions,
     craftingAdvice,
+    relevantSkillLevels: relevantLevels,
+    incompatibleReason,
   };
 
   if (item.rarity === 'Unique') {

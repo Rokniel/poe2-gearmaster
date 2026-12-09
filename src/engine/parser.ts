@@ -317,30 +317,50 @@ export function parsePoE2Item(rawText: string): ParsedItem | null {
     const sec = sections[i];
     if (sec.length === 0) continue;
 
-    // Single-line PoE 2 Requirements: "Requires: Level 4, 9 Dex" or "Requires: Level 37, 45 Str, 45 Int"
+    // Single-line PoE 2 Requirements: "Requires: Level 4, 9 Dex" or "Requires: Level 33, 60 (unmet) Str"
     if (sec.length === 1 && sec[0].startsWith('Requires:')) {
       const reqLine = sec[0];
-      const lvlM = reqLine.match(/Level\s+(\d+)/i);
-      const strM = reqLine.match(/(\d+)\s*(?:Str|Strength)\b/i);
-      const dexM = reqLine.match(/(\d+)\s*(?:Dex|Dexterity)\b/i);
-      const intM = reqLine.match(/(\d+)\s*(?:Int|Intelligence)\b/i);
+      const lvlM = reqLine.match(/Level\s+(\d+)\s*(\(unmet\))?/i);
+      const strM = reqLine.match(/(\d+)\s*(\(unmet\)\s*)?(?:Str|Strength)\b/i);
+      const dexM = reqLine.match(/(\d+)\s*(\(unmet\)\s*)?(?:Dex|Dexterity)\b/i);
+      const intM = reqLine.match(/(\d+)\s*(\(unmet\)\s*)?(?:Int|Intelligence)\b/i);
       if (lvlM) requirements.level = parseInt(lvlM[1], 10);
       if (strM) requirements.str = parseInt(strM[1], 10);
       if (dexM) requirements.dex = parseInt(dexM[1], 10);
       if (intM) requirements.int = parseInt(intM[1], 10);
+      const unmet = {
+        level: Boolean(lvlM?.[2]),
+        str: Boolean(strM?.[2]),
+        dex: Boolean(dexM?.[2]),
+        int: Boolean(intM?.[2]),
+      };
+      if (unmet.level || unmet.str || unmet.dex || unmet.int) {
+        requirements.unmet = unmet;
+      }
       continue;
     }
 
     // Multi-line Requirements section
     if (sec[0].startsWith('Requirements:')) {
+      const unmet = { level: false, str: false, dex: false, int: false };
       for (const line of sec.slice(1)) {
-        if (line.startsWith('Level:')) requirements.level = parseFirstNumber(line) ?? 1;
-        else if (line.startsWith('Str:') || line.startsWith('Strength:'))
+        const isUnmet = /\(unmet\)/i.test(line);
+        if (line.startsWith('Level:')) {
+          requirements.level = parseFirstNumber(line) ?? 1;
+          if (isUnmet) unmet.level = true;
+        } else if (line.startsWith('Str:') || line.startsWith('Strength:')) {
           requirements.str = parseFirstNumber(line) ?? 0;
-        else if (line.startsWith('Dex:') || line.startsWith('Dexterity:'))
+          if (isUnmet) unmet.str = true;
+        } else if (line.startsWith('Dex:') || line.startsWith('Dexterity:')) {
           requirements.dex = parseFirstNumber(line) ?? 0;
-        else if (line.startsWith('Int:') || line.startsWith('Intelligence:'))
+          if (isUnmet) unmet.dex = true;
+        } else if (line.startsWith('Int:') || line.startsWith('Intelligence:')) {
           requirements.int = parseFirstNumber(line) ?? 0;
+          if (isUnmet) unmet.int = true;
+        }
+      }
+      if (unmet.level || unmet.str || unmet.dex || unmet.int) {
+        requirements.unmet = unmet;
       }
       continue;
     }

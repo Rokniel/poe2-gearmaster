@@ -5,6 +5,12 @@ import {
   UpgradeVerdict,
 } from '../types/item';
 import { BuildProfile, LevelingPriorities } from '../types/profile';
+import {
+  getRelevantSkillLevels,
+  getUnmetAttributeLabels,
+  getUnmetRequirementLabels,
+  isItemCompatibleWithProfile,
+} from './evaluator';
 
 function makeDelta(
   key: string,
@@ -52,6 +58,37 @@ export function compareEvaluations(
     if (d) deltas.push(d);
   };
 
+  // Hard compatibility gate: never recommend equipping an incompatible weapon/offhand
+  // (e.g. a Two Hand Mace on a Bow/Crossbow profile, or a Quiver on a Melee profile).
+  const candidateCompat = isItemCompatibleWithProfile(candidate.item, profile);
+  const candidateIncompatibleReason =
+    candidate.incompatibleReason ?? (!candidateCompat.compatible ? candidateCompat.reason : undefined);
+
+  const unmetAll = getUnmetRequirementLabels(candidate.item.requirements);
+  const unmetAttrs = getUnmetAttributeLabels(candidate.item.requirements);
+
+  if (candidateIncompatibleReason) {
+    warnings.push(candidateIncompatibleReason);
+    if (unmetAll.length > 0) {
+      warnings.push(`Cannot equip: unmet requirement (${unmetAll.join(', ')}).`);
+    } else if (candidate.item.requirements.level > priorities.characterLevel) {
+      warnings.push(
+        `Cannot equip yet: requires Lv.${candidate.item.requirements.level} (current Lv.${priorities.characterLevel}).`
+      );
+    }
+
+    return {
+      equipped,
+      candidate,
+      scoreDelta: candidate.score - equipped.score,
+      verdict: 'Incompatible',
+      headline: `Incompatible with ${profile.name} — keep ${equipped.item.name}.`,
+      deltas: [],
+      warnings,
+      highlights: [],
+    };
+  }
+
   // Weapon DPS deltas
   if (equipped.item.isWeapon || candidate.item.isWeapon) {
     const isCaster =
@@ -70,8 +107,10 @@ export function compareEvaluations(
     }
   }
 
-  // Universal high-impact deltas
-  pushIf(makeDelta('skillLvls', '+Skill Levels', eq.plusSkillLevels, ca.plusSkillLevels));
+  // Universal high-impact deltas (only count +Skill Levels matching the build's skillTags!)
+  const eqRelevantLvls = equipped.relevantSkillLevels ?? getRelevantSkillLevels(eq, profile);
+  const caRelevantLvls = candidate.relevantSkillLevels ?? getRelevantSkillLevels(ca, profile);
+  pushIf(makeDelta('skillLvls', '+Skill Levels', eqRelevantLvls, caRelevantLvls));
   pushIf(makeDelta('spirit', 'Spirit', eq.flatSpirit, ca.flatSpirit));
   pushIf(makeDelta('life', 'Effective Life', eq.totalLife, ca.totalLife));
   pushIf(makeDelta('eleRes', 'Total Ele Res', eq.totalElementalRes, ca.totalElementalRes, '%'));
@@ -103,18 +142,33 @@ export function compareEvaluations(
       `Slower boots (-${eq.movementSpeed - ca.movementSpeed}% Movement Speed) — usually feels worse during leveling.`
     );
   }
+  if (unmetAttrs.length > 0) {
+    warnings.push(
+      `Cannot equip right now: unmet attribute requirement (${unmetAttrs.join(', ')}).`
+    );
+  }
   if (candidate.item.requirements.level > priorities.characterLevel) {
     warnings.push(
       `Cannot equip yet: requires Lv.${candidate.item.requirements.level} (current Lv.${priorities.characterLevel}).`
+    );
+  } else if (candidate.item.requirements.unmet?.level) {
+    warnings.push(
+      `Cannot equip yet: requires Lv.${candidate.item.requirements.level} (unmet).`
     );
   }
 
   const reqStrDiff = candidate.item.requirements.str - equipped.item.requirements.str;
   const reqDexDiff = candidate.item.requirements.dex - equipped.item.requirements.dex;
   const reqIntDiff = candidate.item.requirements.int - equipped.item.requirements.int;
-  if (reqStrDiff >= 25) warnings.push(`Needs +${reqStrDiff} more Strength to equip.`);
-  if (reqDexDiff >= 25) warnings.push(`Needs +${reqDexDiff} more Dexterity to equip.`);
-  if (reqIntDiff >= 25) warnings.push(`Needs +${reqIntDiff} more Intelligence to equip.`);
+  if (reqStrDiff >= 25 && !candidate.item.requirements.unmet?.str) {
+    warnings.push(`Needs +${reqStrDiff} more Strength to equip.`);
+  }
+  if (reqDexDiff >= 25 && !candidate.item.requirements.unmet?.dex) {
+    warnings.push(`Needs +${reqDexDiff} more Dexterity to equip.`);
+  }
+  if (reqIntDiff >= 25 && !candidate.item.requirements.unmet?.int) {
+    warnings.push(`Needs +${reqIntDiff} more Intelligence to equip.`);
+  }
 
   // Highlights
   if (ca.emptySockets > eq.emptySockets) {
@@ -135,15 +189,28 @@ export function compareEvaluations(
   }
 
   const scoreDelta = candidate.score - equipped.score;
+  const unmetBlockers = [
+    ...unmetAttrs,
+    ...(candidate.item.requirements.level > priorities.characterLevel ||
+    candidate.item.requirements.unmet?.level
+      ? [`Lv.${candidate.item.requirements.level}`]
+      : []),
+  ];
   let verdict: UpgradeVerdict;
   let headline: string;
 
   if (scoreDelta >= 12) {
     verdict = 'Strong Upgrade';
-    headline = `Clear upgrade (+${scoreDelta} pts) over ${equipped.item.name}.`;
+    headline =
+      unmetBlockers.length > 0
+        ? `Strong upgrade once equippable (+${scoreDelta} pts) — needs ${unmetBlockers.join(', ')}.`
+        : `Clear upgrade (+${scoreDelta} pts) over ${equipped.item.name}.`;
   } else if (scoreDelta >= 4) {
     verdict = 'Upgrade';
-    headline = `Solid upgrade (+${scoreDelta} pts) — double-check any resistance trade-offs.`;
+    headline =
+      unmetBlockers.length > 0
+        ? `Upgrade once equippable (+${scoreDelta} pts) — needs ${unmetBlockers.join(', ')}.`
+        : `Solid upgrade (+${scoreDelta} pts) — double-check any resistance trade-offs.`;
   } else if (
     scoreDelta >= -8 &&
     !candidate.item.corrupted &&

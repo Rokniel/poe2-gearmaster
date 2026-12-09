@@ -9,6 +9,7 @@ const VERDICT_BADGE: Record<UpgradeVerdict, string> = {
   'Craft Potential': 'bg-violet-500/20 text-violet-300 border-violet-400/50',
   'Sidegrade / Situational': 'bg-amber-500/20 text-amber-300 border-amber-400/50',
   Downgrade: 'bg-rose-500/15 text-rose-300 border-rose-400/40',
+  Incompatible: 'bg-rose-500/25 text-rose-200 border-rose-400/60',
 };
 
 interface ComparePanelProps {
@@ -56,12 +57,14 @@ export const ComparePanel: React.FC<ComparePanelProps> = ({
               </span>
             )}
           </div>
-          <div className="text-xs font-medium text-stone-200 truncate mt-0.5">{headline}</div>
+          <div className="text-xs font-medium text-stone-200 leading-snug mt-0.5">{headline}</div>
         </div>
         <span
           className={`shrink-0 rounded-md border px-2 py-0.5 text-[11px] font-semibold ${VERDICT_BADGE[verdict]}`}
         >
-          {verdict} ({scoreDelta >= 0 ? `+${scoreDelta}` : scoreDelta})
+          {verdict === 'Incompatible'
+            ? 'Incompatible'
+            : `${verdict} (${scoreDelta >= 0 ? `+${scoreDelta}` : scoreDelta})`}
         </span>
       </div>
 
