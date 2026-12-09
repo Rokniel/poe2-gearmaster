@@ -1,6 +1,6 @@
 # Contributing to PoE2 GearMaster
 
-Thanks for helping keep **PoE2 GearMaster** fast, accurate, and 100% offline-friendly!
+Thanks for helping keep **PoE2 GearMaster** fast, accurate, and offline-first!
 
 ## Quick Start
 ```bash
@@ -27,4 +27,4 @@ If an item from PoE 2 doesn't parse or score as expected, please open an issue c
 
 ## Rules & Philosophy
 - **100% GGG ToS-Safe:** Strictly passive clipboard (`Ctrl+C`) and local `Client.txt` log reading. Never submit PRs that read game memory, inject into the client, or automate keypresses/macros.
-- **100% Offline Core:** Do not add telemetry, background network calls, or mandatory external APIs to the core evaluator.
+- **Offline-First Core:** Core item parsing, scoring, and comparisons must always work locally with zero required external APIs or telemetry. Any optional integrations (e.g., reference lookups or future official GGG OAuth sync) must stay strictly opt-in.

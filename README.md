@@ -1,6 +1,6 @@
 # PoE2 GearMaster
 
-A lightweight, **100% offline**, **ToS-safe** leveling & gear evaluator for **Path of Exile 2** built with **Tauri v2** (Rust + Windows WebView2 + React + TypeScript).
+A lightweight, **offline-first**, **ToS-safe** leveling & gear evaluator for **Path of Exile 2** built with **Tauri v2** (Rust + Windows WebView2 + React + TypeScript).
 
 Designed to answer the two hardest questions while leveling in PoE 2:
 1. **"Wait — is this seemingly mediocre item actually a great leveling stick?"**
@@ -11,7 +11,7 @@ Designed to answer the two hardest questions while leveling in PoE 2:
 ## Key Features
 
 - **Ultra-Lightweight Desktop Shell (Tauri v2):** Uses Windows' built-in Edge WebView2 instead of bundling Chromium (~5–10 MB installer, ~35–55 MB RAM).
-- **100% Offline & Zero Network Traffic:** Instant (<10ms), transparent, deterministic math and rules — no cloud APIs, no telemetry, no hallucinated advice.
+- **Local, Instant Evaluation Engine:** Every item score, comparison, and crafting tip runs locally (<10ms) using transparent, deterministic math and rules — no accounts, API keys, or external servers required to evaluate gear.
 - **Toggleable Display Modes (`Alt+Shift+M`):**
   - **Single-Screen Overlay (Default):** Frameless, per-pixel transparent HUD card with live opacity control that floats cleanly over PoE 2 (*Windowed Fullscreen*). Press `Esc` to hide or `Alt+G` to toggle.
   - **Dual-Monitor Companion Mode:** Responsive dashboard with all 12 worn gear slots (Weapon Set I & II, Ring 1 & 2), detailed modifier impact breakdowns, collapsible narrow-screen sections, and recent item history.

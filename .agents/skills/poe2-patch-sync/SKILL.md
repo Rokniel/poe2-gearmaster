@@ -9,7 +9,7 @@ description: >
 
 # PoE2 GearMaster — Patch Notes & Resource Sync Skill
 
-This skill guides AI coding agents and human contributors through updating **PoE2 GearMaster**'s 100% offline knowledge base whenever Grinding Gear Games releases a new *Path of Exile 2* patch, league, or itemization overhaul.
+This skill guides AI coding agents and human contributors through updating **PoE2 GearMaster**'s local evaluation knowledge base whenever Grinding Gear Games releases a new *Path of Exile 2* patch, league, or itemization overhaul.
 
 ## Core Principles
 

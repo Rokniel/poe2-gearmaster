@@ -142,7 +142,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
               </span>
               <span className="inline-flex items-center gap-1 text-[10px] text-emerald-400">
                 <ShieldCheck className="w-3.5 h-3.5" />
-                100% Offline
+                Local Engine
               </span>
             </div>
             <div className="grid grid-cols-2 gap-2 text-xs">

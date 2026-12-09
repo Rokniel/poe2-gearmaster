@@ -2,7 +2,7 @@
   "name": "poe2-gearmaster",
   "version": "0.1.0",
   "private": true,
-  "description": "Lightweight, 100% offline, ToS-safe Path of Exile 2 leveling & gear evaluator with single-screen transparent overlay, dual-monitor companion mode, and A/B comparison.",
+  "description": "Lightweight, offline-first, ToS-safe Path of Exile 2 leveling & gear evaluator with single-screen transparent overlay, dual-monitor companion mode, and A/B comparison.",
   "type": "module",
   "scripts": {
     "dev": "vite",
