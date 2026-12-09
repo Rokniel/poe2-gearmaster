@@ -4,6 +4,7 @@ import {
   applyEquippedItem,
   pickComparisonSlot,
   resolvePinTargetSlot,
+  twoHandKeepsOffhandSlot,
 } from '../src/engine/slots';
 import { DEFAULT_PRIORITIES, getProfileById } from '../src/engine/profiles';
 import { EquippedSlotKey, ParsedItem } from '../src/types/item';
@@ -209,5 +210,19 @@ describe('Weapon Set I/II, Ring 1/2 & Quick Gear Scan slots', () => {
     const pickSet2 = pickComparisonSlot(mace, eq, 2, profile, DEFAULT_PRIORITIES);
     expect(pickSet2.selectedKey).toBe('weapon2');
     expect(pickSet2.availableKeys).toEqual(['weapon2', 'weapon1']);
+  });
+});
+
+describe('Offhand slot beside a two-handed weapon', () => {
+  const weapon = (itemClass: string, isTwoHanded: boolean) => ({ itemClass, isTwoHanded }) as ParsedItem;
+
+  it.each([
+    ['Bows', true, undefined, true],
+    ['Staves', true, 'Disciple of Varashta', true],
+    ['Staves', true, 'Invoker', false],
+    ['Two Hand Maces', true, undefined, false],
+    ['Wands', false, undefined, true],
+  ])('%s (two-handed: %s, %s) keeps an offhand slot: %s', (itemClass, twoHanded, ascendancy, expected) => {
+    expect(twoHandKeepsOffhandSlot(weapon(itemClass, twoHanded), ascendancy)).toBe(expected);
   });
 });

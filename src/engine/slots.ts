@@ -133,6 +133,16 @@ function canPairWithTwoHand(weapon: ParsedItem, offhand: ParsedItem, ascendancy?
   return false;
 }
 
+/**
+ * Whether a two-handed weapon can share its weapon set with any offhand at all (a bow with a quiver,
+ * a Disciple of Varashta staff with a focus). One-handed weapons always can.
+ */
+export function twoHandKeepsOffhandSlot(weapon: ParsedItem, ascendancy?: string): boolean {
+  if (!weapon.isTwoHanded) return true;
+  const w = weapon.itemClass.toLowerCase();
+  return w === 'bows' || (ascendancy === 'Disciple of Varashta' && w === 'staves');
+}
+
 /** The weapon set (main hand and offhand keys) a slot belongs to. */
 export function weaponSetKeys(target: EquippedSlotKey): { main: EquippedSlotKey; off: EquippedSlotKey } | null {
   if (target === 'weapon1' || target === 'offhand1') return { main: 'weapon1', off: 'offhand1' };
