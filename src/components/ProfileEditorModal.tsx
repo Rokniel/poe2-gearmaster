@@ -31,6 +31,7 @@ import {
 } from '../engine/ascendancies';
 import { BUILTIN_PROFILES } from '../engine/profiles';
 import { exportProfileToString } from '../engine/profileCodec';
+import { useModalFocus } from '../lib/useModalFocus';
 
 const DAMAGE_STYLES: { id: DamageStyle; label: string }[] = [
   { id: 'physical_attack', label: 'Physical Attack' },
@@ -137,6 +138,7 @@ export const ProfileEditorModal: React.FC<ProfileEditorModalProps> = ({
   onOpenImport,
   onClose,
 }) => {
+  const dialogRef = useModalFocus<HTMLDivElement>();
   const [selectedId, setSelectedId] = useState<string>(activeProfile.id);
   const [draft, setDraft] = useState<BuildProfile>(() =>
     makeDraftFrom(activeProfile, !activeProfile.isCustom, currentClass, currentAscendancy)
@@ -264,13 +266,22 @@ export const ProfileEditorModal: React.FC<ProfileEditorModalProps> = ({
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 backdrop-blur-sm p-3">
-      <div className="w-full max-w-4xl max-h-[92vh] flex flex-col rounded-xl border border-stone-700 bg-stone-950 text-stone-100 shadow-2xl overflow-hidden">
+      <div
+        ref={dialogRef}
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="profile-editor-title"
+        tabIndex={-1}
+        className="w-full max-w-4xl max-h-[92vh] flex flex-col rounded-xl border border-stone-700 bg-stone-950 text-stone-100 shadow-2xl overflow-hidden outline-none"
+      >
         {/* Header */}
         <div className="flex items-center justify-between gap-2 border-b border-stone-800 bg-stone-950 px-4 py-3">
           <div className="flex items-center gap-2">
             <SlidersHorizontal className="w-4 h-4 text-amber-400" />
             <div>
-              <h2 className="text-sm font-bold text-amber-300">Playstyle Profile Editor</h2>
+              <h2 id="profile-editor-title" className="text-sm font-bold text-amber-300">
+                Playstyle Profile Editor
+              </h2>
               <p className="text-[11px] text-stone-400">
                 Clone any preset or fine-tune weapons, skill tags, and stat weights — export as a shareable string
               </p>
@@ -291,6 +302,7 @@ export const ProfileEditorModal: React.FC<ProfileEditorModalProps> = ({
             <button
               type="button"
               onClick={onClose}
+              aria-label="Close profile editor"
               className="rounded-md p-1 text-stone-400 hover:bg-stone-800 hover:text-stone-100"
             >
               <X className="w-4 h-4" />
@@ -765,6 +777,7 @@ export const ProfileEditorModal: React.FC<ProfileEditorModalProps> = ({
                                     });
                                   }}
                                   title="Remove nudge"
+                                  aria-label={`Remove ${STAT_WEIGHT_LABELS[nudge.key]} nudge`}
                                   className="p-0.5 text-stone-500 hover:text-rose-400"
                                 >
                                   <X className="w-3.5 h-3.5" />

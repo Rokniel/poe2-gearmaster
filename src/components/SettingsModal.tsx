@@ -2,6 +2,7 @@ import React, { Dispatch, SetStateAction, useState } from 'react';
 import { Layers, Monitor, ShieldCheck, X } from 'lucide-react';
 import { AppSettings, GameContext } from '../types/settings';
 import { isTauriRuntime, setClientLogPath } from '../lib/bridge';
+import { useModalFocus } from '../lib/useModalFocus';
 import patchMeta from '../data/patchMeta.json';
 
 interface SettingsModalProps {
@@ -24,6 +25,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   const [busy, setBusy] = useState(false);
 
   const inDesktop = isTauriRuntime();
+  const dialogRef = useModalFocus<HTMLDivElement>();
 
   return (
     <div
@@ -32,15 +34,22 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
       }`}
     >
       <div
+        ref={dialogRef}
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="settings-modal-title"
+        tabIndex={-1}
         style={
           settings.displayMode === 'overlay' ? { opacity: settings.overlayOpacity } : undefined
         }
-        className="w-full max-w-lg max-h-[90vh] overflow-y-auto rounded-xl border border-stone-700 bg-stone-950 text-stone-100 shadow-2xl transition-opacity duration-75"
+        className="w-full max-w-lg max-h-[90vh] overflow-y-auto rounded-xl border border-stone-700 bg-stone-950 text-stone-100 shadow-2xl transition-opacity duration-75 outline-none"
       >
         {/* Header */}
         <div className="sticky top-0 z-10 flex items-center justify-between border-b border-stone-800 bg-stone-950/95 px-4 py-3">
           <div>
-            <h2 className="text-sm font-bold text-amber-300">PoE2 GearMaster Settings</h2>
+            <h2 id="settings-modal-title" className="text-sm font-bold text-amber-300">
+              PoE2 GearMaster Settings
+            </h2>
             <p className="text-[11px] text-stone-400">
               Offline Data: PoE2 v{patchMeta.gameVersion} ({patchMeta.league}) • Synced{' '}
               {patchMeta.lastSyncedAt}
@@ -49,6 +58,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
           <button
             type="button"
             onClick={onClose}
+            aria-label="Close settings"
             className="rounded-md p-1 text-stone-400 hover:bg-stone-800 hover:text-stone-100"
           >
             <X className="w-4 h-4" />
