@@ -131,6 +131,7 @@ describe('Loading saved state', () => {
                 weapon1: { rawText: WAND_TEXT, name: 'stale copy' },
                 ring1: { name: 'no text' },
                 helmet: { rawText: 'not an item' },
+                amulet: { rawText: 'not an item', name: 'Amulet', itemClass: 'Amulets', slot: 'amulet', mods: [], properties: {}, requirements: {} },
                 pocket: { rawText: WAND_TEXT },
               },
             },

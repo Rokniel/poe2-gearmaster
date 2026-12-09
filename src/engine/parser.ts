@@ -655,12 +655,3 @@ export function parsePoE2Item(rawText: string): ParsedItem | null {
     parsedAt: Date.now(),
   };
 }
-
-/**
- * Re-reads an item saved by an earlier version from its clipboard text, so fields added since
- * (isGradable, mod group ids, mirrored/sanctified) are present. Keeps the stored item if its text
- * no longer parses.
- */
-export function refreshStoredItem(stored: ParsedItem): ParsedItem {
-  return (stored.rawText && parsePoE2Item(stored.rawText)) || stored;
-}

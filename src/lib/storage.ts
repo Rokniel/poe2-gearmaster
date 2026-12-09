@@ -12,7 +12,7 @@ import {
   StatWeights,
 } from '../types/profile';
 import { AppSettings, DisplayMode } from '../types/settings';
-import { refreshStoredItem } from '../engine/parser';
+import { parsePoE2Item } from '../engine/parser';
 import { migrateAscendancyName, POE2_CLASSES } from '../engine/classes';
 import { BUILTIN_PROFILES, DEFAULT_PRIORITIES, LEGACY_PROFILE_MIGRATION } from '../engine/profiles';
 import { STAT_WEIGHT_LABELS } from '../engine/ascendancies';
@@ -136,18 +136,13 @@ function normalizePriorities(value: unknown): LevelingPriorities {
   };
 }
 
-/** A stored item is re-parsed from its text; the stored copy is kept only if it still looks like an item. */
+/**
+ * A stored item is rebuilt from its clipboard text, so it always has the current parser's fields.
+ * The rest of the stored copy is never trusted: an item whose text no longer parses is dropped.
+ */
 function normalizeStoredItem(value: unknown): ParsedItem | undefined {
   if (!isRecord(value) || typeof value.rawText !== 'string') return undefined;
-  const item = refreshStoredItem(value as unknown as ParsedItem);
-  const looksLikeItem =
-    typeof item.name === 'string' &&
-    typeof item.itemClass === 'string' &&
-    typeof item.slot === 'string' &&
-    Array.isArray(item.mods) &&
-    isRecord(item.properties) &&
-    isRecord(item.requirements);
-  return looksLikeItem ? item : undefined;
+  return parsePoE2Item(value.rawText) ?? undefined;
 }
 
 function normalizeEquipped(value: unknown): Partial<Record<EquippedSlotKey, ParsedItem>> {
