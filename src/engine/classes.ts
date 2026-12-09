@@ -18,7 +18,7 @@ const LEGACY_ASCENDANCY_NAMES: Record<string, string> = {
 };
 
 export function migrateAscendancyName(name: string): string {
-  return LEGACY_ASCENDANCY_NAMES[name] ?? name;
+  return Object.hasOwn(LEGACY_ASCENDANCY_NAMES, name) ? LEGACY_ASCENDANCY_NAMES[name] : name;
 }
 
 export const POE2_CLASSES: PoE2ClassInfo[] = [

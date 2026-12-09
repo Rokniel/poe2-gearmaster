@@ -18,6 +18,7 @@ import {
   BuildProfile,
   DamageStyle,
   DefenseStyle,
+  NUDGE_RANGE,
   PoE2Class,
   SkillTag,
   StatWeights,
@@ -738,8 +739,8 @@ export const ProfileEditorModal: React.FC<ProfileEditorModalProps> = ({
                                 </select>
                                 <input
                                   type="range"
-                                  min={-0.5}
-                                  max={0.5}
+                                  min={NUDGE_RANGE.min}
+                                  max={NUDGE_RANGE.max}
                                   step={0.05}
                                   value={nudge.delta}
                                   onChange={(e) => {

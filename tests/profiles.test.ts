@@ -115,5 +115,6 @@ describe('Ascendancy names', () => {
     expect(migrateAscendancyName('Witchhunter')).toBe('Witch Hunter');
     expect(migrateAscendancyName('Master-at-Arms')).toBe('Master at Arms');
     expect(migrateAscendancyName('Invoker')).toBe('Invoker');
+    expect(migrateAscendancyName('constructor')).toBe('constructor');
   });
 });
