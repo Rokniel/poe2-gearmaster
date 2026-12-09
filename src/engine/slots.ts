@@ -7,6 +7,7 @@ import {
 } from '../types/item';
 import { AscendancyOverrideMap, BuildProfile, LevelingPriorities } from '../types/profile';
 import { comparisonLevel, evaluateItem } from './evaluator';
+import { offhandsKeptByTwoHand } from './parser';
 
 export interface SlotMetadata {
   key: EquippedSlotKey;
@@ -120,13 +121,8 @@ export function resolvePinTargetSlot(
   }
 }
 
-/** Offhands a two-handed weapon keeps: a bow keeps its quiver; Disciple of Varashta keeps a focus beside a staff. */
 function canPairWithTwoHand(weapon: ParsedItem, offhand: ParsedItem, ascendancy?: string): boolean {
-  const w = weapon.itemClass.toLowerCase();
-  const o = offhand.itemClass.toLowerCase();
-  if (w === 'bows') return o === 'quivers';
-  if (ascendancy === 'Disciple of Varashta' && w === 'staves') return o === 'foci' || o === 'focuses';
-  return false;
+  return offhandsKeptByTwoHand(weapon.itemClass, ascendancy).includes(offhand.itemClass.trim().toLowerCase());
 }
 
 /**
@@ -134,9 +130,7 @@ function canPairWithTwoHand(weapon: ParsedItem, offhand: ParsedItem, ascendancy?
  * a Disciple of Varashta staff with a focus). One-handed weapons always can.
  */
 export function twoHandKeepsOffhandSlot(weapon: ParsedItem, ascendancy?: string): boolean {
-  if (!weapon.isTwoHanded) return true;
-  const w = weapon.itemClass.toLowerCase();
-  return w === 'bows' || (ascendancy === 'Disciple of Varashta' && w === 'staves');
+  return !weapon.isTwoHanded || offhandsKeptByTwoHand(weapon.itemClass, ascendancy).length > 0;
 }
 
 /** The weapon set (main hand and offhand keys) a slot belongs to. */

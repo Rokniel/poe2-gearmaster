@@ -51,6 +51,17 @@ export function isTwoHandedClass(itemClass: string): boolean {
   return TWO_HAND_CLASSES.has(itemClass.trim().toLowerCase());
 }
 
+/**
+ * Offhand classes (lower case) a two-handed weapon class keeps beside it: a bow keeps its quiver,
+ * a Disciple of Varashta staff keeps a focus.
+ */
+export function offhandsKeptByTwoHand(weaponClass: string, ascendancy?: string): string[] {
+  const w = weaponClass.trim().toLowerCase();
+  if (w === 'bows') return ['quivers'];
+  if (ascendancy === 'Disciple of Varashta' && w === 'staves') return ['foci', 'focuses'];
+  return [];
+}
+
 const CASTER_WEAPON_CLASSES = new Set(['wands', 'staves', 'sceptres']);
 
 const ARMOUR_CLASSES = new Set(['body armours', 'helmets', 'gloves', 'boots', 'focuses', 'foci']);

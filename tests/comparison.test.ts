@@ -230,6 +230,11 @@ Item Level: 20
   it('keeps a focus beside a staff only for Disciple of Varashta', () => {
     expect(applyEquippedItem({ offhand1: focus }, 'weapon1', staff, 'Disciple of Varashta').offhand1).toBe(focus);
     expect(applyEquippedItem({ offhand1: focus }, 'weapon1', staff, 'Stormweaver').offhand1).toBeUndefined();
+
+    const staffOnly = { ...getProfileById('playstyle_ele_caster'), preferredWeapons: ['Staves'] };
+    const gradeFocus = (ascendancy: string) => evaluateItem(focus, staffOnly, at(20), ascendancy);
+    expect(gradeFocus('Disciple of Varashta').incompatibleReason).toBeUndefined();
+    expect(gradeFocus('Stormweaver').incompatibleReason).toContain('two-handed');
   });
 
   it('never pins an unidentified item as worn gear', () => {

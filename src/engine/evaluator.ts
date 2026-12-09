@@ -14,7 +14,7 @@ import {
   resolveSkillLevels,
   SkillCapability,
 } from './calculator';
-import { isShieldClass, isTwoHandedClass } from './parser';
+import { isShieldClass, isTwoHandedClass, offhandsKeptByTwoHand } from './parser';
 import { resolveEffectiveWeights } from './ascendancies';
 import { scoreToGrade } from './grade';
 import { evaluateCharm, evaluateFlask, evaluateJewel } from './specialEvaluators';
@@ -50,12 +50,14 @@ export interface CompatibilityCheck {
 }
 
 /**
- * Whether a weapon or offhand can be used by the playstyle's skills. Legality comes only from the
- * profile's preferred weapons: a profile with none accepts every weapon.
+ * Whether a weapon or offhand can be used by the playstyle's skills. Legality comes from the
+ * profile's preferred weapons (a profile with none accepts every weapon) and, for an offhand beside
+ * a two-handed weapon, the ascendancy.
  */
 export function isItemCompatibleWithProfile(
   item: ParsedItem,
-  profile: BuildProfile
+  profile: BuildProfile,
+  ascendancy?: string
 ): CompatibilityCheck {
   const icl = normalizeClass(item.itemClass);
   const preferred = profile.preferredWeapons.map((pw) => normalizeClass(pw));
@@ -86,7 +88,8 @@ export function isItemCompatibleWithProfile(
       };
     }
     const isShieldOrFocus = isShieldClass(icl) || icl === 'focuses' || icl === 'foci';
-    if (isShieldOrFocus && preferred.every(isTwoHandedClass)) {
+    const fitsBeside = (pw: string) => !isTwoHandedClass(pw) || offhandsKeptByTwoHand(pw, ascendancy).includes(icl);
+    if (isShieldOrFocus && !preferred.some(fitsBeside)) {
       return {
         compatible: false,
         shortTitle: 'Wrong Offhand for This Playstyle',
@@ -850,7 +853,7 @@ export function evaluateItem(
   const callouts: EvalCallout[] = [];
   const craftingAdvice: string[] = [];
   const relevantLevels = getRelevantSkillLevels(stats, profile);
-  const compat = isItemCompatibleWithProfile(item, profile);
+  const compat = isItemCompatibleWithProfile(item, profile, ascendancy);
   const isIncompatible = !compat.compatible;
   const isCasterProfile =
     profile.damageStyle === 'spell_caster' || profile.damageStyle === 'minion' || profile.damageStyle === 'dot_chaos';
