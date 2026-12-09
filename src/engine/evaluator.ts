@@ -10,6 +10,7 @@ import { AscendancyOverrideMap, BuildProfile, LevelingPriorities } from '../type
 import { calculateDerivedStats } from './calculator';
 import { resolveEffectiveWeights } from './ascendancies';
 import { evaluateCharm, evaluateFlask, evaluateJewel } from './specialEvaluators';
+import { enhanceUniqueEvaluation } from './uniqueEvaluator';
 
 function clamp(n: number, min: number, max: number): number {
   return Math.max(min, Math.min(max, n));
@@ -233,7 +234,31 @@ export function evaluateItem(
       const critBonus = Math.min(8, ((stats.critChancePct + stats.critBonusPct) / 60) * 8 * w.crit);
       const leechBonus = Math.min(5, stats.leechPct * 1.2 * w.leechAndSustain);
 
-      rawScore = dpsScore + lvlBonus + speedBonus + critBonus + leechBonus;
+      // 1.0 Crit Scarcity: high local weapon base crit is extra valuable now that tree/jewel crit was stripped
+      const localCritBonus =
+        item.properties.critChance && item.properties.critChance >= 9.0 && w.crit >= 0.5
+          ? Math.min(10, (item.properties.critChance - 7.5) * 2.5 * w.crit)
+          : 0;
+      const ailmentBonus = Math.min(10, stats.ailmentDamagePct * 0.18 * Math.max(w.pDps, w.cDps));
+      const trapBonus = Math.min(14, stats.trapAndCooldownPct * 0.25);
+
+      rawScore =
+        dpsScore +
+        lvlBonus +
+        speedBonus +
+        critBonus +
+        localCritBonus +
+        ailmentBonus +
+        trapBonus +
+        leechBonus;
+
+      if (localCritBonus >= 4.5 && item.rarity !== 'Unique') {
+        callouts.push({
+          severity: 'good',
+          title: `High Local Crit Weapon (${item.properties.critChance!.toFixed(1)}%)`,
+          detail: 'High base weapon crit is extra valuable in PoE 2 v1.0 after passive-tree crit reductions.',
+        });
+      }
 
       if (
         profile.preferredWeapons.length > 0 &&
@@ -298,7 +323,7 @@ export function evaluateItem(
       stats.chaosRes * chaosW;
     const resScore = Math.min(34, (weightedRes / resBench) * 24 * w.elementalRes * survMult);
 
-    // Base defense score (Armour / Evasion / ES)
+    // Base defense score (Armour / Evasion / ES + Shield/Buckler Block Chance)
     let defScore = 0;
     if (item.isArmour) {
       const weightedDef =
@@ -307,6 +332,9 @@ export function evaluateItem(
         item.properties.energyShield * 2.2 * w.energyShield;
       const maxDefWeight = Math.max(w.armour, w.evasion, w.energyShield, 0.5);
       defScore = Math.min(20, (weightedDef / maxDefWeight / defBench) * 16);
+      if (stats.blockChance >= 20) {
+        defScore += Math.min(12, (stats.blockChance / 35) * 10);
+      }
     }
 
     // Slot-specific high-leverage stats
@@ -358,13 +386,48 @@ export function evaluateItem(
       }
     }
 
-    // Offensive mods on gloves / rings / amulets / quivers / focuses
+    // Offensive mods on Quivers / Gloves / Rings / Amulets / Focuses
+    const attackWeight = Math.max(w.pDps, w.eDps, w.cDps);
+    const flatAttackBench = 4 + effLevel * 0.45; // ~15 avg flat dmg at Lv.25, ~24 at Lv.45
+    const flatAttackScore =
+      !isCasterProfile && stats.flatAddedAttackDmg > 0
+        ? Math.min(30, (stats.flatAddedAttackDmg / flatAttackBench) * 22 * attackWeight)
+        : 0;
+    const bowProjScore =
+      !isCasterProfile &&
+      (profile.skillTags.length === 0 || profile.skillTags.includes('projectile'))
+        ? Math.min(24, stats.bowAndProjDamagePct * 0.48 * attackWeight)
+        : 0;
+    const ailmentScore = Math.min(
+      14,
+      stats.ailmentDamagePct * 0.25 * Math.max(w.cDps, w.pDps, w.spellDamage * 0.6)
+    );
+    const trapCdScore = Math.min(14, stats.trapAndCooldownPct * 0.28);
+    const accuracyScore = !isCasterProfile ? Math.min(6, (stats.accuracy / (80 + effLevel * 6)) * 5) : 0;
+
+    const isQuiver = item.itemClass.toLowerCase() === 'quivers';
+    const offSlotMult = isQuiver ? 1.35 : 1.0;
+
     const offDmgScore =
-      Math.min(18, (stats.spellDamagePct + stats.elementalDamagePct) * 0.25 * Math.max(w.spellDamage, w.eDps * 0.5)) +
-      Math.min(12, stats.attackSpeedPct * 0.65 * w.attackSpeed) +
-      Math.min(12, stats.castSpeedPct * 0.7 * w.castSpeed) +
-      Math.min(10, stats.minionDamagePct * 0.25 * w.minionDamage) +
-      Math.min(10, (stats.critChancePct + stats.critBonusPct) * 0.2 * w.crit);
+      (flatAttackScore +
+        bowProjScore +
+        ailmentScore +
+        trapCdScore +
+        accuracyScore +
+        Math.min(18, (stats.spellDamagePct + stats.elementalDamagePct) * 0.25 * Math.max(w.spellDamage, w.eDps * 0.5)) +
+        Math.min(14, stats.attackSpeedPct * 0.75 * w.attackSpeed) +
+        Math.min(12, stats.castSpeedPct * 0.7 * w.castSpeed) +
+        Math.min(10, stats.minionDamagePct * 0.25 * w.minionDamage) +
+        Math.min(12, (stats.critChancePct + stats.critBonusPct) * 0.22 * w.crit)) *
+      offSlotMult;
+
+    if (isQuiver && stats.flatAddedAttackDmg >= flatAttackBench * 0.8) {
+      callouts.push({
+        severity: 'good',
+        title: `Strong Flat Attack Quiver (+${stats.flatAddedAttackDmg} avg dmg/hit)`,
+        detail: 'Flat added attack damage on Quivers directly multiplies with Bow attack speed and skill scaling.',
+      });
+    }
 
     const attrCap = ascMod?.highlightAttributes ? 15 : 8;
     const attrScore = Math.min(attrCap, (stats.totalAttributes / 30) * (ascMod?.highlightAttributes ? 10 : 6) * w.attributes);
@@ -533,7 +596,25 @@ export function evaluateItem(
       impact = 'high';
       reason = 'Multiplicative extra damage — very strong in PoE 2';
       mScore = 18;
-    } else if (t.includes('increased physical damage') || t.includes('adds') && t.includes('physical damage')) {
+    } else if (t.includes('adds') && t.includes('damage to attacks')) {
+      const attW = Math.max(w.pDps, w.eDps, w.cDps);
+      impact = attW >= 0.5 ? 'high' : 'low';
+      reason = attW >= 0.5 ? 'High-value flat added damage for attacks' : 'Attack-only flat damage';
+      mScore = attW >= 0.5 ? 18 : 1;
+    } else if (t.includes('bow skills') || t.includes('projectile speed') || t.includes('projectile damage')) {
+      const wantsProj = profile.skillTags.length === 0 || profile.skillTags.includes('projectile');
+      impact = wantsProj && !isCasterProfile ? 'high' : 'low';
+      reason = impact === 'high' ? 'Directly scales bow / projectile attacks' : 'Off-tag projectile mod';
+      mScore = impact === 'high' ? 16 : 1;
+    } else if (t.includes('trap') || t.includes('cooldown recovery')) {
+      impact = 'medium';
+      reason = 'Scales Traps & Cooldown skills (PoE 2 v1.0)';
+      mScore = 12;
+    } else if (t.includes('poison') || t.includes('bleed') || t.includes('ailment')) {
+      impact = w.cDps >= 0.5 || w.pDps >= 0.6 ? 'medium' : 'low';
+      reason = 'Boosts DoT / Ailment output (buffed in 1.0)';
+      mScore = impact === 'medium' ? 11 : 3;
+    } else if (t.includes('increased physical damage') || (t.includes('adds') && t.includes('physical damage'))) {
       impact = w.pDps >= 0.6 ? 'high' : 'low';
       reason = w.pDps >= 0.6 ? 'Directly scales weapon physical DPS' : 'Low value for non-phys builds';
       mScore = w.pDps >= 0.6 ? 18 : 2;
@@ -608,7 +689,7 @@ export function evaluateItem(
       ? summaryParts.join(' • ')
       : `Lv.${item.requirements.level} ${item.rarity} ${item.itemClass}`;
 
-  return {
+  const baseEvaluation: ItemEvaluation = {
     item,
     stats,
     profileId: profile.id,
@@ -622,4 +703,18 @@ export function evaluateItem(
     modContributions,
     craftingAdvice,
   };
+
+  if (item.rarity === 'Unique') {
+    return enhanceUniqueEvaluation(
+      item,
+      stats,
+      baseEvaluation,
+      profile,
+      priorities,
+      ascendancy,
+      ascendancyOverrides
+    );
+  }
+
+  return baseEvaluation;
 }

@@ -10,6 +10,7 @@ use tauri::{
     AppHandle, Emitter, LogicalSize, Manager, State,
 };
 use tauri_plugin_global_shortcut::{GlobalShortcutExt, ShortcutState};
+use tauri_plugin_opener::OpenerExt;
 
 struct AppRuntimeState {
     auto_watch_clipboard: Arc<AtomicBool>,
@@ -135,6 +136,19 @@ fn show_window(app: AppHandle, focus: bool) -> Result<(), String> {
         let _ = win.set_focus();
     }
     Ok(())
+}
+
+#[tauri::command]
+fn open_reference_url(app: AppHandle, url: String) -> Result<(), String> {
+    let trimmed = url.trim();
+    if !(trimmed.starts_with("https://www.poe2wiki.net/")
+        || trimmed.starts_with("https://poe2db.tw/"))
+    {
+        return Err("Only PoE2 Wiki and PoE2DB reference links are allowed.".to_string());
+    }
+    app.opener()
+        .open_url(trimmed, None::<&str>)
+        .map_err(|e| format!("Failed to open browser: {e}"))
 }
 
 fn register_default_hotkeys(app: &AppHandle) {
@@ -333,6 +347,7 @@ pub fn run() {
             set_click_through,
             hide_window,
             show_window,
+            open_reference_url,
         ])
         .run(tauri::generate_context!())
         .expect("error while running PoE2 GearMaster");

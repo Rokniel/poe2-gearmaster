@@ -1,0 +1,182 @@
+[
+  {
+    "name": "Widowhail",
+    "slot": "weapon",
+    "tier": "S",
+    "archetypes": ["playstyle_ele_bow", "playstyle_phys_poison_ranged", "playstyle_hybrid_bow_melee"],
+    "role": "Quiver Multiplier Leveling Bow",
+    "levelingNote": "Raw bow DPS looks tiny on purpose — its massive quiver bonus multiplier turns a strong Quiver into an Act 1–6 monster.",
+    "watchOut": "Effectiveness depends heavily on rolling a high quiver-bonus % and pairing it with a flat-damage / +Projectile Quiver."
+  },
+  {
+    "name": "Pillar of the Caged God",
+    "slot": "weapon",
+    "tier": "S",
+    "archetypes": ["playstyle_phys_melee", "playstyle_ele_melee", "playstyle_hybrid_bow_melee"],
+    "role": "Attribute-Stacking Quarterstaff",
+    "levelingNote": "Base weapon DPS is misleadingly low — scales Attack Speed, AoE, and Weapon Damage directly from Strength/Dex/Int.",
+    "watchOut": "Needs attribute stacking on gear and passive tree to outpace normal rare weapons."
+  },
+  {
+    "name": "Ghostwrithe",
+    "slot": "body",
+    "tier": "S",
+    "archetypes": ["playstyle_ele_caster", "playstyle_minion_army", "playstyle_chaos_dot"],
+    "role": "Life-to-Energy-Shield Tank Chest",
+    "levelingNote": "Converts a huge chunk of Maximum Life into Energy Shield, making Act 1–4 casters dramatically tankier.",
+    "watchOut": "Chaos damage bypasses Energy Shield unless mitigated — keep Chaos Res and a good Life Flask handy."
+  },
+  {
+    "name": "Lifesprig",
+    "slot": "weapon",
+    "tier": "S",
+    "archetypes": ["playstyle_ele_caster", "playstyle_chaos_dot", "playstyle_hybrid_caster"],
+    "role": "Caster +Spell Level Leveling Wand",
+    "levelingNote": "+Spell Skill Levels, Cast Speed, and Life recovery on cast make this one of the smoothest early-campaign wands.",
+    "watchOut": "Eventually outscaled mid-campaign by a +2/+3 Rare wand with high Spell Damage."
+  },
+  {
+    "name": "Goldrim",
+    "slot": "helmet",
+    "tier": "S",
+    "archetypes": [],
+    "role": "Universal Campaign Resistance Helmet",
+    "levelingNote": "Massive All Elemental Resistances solves campaign res penalties across Acts 1–6 for any class.",
+    "watchOut": "Has no Life — replace once your other slots can cap resistances without it."
+  },
+  {
+    "name": "Wanderlust",
+    "slot": "boots",
+    "tier": "S",
+    "archetypes": [],
+    "role": "Universal Speed & Anti-Slow Boots",
+    "levelingNote": "20% Movement Speed + Slow/Freeze protection from Level 1 — one of the best leveling boots for any build.",
+    "watchOut": "No Life or Resistances; swap later when you find 25–30% MS Rare boots with Life + Resists."
+  },
+  {
+    "name": "Quill Rain",
+    "slot": "weapon",
+    "tier": "A",
+    "archetypes": ["playstyle_ele_bow", "playstyle_phys_poison_ranged"],
+    "role": "Ultra-Fast Attack Speed Bow",
+    "levelingNote": "Insane Attack Speed pairs amazingly with flat added damage (Quiver/Rings/Gloves), Poison stacking, or on-hit effects.",
+    "watchOut": "Less weapon damage modifier means it relies on flat added damage or Poison/ailments rather than base weapon phys."
+  },
+  {
+    "name": "Foxshade",
+    "slot": "body",
+    "tier": "A",
+    "archetypes": ["playstyle_ele_bow", "playstyle_phys_poison_ranged", "playstyle_crit_skirmisher"],
+    "role": "Speed & Evasion Leveling Chest",
+    "levelingNote": "Extra Movement Speed while on Full Life + solid early Evasion makes campaign clearing fly.",
+    "watchOut": "Low Life/Resistances once you reach tougher Act 4–6 bosses."
+  },
+  {
+    "name": "Enfolding Dawn",
+    "slot": "body",
+    "tier": "A",
+    "archetypes": ["playstyle_minion_army", "playstyle_hybrid_caster"],
+    "role": "+100 Spirit Leveling Body Armour",
+    "levelingNote": "Huge flat Spirit lets Minion and aura-heavy builds summon extra minions or persistent buffs way earlier than normal.",
+    "watchOut": "Zero Mana on the item or low defenses — check your resource sustain before equipping."
+  },
+  {
+    "name": "Oaksworn",
+    "slot": "offhand",
+    "tier": "A",
+    "archetypes": ["playstyle_minion_army", "playstyle_phys_melee", "playstyle_ele_caster"],
+    "role": "Spirit + Chaos Res Block Shield",
+    "levelingNote": "Grants +50 Spirit alongside Block and Chaos Resistance — huge defensive + utility shield for Minions and casters.",
+    "watchOut": "Strength requirement; ensure you have enough Str to equip."
+  },
+  {
+    "name": "Trenchtimbre",
+    "slot": "weapon",
+    "tier": "A",
+    "archetypes": ["playstyle_minion_army"],
+    "role": "+Minion Skill Levels One-Hand Mace",
+    "levelingNote": "Boosts Minion Skill Levels dramatically from your main hand while letting you pair with a Sceptre or Shield.",
+    "watchOut": "Only valuable for Minion/Companion builds."
+  },
+  {
+    "name": "Crown of Eyes",
+    "slot": "helmet",
+    "tier": "A",
+    "archetypes": ["playstyle_ele_melee", "playstyle_ele_bow", "playstyle_hybrid_caster"],
+    "role": "Spell-Damage-to-Attacks Converter",
+    "levelingNote": "Makes Increases & Reductions to Spell Damage apply to Attacks — enables hybrid Attack/Spell scaling.",
+    "watchOut": "Only shines if your gear or passive tree actually stacks Spell Damage."
+  },
+  {
+    "name": "Lochtonial Caress",
+    "slot": "gloves",
+    "tier": "A",
+    "archetypes": ["playstyle_phys_melee", "playstyle_ele_melee", "playstyle_ele_bow"],
+    "role": "Early Attack/Cast Speed & Charge Gloves",
+    "levelingNote": "Great Level 1 gloves for smooth early attack/cast feel and charge sharing.",
+    "watchOut": "Outgrown once you need Life + Resistances on gloves."
+  },
+  {
+    "name": "Thief's Torment",
+    "slot": "ring",
+    "tier": "S",
+    "archetypes": ["playstyle_ele_bow", "playstyle_ele_melee", "playstyle_phys_poison_ranged"],
+    "role": "Infinite Life & Mana On-Hit Ring",
+    "levelingNote": "Solves Life and Mana sustain completely for fast-hitting attack builds while giving All Resists and Rarity.",
+    "watchOut": "Prevents using your second Ring slot — weigh that against what your second ring gives."
+  },
+  {
+    "name": "Radiant Grief",
+    "slot": "helmet",
+    "tier": "A",
+    "archetypes": ["playstyle_ele_caster", "playstyle_ele_bow", "playstyle_trap_hazard"],
+    "role": "Auto-Ignite / Radiance Unique Helmet",
+    "levelingNote": "Ignites nearby enemies automatically and enables Gas/Explosion combos (e.g. Gas Arrow / Gas Trap).",
+    "watchOut": "Best paired with skills that detonate or scale off Ignited enemies."
+  },
+  {
+    "name": "Windripper",
+    "slot": "weapon",
+    "tier": "S",
+    "archetypes": ["playstyle_ele_bow", "playstyle_crit_skirmisher"],
+    "role": "High-Crit Elemental Bow (1.0 Reworked)",
+    "levelingNote": "High base Critical Hit Chance (extra rare in 1.0!) plus Freeze/Shock and bonus loot scaling.",
+    "watchOut": "Pair with flat Cold/Lightning damage and Freeze/Shock scaling."
+  },
+  {
+    "name": "Agnar Vampiric Longsword",
+    "slot": "weapon",
+    "tier": "A",
+    "archetypes": ["playstyle_phys_melee", "playstyle_crit_skirmisher"],
+    "role": "1.0 Leveling Leech Sword",
+    "levelingNote": "Strong 1.0 Duelist/melee leveling sword with built-in sustain and solid physical scaling.",
+    "watchOut": "Watch for high-pDPS Rare sword upgrades later in the campaign."
+  },
+  {
+    "name": "Ingenuity",
+    "slot": "belt",
+    "tier": "S",
+    "archetypes": [],
+    "role": "Ring Bonus Multiplier Belt",
+    "levelingNote": "Multiplies the stats of both equipped Rings — scales exponentially with great Rare rings.",
+    "watchOut": "Only as strong as your two equipped Rings; weak if your rings are filler."
+  },
+  {
+    "name": "Astramentis",
+    "slot": "amulet",
+    "tier": "S",
+    "archetypes": [],
+    "role": "Massive All-Attributes Amulet",
+    "levelingNote": "Solves every Strength/Dex/Int gear and gem requirement for the entire campaign and fuels Attribute Stackers.",
+    "watchOut": "Extremely high trade value — never vendor!"
+  },
+  {
+    "name": "Headhunter",
+    "slot": "belt",
+    "tier": "S",
+    "archetypes": [],
+    "role": "Rare-Monster Mod Stealing Belt",
+    "levelingNote": "Chase endgame Unique — steals modifiers from slain Rare monsters for massive clear speed.",
+    "watchOut": "Extremely rare chase Unique — never vendor!"
+  }
+]

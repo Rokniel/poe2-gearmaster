@@ -1,6 +1,7 @@
 import React from 'react';
 import {
   AlertTriangle,
+  ExternalLink,
   Flame,
   Hammer,
   Shield,
@@ -10,6 +11,7 @@ import {
   XCircle,
 } from 'lucide-react';
 import { CalloutSeverity, Grade, ItemEvaluation, ItemRarity } from '../types/item';
+import { openReferenceUrl } from '../lib/bridge';
 
 const GRADE_STYLES: Record<Grade, string> = {
   S: 'bg-amber-500/20 text-amber-300 border-amber-400/60 shadow-[0_0_16px_rgba(245,158,11,0.25)]',
@@ -61,6 +63,10 @@ export const EvalCard: React.FC<EvalCardProps> = ({ evaluation, compact = false 
   const { item, stats, score, grade, verdict, levelBenchmarkLabel, callouts, modContributions, craftingAdvice } =
     evaluation;
 
+  const lookupTerm = item.rarity === 'Unique' ? item.name : item.baseType;
+  const wikiUrl = `https://www.poe2wiki.net/wiki/${encodeURIComponent(lookupTerm.replace(/\s+/g, '_'))}`;
+  const poe2dbUrl = `https://poe2db.tw/us/search?q=${encodeURIComponent(lookupTerm)}`;
+
   return (
     <div className="space-y-3">
       {/* Item Header + Grade Badge */}
@@ -100,9 +106,33 @@ export const EvalCard: React.FC<EvalCardProps> = ({ evaluation, compact = false 
       </div>
 
       {/* Verdict bar */}
-      <div className="rounded-lg bg-stone-900/90 border border-stone-800 px-3 py-2">
-        <div className="text-xs font-semibold text-stone-100">{verdict}</div>
-        <div className="text-[11px] text-stone-400 mt-0.5">{levelBenchmarkLabel}</div>
+      <div className="rounded-lg bg-stone-900/90 border border-stone-800 px-3 py-2 flex items-start justify-between gap-2">
+        <div className="min-w-0">
+          <div className="text-xs font-semibold text-stone-100">{verdict}</div>
+          <div className="text-[11px] text-stone-400 mt-0.5">{levelBenchmarkLabel}</div>
+        </div>
+        {(item.rarity === 'Unique' || !compact) && (
+          <div className="flex items-center gap-1 shrink-0">
+            <button
+              type="button"
+              onClick={() => openReferenceUrl(wikiUrl).catch(() => {})}
+              title={`Open ${lookupTerm} on PoE2 Wiki`}
+              className="inline-flex items-center gap-0.5 rounded border border-stone-700 bg-stone-950 hover:border-amber-400/50 hover:text-amber-200 px-1.5 py-0.5 text-[10px] text-stone-300 transition"
+            >
+              Wiki
+              <ExternalLink className="w-2.5 h-2.5" />
+            </button>
+            <button
+              type="button"
+              onClick={() => openReferenceUrl(poe2dbUrl).catch(() => {})}
+              title={`Search ${lookupTerm} on PoE2DB`}
+              className="inline-flex items-center gap-0.5 rounded border border-stone-700 bg-stone-950 hover:border-sky-400/50 hover:text-sky-200 px-1.5 py-0.5 text-[10px] text-stone-300 transition"
+            >
+              DB
+              <ExternalLink className="w-2.5 h-2.5" />
+            </button>
+          </div>
+        )}
       </div>
 
       {/* Key Derived Metrics Grid */}
@@ -114,6 +144,20 @@ export const EvalCard: React.FC<EvalCardProps> = ({ evaluation, compact = false 
             value={`${stats.totalDps}`}
             sub={`${stats.pDps}p / ${stats.eDps}e`}
           />
+        )}
+        {stats.flatAddedAttackDmg > 0 && !item.isWeapon && (
+          <MetricChip
+            icon={<Swords className="w-3.5 h-3.5 text-amber-400" />}
+            label="Flat Attack Dmg"
+            value={`+${stats.flatAddedAttackDmg}`}
+            sub="avg dmg/hit"
+          />
+        )}
+        {stats.bowAndProjDamagePct > 0 && (
+          <MetricChip label="Bow / Proj %" value={`+${Math.round(stats.bowAndProjDamagePct)}%`} />
+        )}
+        {stats.blockChance > 0 && (
+          <MetricChip label="Block Chance" value={`${Math.round(stats.blockChance)}%`} />
         )}
         {stats.plusSkillLevels > 0 && (
           <MetricChip

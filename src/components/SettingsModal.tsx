@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { Layers, Monitor, ShieldCheck, X } from 'lucide-react';
 import { AppSettings, GameContext } from '../types/settings';
 import { isTauriRuntime, setClientLogPath } from '../lib/bridge';
+import patchMeta from '../data/patchMeta.json';
 
 interface SettingsModalProps {
   settings: AppSettings;
@@ -41,7 +42,8 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
           <div>
             <h2 className="text-sm font-bold text-amber-300">PoE2 GearMaster Settings</h2>
             <p className="text-[11px] text-stone-400">
-              Display mode, clipboard behavior, and live game log
+              Offline Data: PoE2 v{patchMeta.gameVersion} ({patchMeta.league}) • Synced{' '}
+              {patchMeta.lastSyncedAt}
             </p>
           </div>
           <button

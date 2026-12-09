@@ -61,6 +61,12 @@ export function calculateDerivedStats(item: ParsedItem): DerivedStats {
   let lifeOnKill = 0;
   let manaRegenPct = 0;
   let leechPct = 0;
+  let flatAddedAttackDmg = 0;
+  let bowAndProjDamagePct = 0;
+  let ailmentDamagePct = 0;
+  let trapAndCooldownPct = 0;
+  let blockChance = props.blockChance;
+  let accuracy = 0;
 
   let runeModCount = 0;
 
@@ -195,6 +201,49 @@ export function calculateDerivedStats(item: ParsedItem): DerivedStats {
     if ((m = t.match(/Gain (\d+)\s+Life per Enemy Killed/i))) lifeOnKill += Number(m[1]);
     if ((m = t.match(/(\d+)%\s+increased Mana Regeneration Rate/i))) manaRegenPct += Number(m[1]);
     if (tl.includes('leech') && (m = t.match(/(\d+(?:\.\d+)?)%/))) leechPct += Number(m[1]);
+
+    // Flat Added Damage to Attacks (huge on Quivers, Rings, Gloves, Amulets!)
+    if (
+      !item.isWeapon &&
+      (m = t.match(
+        /Adds (\d+)\s+to\s+(\d+)\s+(?:Physical|Fire|Cold|Lightning|Chaos)\s+Damage\s+to\s+Attacks/i
+      ))
+    ) {
+      flatAddedAttackDmg += avgRange(Number(m[1]), Number(m[2]));
+    }
+
+    // Bow / Projectile / Quiver stats
+    if ((m = t.match(/(\d+)%\s+increased (?:Damage with Bow Skills|Projectile Damage|Damage with Crossbows)/i))) {
+      bowAndProjDamagePct += Number(m[1]);
+    }
+    if ((m = t.match(/(\d+)%\s+increased Projectile Speed/i))) {
+      bowAndProjDamagePct += Number(m[1]) * 0.45;
+    }
+
+    // Patch 1.0 Ailment / Poison / Bleed / Ignite scaling
+    if (
+      (m = t.match(
+        /(\d+)%\s+increased (?:Magnitude of (?:Poison|Bleeding|Ignite|Ailments|Damaging Ailments)|Poison Damage|Bleeding Damage|Chaos Damage over Time|Damage with Ailments)/i
+      ))
+    ) {
+      ailmentDamagePct += Number(m[1]);
+    }
+    if ((m = t.match(/(?:Damaging Ailments|Poison|Bleeding|Ignite) deal damage (\d+)%\s+faster/i))) {
+      ailmentDamagePct += Number(m[1]) * 1.4;
+    }
+
+    // Patch 1.0 Shadow Traps & Cooldown Recovery
+    if ((m = t.match(/(\d+)%\s+increased (?:Trap Damage|Trap Throwing Speed|Cooldown Recovery Rate)/i))) {
+      trapAndCooldownPct += Number(m[1]);
+    }
+
+    // Shield / Buckler Block & Accuracy
+    if ((m = t.match(/\+?(\d+)%\s+(?:increased Block chance|to Block chance|Chance to Block)/i))) {
+      blockChance += Number(m[1]) * 0.35;
+    }
+    if ((m = t.match(/\+(\d+)\s+to Accuracy Rating/i))) {
+      accuracy += Number(m[1]);
+    }
   }
 
   // In PoE 2, each point of Strength grants +2 maximum Life
@@ -308,6 +357,12 @@ export function calculateDerivedStats(item: ParsedItem): DerivedStats {
     lifeOnKill,
     manaRegenPct,
     leechPct,
+    flatAddedAttackDmg: round1(flatAddedAttackDmg),
+    bowAndProjDamagePct: round1(bowAndProjDamagePct),
+    ailmentDamagePct: round1(ailmentDamagePct),
+    trapAndCooldownPct: round1(trapAndCooldownPct),
+    blockChance: round1(blockChance),
+    accuracy,
     openPrefixes,
     openSuffixes,
     estimatedOpenAffixes,

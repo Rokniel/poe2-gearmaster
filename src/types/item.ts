@@ -148,6 +148,12 @@ export interface DerivedStats {
   lifeOnKill: number;
   manaRegenPct: number;
   leechPct: number;
+  flatAddedAttackDmg: number; // average flat added attack dmg on Quivers, Rings, Gloves, Amulets
+  bowAndProjDamagePct: number;
+  ailmentDamagePct: number;
+  trapAndCooldownPct: number;
+  blockChance: number;
+  accuracy: number;
   openPrefixes: number | null; // null when cannot determine
   openSuffixes: number | null;
   estimatedOpenAffixes: number;

@@ -94,6 +94,7 @@ export const ALL_WEAPON_CLASSES: string[] = [
   'Staves',
   'Sceptres',
   'Talismans',
+  'Traps',
 ];
 
 export function getAscendanciesForClass(poeClass: PoE2Class): string[] {

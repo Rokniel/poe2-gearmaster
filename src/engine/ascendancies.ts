@@ -142,6 +142,26 @@ export const ASCENDANCY_MODIFIERS: Record<string, AscendancyModifier> = {
     ],
     specialMechanics: ['Boosts Physical + Chaos weapon DPS for stronger Poison scaling'],
   },
+  Assassin: {
+    ascendancy: 'Assassin',
+    summary: 'Shadow crit & poison executioner; rewards local weapon Crit, Chaos/Poison DPS & Evasion.',
+    weightDeltas: [
+      { key: 'crit', delta: 0.25, label: 'Crit +25%' },
+      { key: 'cDps', delta: 0.3, label: 'Chaos DPS +30%' },
+      { key: 'evasion', delta: 0.1, label: 'Evasion +10%' },
+    ],
+    specialMechanics: ['Extra priority on local weapon Critical Hit Chance and Poison/Chaos scaling'],
+  },
+  Infiltrator: {
+    ascendancy: 'Infiltrator',
+    summary: 'Shadow trap & hazard specialist valuing Cooldown Recovery, Evasion/ES, and Skill Levels.',
+    weightDeltas: [
+      { key: 'plusSkillLevels', delta: 0.1, label: '+Skill Levels +10%' },
+      { key: 'evasion', delta: 0.15, label: 'Evasion +15%' },
+      { key: 'energyShield', delta: 0.15, label: 'Energy Shield +15%' },
+    ],
+    specialMechanics: ['Prioritizes Trap Speed, Cooldown Recovery, and hybrid Evasion/ES defenses'],
+  },
 };
 
 export function formatNudgeLabel(key: keyof StatWeights, delta: number): string {

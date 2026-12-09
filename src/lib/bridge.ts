@@ -92,3 +92,11 @@ export async function hideNativeWindow(): Promise<void> {
     await tauriInvoke('hide_window');
   }
 }
+
+export async function openReferenceUrl(url: string): Promise<void> {
+  if (isTauriRuntime()) {
+    await tauriInvoke('open_reference_url', { url });
+    return;
+  }
+  window.open(url, '_blank', 'noopener,noreferrer');
+}

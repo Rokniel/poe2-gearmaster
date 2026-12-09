@@ -1,0 +1,11 @@
+{
+  "gameVersion": "1.0.0",
+  "league": "Conquerors of Wraeclast",
+  "launchDate": "2026-12-11",
+  "lastSyncedAt": "2026-12-09",
+  "notes": [
+    "Includes Shadow (Assassin, Infiltrator), Duelist (Knight, Master-at-Arms), Swords, Daggers, and Traps.",
+    "Reflects 1.0 crit scarcity on tree/jewels (local weapon crit valued higher) and Poison/Bleed buffs.",
+    "Supports mechanic-aware Unique evaluation for the 66 new and 47 reworked 1.0 Uniques."
+  ]
+}

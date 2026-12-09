@@ -1,0 +1,30 @@
+# Contributing to PoE2 GearMaster
+
+Thanks for helping keep **PoE2 GearMaster** fast, accurate, and 100% offline-friendly!
+
+## Quick Start
+```bash
+npm install
+npm test
+npm run typecheck
+npm run dev          # Fast web preview (no Rust needed)
+npm run tauri dev    # Full native desktop overlay (requires Rust + VS C++ Build Tools)
+```
+
+## Syncing With New PoE 2 Patches (Humans & AI Agents)
+This repository includes a standard Agent Skill at [`.agents/skills/poe2-patch-sync/SKILL.md`](.agents/skills/poe2-patch-sync/SKILL.md) (compatible with Antigravity, Claude Code, Codex, Cursor, and Gemini CLI).
+
+Whenever Grinding Gear Games releases a new patch or league:
+1. Point your AI coding assistant at `.agents/skills/poe2-patch-sync/SKILL.md` (or follow its checklist manually).
+2. Cross-check changes against official GGG patch notes, `poe2db.tw`, and `poe2wiki.net`.
+3. Update `src/data/patchMeta.json` and add regression tests under `tests/`.
+
+## Reporting Parser Bugs
+If an item from PoE 2 doesn't parse or score as expected, please open an issue containing:
+1. The **exact raw text** copied from Path of Exile 2 (`Ctrl+C` or `Ctrl+Alt+C`).
+2. Your active **Playstyle Profile**, **Ascendancy**, and **Character Level**.
+3. What you expected GearMaster to report.
+
+## Rules & Philosophy
+- **100% GGG ToS-Safe:** Strictly passive clipboard (`Ctrl+C`) and local `Client.txt` log reading. Never submit PRs that read game memory, inject into the client, or automate keypresses/macros.
+- **100% Offline Core:** Do not add telemetry, background network calls, or mandatory external APIs to the core evaluator.
