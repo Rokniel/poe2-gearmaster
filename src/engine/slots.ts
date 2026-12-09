@@ -6,7 +6,7 @@ import {
   WeaponSet,
 } from '../types/item';
 import { AscendancyOverrideMap, BuildProfile, LevelingPriorities } from '../types/profile';
-import { evaluateItem } from './evaluator';
+import { comparisonLevel, evaluateItem } from './evaluator';
 
 export interface SlotMetadata {
   key: EquippedSlotKey;
@@ -74,6 +74,8 @@ export function resolvePinTargetSlot(
     scannedThisSession?: Set<EquippedSlotKey>;
   }
 ): EquippedSlotKey | null {
+  // Unidentified items and non-gear are never worn gear.
+  if (!item.isGradable || item.unidentified) return null;
   const forced = options?.forcedTarget;
   if (forced && isItemCompatibleWithSlot(item, forced)) {
     return forced;
@@ -122,24 +124,55 @@ export function resolvePinTargetSlot(
   }
 }
 
+/** Offhands a two-handed weapon keeps: a bow keeps its quiver; Disciple of Varashta keeps a focus beside a staff. */
+function canPairWithTwoHand(weapon: ParsedItem, offhand: ParsedItem, ascendancy?: string): boolean {
+  const w = weapon.itemClass.toLowerCase();
+  const o = offhand.itemClass.toLowerCase();
+  if (w === 'bows') return o === 'quivers';
+  if (ascendancy === 'Disciple of Varashta' && w === 'staves') return o === 'foci' || o === 'focuses';
+  return false;
+}
+
+/** The weapon set (main hand and offhand keys) a slot belongs to. */
+export function weaponSetKeys(target: EquippedSlotKey): { main: EquippedSlotKey; off: EquippedSlotKey } | null {
+  if (target === 'weapon1' || target === 'offhand1') return { main: 'weapon1', off: 'offhand1' };
+  if (target === 'weapon2' || target === 'offhand2') return { main: 'weapon2', off: 'offhand2' };
+  return null;
+}
+
 /**
- * Applies a pinned item to the equipped map, automatically clearing the paired offhand
- * if a Two-Handed weapon is pinned to weapon1 or weapon2.
+ * The offhand a two-handed candidate would push out of its weapon set, if any.
+ */
+export function getDisplacedOffhand(
+  candidate: ParsedItem,
+  target: EquippedSlotKey,
+  equipped: Partial<Record<EquippedSlotKey, ParsedItem>>,
+  ascendancy?: string
+): ParsedItem | undefined {
+  const keys = weaponSetKeys(target);
+  if (!keys || target !== keys.main || !candidate.isTwoHanded) return undefined;
+  const off = equipped[keys.off];
+  return off && !canPairWithTwoHand(candidate, off, ascendancy) ? off : undefined;
+}
+
+/**
+ * Applies a pinned item to the equipped map. The newly pinned item always wins: pinning a
+ * two-handed weapon clears an offhand it can't be used with, and pinning an offhand next to such
+ * a two-handed weapon clears that weapon.
  */
 export function applyEquippedItem(
   equipped: Partial<Record<EquippedSlotKey, ParsedItem>>,
   target: EquippedSlotKey,
-  item: ParsedItem
+  item: ParsedItem,
+  ascendancy?: string
 ): Partial<Record<EquippedSlotKey, ParsedItem>> {
-  const next: Partial<Record<EquippedSlotKey, ParsedItem>> = {
-    ...equipped,
-    [target]: item,
-  };
-  if (target === 'weapon1' && item.isTwoHanded) {
-    delete next.offhand1;
-  }
-  if (target === 'weapon2' && item.isTwoHanded) {
-    delete next.offhand2;
+  const next: Partial<Record<EquippedSlotKey, ParsedItem>> = { ...equipped, [target]: item };
+  const keys = weaponSetKeys(target);
+  if (!keys) return next;
+  const main = next[keys.main];
+  const off = next[keys.off];
+  if (main?.isTwoHanded && off && !canPairWithTwoHand(main, off, ascendancy)) {
+    delete next[target === keys.main ? keys.off : keys.main];
   }
   return next;
 }
@@ -218,20 +251,11 @@ export function pickComparisonSlot(
 
   // For rings with both slots equipped, default to comparing against the weaker ring!
   if (candidate.slot === 'ring' && candidateKeys.length === 2) {
-    const e1: ItemEvaluation = evaluateItem(
-      equipped[candidateKeys[0]]!,
-      profile,
-      priorities,
-      ascendancy,
-      ascendancyOverrides
-    );
-    const e2: ItemEvaluation = evaluateItem(
-      equipped[candidateKeys[1]]!,
-      profile,
-      priorities,
-      ascendancy,
-      ascendancyOverrides
-    );
+    const r1 = equipped[candidateKeys[0]]!;
+    const r2 = equipped[candidateKeys[1]]!;
+    const atLevel = { benchmarkLevel: comparisonLevel(r1, r2, priorities.characterLevel) };
+    const e1: ItemEvaluation = evaluateItem(r1, profile, priorities, ascendancy, ascendancyOverrides, atLevel);
+    const e2: ItemEvaluation = evaluateItem(r2, profile, priorities, ascendancy, ascendancyOverrides, atLevel);
     const weakerKey = e1.score <= e2.score ? candidateKeys[0] : candidateKeys[1];
     return { selectedKey: weakerKey, availableKeys: candidateKeys };
   }

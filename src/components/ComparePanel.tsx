@@ -8,6 +8,7 @@ const VERDICT_BADGE: Record<UpgradeVerdict, string> = {
   Upgrade: 'bg-teal-500/20 text-teal-300 border-teal-400/50',
   'Craft Potential': 'bg-violet-500/20 text-violet-300 border-violet-400/50',
   'Sidegrade / Situational': 'bg-amber-500/20 text-amber-300 border-amber-400/50',
+  'Trade-off': 'bg-orange-500/20 text-orange-300 border-orange-400/50',
   Downgrade: 'bg-rose-500/15 text-rose-300 border-rose-400/40',
   Incompatible: 'bg-rose-500/25 text-rose-200 border-rose-400/60',
 };

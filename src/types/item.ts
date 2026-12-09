@@ -298,6 +298,7 @@ export type UpgradeVerdict =
   | 'Strong Upgrade'
   | 'Upgrade'
   | 'Sidegrade / Situational'
+  | 'Trade-off' // better on paper, capped by a major loss named in the headline
   | 'Craft Potential'
   | 'Downgrade'
   | 'Incompatible';
@@ -308,6 +309,8 @@ export interface ComparisonResult {
   scoreDelta: number;
   verdict: UpgradeVerdict;
   headline: string;
+  /** The major loss that capped an otherwise positive verdict at Trade-off. */
+  cappedBy?: string;
   deltas: StatDelta[];
   warnings: string[];
   highlights: string[];

@@ -29,6 +29,7 @@ import {
 } from './engine/crafting';
 import {
   applyEquippedItem,
+  getDisplacedOffhand,
   getSlotShortLabel,
   pickComparisonSlot,
   resolvePinTargetSlot,
@@ -320,7 +321,16 @@ export default function App() {
       evaluation.benchmarkLevel === level
         ? evaluation
         : evaluateItem(evaluation.item, profile, priorities, activeCharacter.ascendancy, ascendancyOverrides, atLevel);
-    return compareEvaluations(eqEval, candidateEval, profile, priorities);
+    const displaced = getDisplacedOffhand(
+      evaluation.item,
+      comparisonSlotInfo.selectedKey,
+      equippedBySlot,
+      activeCharacter.ascendancy
+    );
+    const displacedOffhand = displaced
+      ? evaluateItem(displaced, profile, priorities, activeCharacter.ascendancy, ascendancyOverrides, atLevel)
+      : undefined;
+    return compareEvaluations(eqEval, candidateEval, profile, priorities, { displacedOffhand });
   }, [
     evaluation,
     comparisonSlotInfo.selectedKey,
@@ -386,7 +396,7 @@ export default function App() {
 
       updateActiveCharacter((c) => ({
         ...c,
-        equipped: applyEquippedItem(c.equipped, target, parsed),
+        equipped: applyEquippedItem(c.equipped, target, parsed, c.ascendancy),
       }));
 
       if (fromScan) {
