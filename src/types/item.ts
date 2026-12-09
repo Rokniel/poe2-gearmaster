@@ -256,6 +256,22 @@ export interface KeepForOthersRecommendation {
   archetypeMatches: ArchetypeMatch[];
 }
 
+/** What a gear score is made of, so comparisons can say which differences matter. */
+export type ScoreFactor =
+  | 'damage'
+  | 'skillLevels'
+  | 'spirit'
+  | 'minions'
+  | 'speed'
+  | 'crit'
+  | 'life'
+  | 'resistances'
+  | 'defences'
+  | 'movementSpeed'
+  | 'utility';
+
+export type ScoreParts = Partial<Record<ScoreFactor, number>>;
+
 export interface ItemEvaluation {
   item: ParsedItem;
   stats: DerivedStats;
@@ -276,6 +292,8 @@ export interface ItemEvaluation {
   relevantSkillLevels?: number;
   incompatibleReason?: string;
   keepForOthers?: KeepForOthersRecommendation;
+  /** Points per factor before rounding and caps; absent for jewels, flasks, charms and ungraded items. */
+  scoreParts?: ScoreParts;
 }
 
 export interface StatDelta {
@@ -287,6 +305,8 @@ export interface StatDelta {
   deltaPct?: number;
   unit?: string;
   sentiment: 'upgrade' | 'downgrade' | 'neutral';
+  /** The stat is a large part of what this slot gives the playstyle. */
+  core?: boolean;
 }
 
 export type UpgradeVerdict =
@@ -306,7 +326,10 @@ export interface ComparisonResult {
   headline: string;
   /** The major loss that capped an otherwise positive verdict at Trade-off. */
   cappedBy?: string;
+  /** Ordered by how much each difference moves the score. */
   deltas: StatDelta[];
   warnings: string[];
   highlights: string[];
+  /** For close calls: which way the differences tip. */
+  lean?: 'swap' | 'keep';
 }
