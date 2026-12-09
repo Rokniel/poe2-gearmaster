@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useRef, useState } from 'react';
 import {
   ClipboardPaste,
   Download,
@@ -15,7 +15,7 @@ import {
   X,
 } from 'lucide-react';
 import { ComparisonResult, EquippedSlotKey, ItemEvaluation, WeaponSet } from '../types/item';
-import { BuildProfile, CharacterLoadout, LevelingPriorities } from '../types/profile';
+import { BuildProfile, BuildSetup, CharacterLoadout, LevelingPriorities } from '../types/profile';
 import { AppSettings, GameContext } from '../types/settings';
 import { formatClassIdentity } from '../engine/classes';
 import { CraftPlan, CraftStepSnapshot } from '../engine/crafting';
@@ -23,11 +23,14 @@ import { EvalCard } from './EvalCard';
 import { ComparePanel } from './ComparePanel';
 import { GearScanBanner } from './GearScanBanner';
 import { CraftingPanel } from './CraftingPanel';
+import { BuildSetupControls, isBuildSetupChanged } from './BuildSetupControls';
+import { useDismiss } from '../lib/useDismiss';
 
 interface OverlayViewProps {
   settings: AppSettings;
   characters: CharacterLoadout[];
   activeCharacter: CharacterLoadout;
+  /** The playstyle as saved, before the character's build setup. */
   profile: BuildProfile;
   builtinProfiles: BuildProfile[];
   customProfiles: BuildProfile[];
@@ -46,6 +49,7 @@ interface OverlayViewProps {
   craftPlan: CraftPlan | null;
   onSelectCharacter: (charId: string) => void;
   onSelectProfile: (profileId: string) => void;
+  onUpdateBuildSetup: (setup: BuildSetup) => void;
   onUpdateLevel: (level: number) => void;
   onChangeActiveWeaponSet: (set: WeaponSet) => void;
   onSelectCompareSlot: (slot: EquippedSlotKey) => void;
@@ -89,6 +93,7 @@ export const OverlayView: React.FC<OverlayViewProps> = ({
   craftPlan,
   onSelectCharacter,
   onSelectProfile,
+  onUpdateBuildSetup,
   onUpdateLevel,
   onChangeActiveWeaponSet,
   onSelectCompareSlot,
@@ -109,6 +114,11 @@ export const OverlayView: React.FC<OverlayViewProps> = ({
   onOpenSettings,
   onHideOverlay,
 }) => {
+  const [buildOpen, setBuildOpen] = useState(false);
+  const buildRef = useRef<HTMLDivElement>(null);
+  useDismiss(buildRef, buildOpen, () => setBuildOpen(false));
+  const buildChanged = isBuildSetupChanged(activeCharacter.buildSetup);
+
   const locationParts = [
     gameContext.actLabel,
     gameContext.currentZone,
@@ -214,7 +224,7 @@ export const OverlayView: React.FC<OverlayViewProps> = ({
       </div>
 
       {/* Compact Playstyle + Level + Weapon Set Strip */}
-      <div className="border-b border-stone-800/70 bg-stone-900/40 px-3 py-1.5 space-y-1">
+      <div className="relative border-b border-stone-800/70 bg-stone-900/40 px-3 py-1.5 space-y-1">
         <div className="flex items-center justify-between gap-1">
           <select
             value={profile.id}
@@ -255,6 +265,38 @@ export const OverlayView: React.FC<OverlayViewProps> = ({
           >
             <Download className="w-3 h-3" />
           </button>
+          {/* Build setup lives behind this button: it is set once, not while looting */}
+          <div ref={buildRef} className="shrink-0">
+            <button
+              type="button"
+              onClick={() => setBuildOpen((v) => !v)}
+              aria-expanded={buildOpen}
+              aria-haspopup="dialog"
+              title="Build setup: weapon, delivery and damage type for this character"
+              className={`rounded border px-1.5 py-1 text-[11px] font-medium transition ${
+                buildOpen || buildChanged
+                  ? 'border-amber-400/40 bg-amber-400/10 text-amber-200'
+                  : 'border-stone-800 bg-stone-950/90 text-stone-400 hover:border-stone-700 hover:text-stone-200'
+              }`}
+            >
+              Build
+            </button>
+            {buildOpen && (
+              <div
+                role="dialog"
+                aria-label="Build setup"
+                className="absolute inset-x-3 top-full z-20 mt-1 rounded-lg border border-stone-700 bg-stone-900 p-2.5 shadow-xl shadow-black/70"
+              >
+                <BuildSetupControls
+                  layout="stack"
+                  profile={profile}
+                  setup={activeCharacter.buildSetup}
+                  equipped={activeCharacter.equipped}
+                  onChange={onUpdateBuildSetup}
+                />
+              </div>
+            )}
+          </div>
           <label
             title="Your character level for item benchmarks"
             className="inline-flex items-center gap-0.5 rounded border border-stone-800 bg-stone-950/90 px-1.5 py-1 text-[11px] shrink-0"
@@ -298,14 +340,17 @@ export const OverlayView: React.FC<OverlayViewProps> = ({
               II
             </button>
           </div>
-          <button
-            type="button"
-            onClick={onInspectClipboard}
-            title="Read Clipboard (Alt+D)"
-            className="inline-flex items-center gap-1 rounded border border-stone-700 bg-stone-800/80 hover:bg-stone-700 px-1.5 py-1 text-[11px] text-stone-200 shrink-0"
-          >
-            <ClipboardPaste className="w-3 h-3 text-amber-400" />
-          </button>
+          {/* Auto-watch already reads every copied item; Alt+D keeps working either way */}
+          {!settings.autoWatchClipboard && (
+            <button
+              type="button"
+              onClick={onInspectClipboard}
+              title="Read Clipboard (Alt+D)"
+              className="inline-flex items-center gap-1 rounded border border-stone-700 bg-stone-800/80 hover:bg-stone-700 px-1.5 py-1 text-[11px] text-stone-200 shrink-0"
+            >
+              <ClipboardPaste className="w-3 h-3 text-amber-400" />
+            </button>
+          )}
         </div>
 
         {(locationParts.length > 0 || classIdentity) && (

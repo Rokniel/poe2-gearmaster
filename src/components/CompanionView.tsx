@@ -29,16 +29,7 @@ import {
 import { BuildProfile, BuildSetup, CharacterLoadout, LevelingPriorities, PoE2Class, StatWeights } from '../types/profile';
 import { AppSettings, GameContext } from '../types/settings';
 import { FOCUS_STATS, MAX_BUILD_FOCUS, describePlaystyleValues, statLabel } from '../engine/ascendancies';
-import { ALL_WEAPON_CLASSES, getAscendanciesForClass, POE2_CLASSES } from '../engine/classes';
-import {
-  DAMAGE_TYPES,
-  DAMAGE_TYPE_LABELS,
-  DELIVERIES,
-  DELIVERY_LABELS,
-  damageTypeOf,
-  deliveryOf,
-  sameWeapons,
-} from '../engine/buildSetup';
+import { getAscendanciesForClass, POE2_CLASSES } from '../engine/classes';
 import { ALL_EQUIPPED_SLOTS, getSlotShortLabel } from '../engine/slots';
 import { CraftPlan, CraftStepSnapshot } from '../engine/crafting';
 import { isOffhandBlockedByTwoHand } from '../lib/offhandSlot';
@@ -46,6 +37,7 @@ import { EvalCard } from './EvalCard';
 import { ComparePanel } from './ComparePanel';
 import { GearScanBanner } from './GearScanBanner';
 import { CraftingPanel } from './CraftingPanel';
+import { BuildSetupControls } from './BuildSetupControls';
 
 interface CompanionViewProps {
   settings: AppSettings;
@@ -171,37 +163,12 @@ export const CompanionView: React.FC<CompanionViewProps> = ({
   const availableAscendancies = getAscendanciesForClass(activeCharacter.poeClass);
   const equippedCount = Object.keys(equippedBySlot).length;
 
-  // Build setup: the character's changes to the playstyle's weapons, delivery and damage type.
-  const setup = activeCharacter.buildSetup ?? {};
-  const ownDelivery = deliveryOf(profile);
-  const ownDamageType = damageTypeOf(profile);
-  const delivery = setup.delivery ?? ownDelivery;
-  const weapons = setup.weapons ?? profile.preferredWeapons;
-  const equippedWeaponClasses = new Set(
-    Object.values(equippedBySlot)
-      .filter((it): it is ParsedItem => Boolean(it?.isWeapon))
-      .map((it) => it.itemClass)
-  );
-  const updateSetup = (patch: BuildSetup) => {
-    const next: BuildSetup = { ...setup, ...patch };
-    // Picking the playstyle's own value clears the change.
-    if (next.weapons === undefined || sameWeapons(next.weapons, profile.preferredWeapons)) delete next.weapons;
-    if (next.delivery === undefined || next.delivery === ownDelivery) delete next.delivery;
-    if (next.damageType === undefined || next.damageType === ownDamageType) delete next.damageType;
-    onUpdateBuildSetup(next);
-  };
-  const weaponSummary =
-    profile.preferredWeapons.length === 0
-      ? 'Any weapon'
-      : profile.preferredWeapons.length === 1
-        ? profile.preferredWeapons[0]
-        : `${profile.preferredWeapons[0]} +${profile.preferredWeapons.length - 1}`;
-  const setupChip = (changed: boolean) =>
-    `shrink-0 cursor-pointer appearance-none rounded-md border px-2 py-1.5 text-[11px] font-medium [field-sizing:content] transition focus:outline-none focus:border-amber-500/60 [&_option]:bg-stone-900 [&_option]:text-stone-200 [&_optgroup]:bg-stone-900 [&_optgroup]:text-stone-500 ${
-      changed
-        ? 'border-amber-400/40 bg-amber-400/10 text-amber-200'
-        : 'border-stone-700 bg-stone-950 text-stone-300 hover:border-stone-600'
-    }`;
+  // The two header groups. Alone on a line a group fills it; side by side, Build takes the spare room.
+  const headerGroup =
+    'flex min-w-0 max-w-full flex-wrap items-center gap-1.5 rounded-lg border border-stone-800 bg-stone-950/40 px-2 py-1';
+  const groupCaption = 'text-[9px] font-semibold uppercase tracking-wider text-stone-500';
+  const headerSelect =
+    'rounded-md border border-stone-700 bg-stone-950 px-2 py-1.5 text-xs font-medium text-stone-200 focus:border-amber-500/60 focus:outline-none';
 
   const setBuildFocus = (slot: number, value: string) => {
     const picks = [...priorities.buildFocus];
@@ -314,315 +281,276 @@ export const CompanionView: React.FC<CompanionViewProps> = ({
 
   return (
     <div className="h-full w-full flex flex-col bg-stone-950 text-stone-100 overflow-hidden">
-      {/* Top Toolbar — wrapped & constrained so no control ever clips off-screen */}
-      <header className="shrink-0 flex flex-wrap items-center justify-between gap-2 border-b border-stone-800 bg-stone-900/90 px-3 py-2">
-        <div className="min-w-0">
-          <div className="flex flex-wrap items-center gap-1.5">
-            <span className="text-sm font-bold text-amber-400">PoE2 GearMaster</span>
-            <span className="rounded bg-sky-500/15 border border-sky-400/30 px-1.5 py-0.5 text-[10px] font-medium text-sky-300">
-              Companion Mode
-            </span>
+      {/* Header: app title and app-level actions, then the Character and Build groups */}
+      <header className="shrink-0 space-y-1.5 border-b border-stone-800 bg-stone-900/90 px-3 py-2">
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
+          <div className="flex min-w-0 flex-1 items-center gap-2">
+            <span className="shrink-0 text-sm font-bold text-amber-400">PoE2 GearMaster</span>
             {(gameContext.actLabel || gameContext.currentZone) && (
-              <span className="inline-flex items-center gap-1 rounded bg-emerald-500/12 border border-emerald-500/30 px-2 py-0.5 text-[10px] font-medium text-emerald-300">
+              <span className="inline-flex min-w-0 items-center gap-1 rounded bg-emerald-500/12 border border-emerald-500/30 px-2 py-0.5 text-[10px] font-medium text-emerald-300">
                 <MapPin className="w-3 h-3 shrink-0" />
-                {[
-                  gameContext.actLabel,
-                  gameContext.currentZone,
-                  gameContext.areaLevel ? `Area Lv.${gameContext.areaLevel}` : null,
-                ]
-                  .filter(Boolean)
-                  .join(' • ')}
+                <span className="truncate">
+                  {[
+                    gameContext.actLabel,
+                    gameContext.currentZone,
+                    gameContext.areaLevel ? `Area Lv.${gameContext.areaLevel}` : null,
+                  ]
+                    .filter(Boolean)
+                    .join(' • ')}
+                </span>
               </span>
             )}
+            <p className="hidden min-w-0 truncate text-[11px] text-stone-500 sm:block">
+              {settings.autoWatchClipboard
+                ? 'Auto-watching Ctrl+C clipboard from Path of Exile 2'
+                : 'Press Alt+D after Ctrl+C in-game to evaluate'}
+            </p>
           </div>
-          <p className="text-[11px] text-stone-400 truncate">
-            {settings.autoWatchClipboard
-              ? 'Auto-watching Ctrl+C clipboard from Path of Exile 2'
-              : 'Press Alt+D after Ctrl+C in-game to evaluate'}
-          </p>
+
+          <div className="ml-auto flex shrink-0 items-center gap-1.5">
+            <button
+              type="button"
+              onClick={craftMode ? onStopCraft : onStartCraft}
+              aria-pressed={craftMode}
+              title={
+                craftMode
+                  ? 'Click to exit Crafting Mode'
+                  : 'Crafting Mode — step-by-step orb & rune guidance as you craft'
+              }
+              className={`inline-flex items-center justify-center gap-1.5 rounded-md border px-2.5 py-1.5 text-xs font-semibold transition shrink-0 w-[104px] ${
+                craftMode
+                  ? 'border-violet-400 bg-violet-500/30 text-violet-100 ring-1 ring-violet-400/50'
+                  : 'border-violet-500/40 bg-violet-500/15 hover:bg-violet-500/25 text-violet-200'
+              }`}
+            >
+              <Hammer className="w-3.5 h-3.5 shrink-0" />
+              <span>Craft Mode</span>
+            </button>
+
+            {/* Auto-watch already checks every copied item, so the manual check is only for when it's off */}
+            {!settings.autoWatchClipboard && (
+              <button
+                type="button"
+                onClick={onInspectClipboard}
+                className="inline-flex items-center gap-1.5 rounded-md bg-amber-500/20 hover:bg-amber-500/30 border border-amber-400/40 px-2.5 py-1.5 text-xs font-semibold text-amber-200 transition shrink-0"
+              >
+                <ClipboardPaste className="w-3.5 h-3.5" />
+                Check
+              </button>
+            )}
+
+            <button
+              type="button"
+              onClick={onSwitchToOverlay}
+              className="inline-flex items-center gap-1.5 rounded-md border border-stone-700 bg-stone-800 hover:bg-stone-700 px-2.5 py-1.5 text-xs font-medium text-stone-200 transition shrink-0"
+            >
+              <Layers className="w-3.5 h-3.5 text-amber-400" />
+              Overlay HUD
+            </button>
+
+            <button
+              type="button"
+              onClick={onOpenSettings}
+              className="rounded-md border border-stone-700 bg-stone-800 hover:bg-stone-700 p-1.5 text-stone-300 transition shrink-0"
+              title="Settings"
+            >
+              <Settings2 className="w-4 h-4" />
+            </button>
+          </div>
         </div>
 
-        <div className="flex flex-wrap items-center gap-1.5 min-w-0 max-w-full">
-          {/* Character Loadout Switcher */}
-          <div className="inline-flex items-center gap-1 rounded-md border border-stone-700 bg-stone-950 px-2 py-1 text-xs max-w-full">
-            <User className="w-3.5 h-3.5 text-amber-400 shrink-0" />
-            {renamingChar ? (
-              <form
-                onSubmit={(e) => {
-                  e.preventDefault();
-                  onRenameCharacter(renameDraft);
-                  setRenamingChar(false);
-                }}
-                className="flex items-center gap-1"
-              >
-                <input
-                  type="text"
-                  autoFocus
-                  value={renameDraft}
-                  onChange={(e) => setRenameDraft(e.target.value)}
-                  onBlur={() => {
+        <div className="flex flex-wrap items-stretch gap-1.5">
+          {/* Character: who is playing */}
+          <div
+            role="group"
+            aria-label="Character"
+            className={`${headerGroup} grow`}
+          >
+            <span className={groupCaption}>Character</span>
+            <div className="inline-flex items-center gap-1 rounded-md border border-stone-700 bg-stone-950 px-2 py-1 text-xs max-w-full">
+              <User className="w-3.5 h-3.5 text-amber-400 shrink-0" />
+              {renamingChar ? (
+                <form
+                  onSubmit={(e) => {
+                    e.preventDefault();
                     onRenameCharacter(renameDraft);
                     setRenamingChar(false);
                   }}
-                  className="w-28 bg-stone-900 px-1 text-xs text-stone-100 rounded focus:outline-none"
-                />
-              </form>
-            ) : (
-              <select
-                value={activeCharacter.id}
-                onChange={(e) => onSelectCharacter(e.target.value)}
-                className="bg-transparent text-xs font-semibold text-stone-100 focus:outline-none max-w-[160px] truncate"
+                  className="flex items-center gap-1"
+                >
+                  <input
+                    type="text"
+                    autoFocus
+                    value={renameDraft}
+                    onChange={(e) => setRenameDraft(e.target.value)}
+                    onBlur={() => {
+                      onRenameCharacter(renameDraft);
+                      setRenamingChar(false);
+                    }}
+                    className="w-28 bg-stone-900 px-1 text-xs text-stone-100 rounded focus:outline-none"
+                  />
+                </form>
+              ) : (
+                <select
+                  value={activeCharacter.id}
+                  onChange={(e) => onSelectCharacter(e.target.value)}
+                  aria-label="Character loadout"
+                  className="bg-transparent text-xs font-semibold text-stone-100 focus:outline-none max-w-[160px] truncate"
+                >
+                  {characters.map((c) => (
+                    <option key={c.id} value={c.id} className="bg-stone-900">
+                      {c.name} (Lv.{c.priorities.characterLevel})
+                    </option>
+                  ))}
+                </select>
+              )}
+              <button
+                type="button"
+                onClick={() => {
+                  setRenameDraft(activeCharacter.name);
+                  setRenamingChar(true);
+                }}
+                title="Rename character loadout"
+                className="p-0.5 text-stone-400 hover:text-amber-300 shrink-0"
               >
-                {characters.map((c) => (
-                  <option key={c.id} value={c.id} className="bg-stone-900">
-                    {c.name} (Lv.{c.priorities.characterLevel})
+                <Pencil className="w-3 h-3" />
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setCreatingChar((v) => !v);
+                  setNewCharName('');
+                }}
+                title="Create new character loadout"
+                className="p-0.5 text-stone-400 hover:text-emerald-300 shrink-0"
+              >
+                <Plus className="w-3.5 h-3.5" />
+              </button>
+              {characters.length > 1 && (
+                <button
+                  type="button"
+                  onClick={() => onDeleteCharacter(activeCharacter.id)}
+                  title="Delete character loadout"
+                  className="p-0.5 text-stone-500 hover:text-rose-400 shrink-0"
+                >
+                  <Trash2 className="w-3 h-3" />
+                </button>
+              )}
+            </div>
+
+            {/* Class -> optional ascendancy -> level */}
+            <div className="flex min-w-0 items-center gap-1.5">
+              <select
+                value={activeCharacter.poeClass}
+                onChange={(e) => onSelectClass(e.target.value as PoE2Class)}
+                title="Character Class (optional)"
+                className={`${headerSelect} min-w-0 max-w-[150px]`}
+              >
+                {POE2_CLASSES.map((c) => (
+                  <option key={c.id} value={c.id}>
+                    {c.label}
                   </option>
                 ))}
               </select>
-            )}
-            <button
-              type="button"
-              onClick={() => {
-                setRenameDraft(activeCharacter.name);
-                setRenamingChar(true);
-              }}
-              title="Rename character loadout"
-              className="p-0.5 text-stone-400 hover:text-amber-300 shrink-0"
-            >
-              <Pencil className="w-3 h-3" />
-            </button>
-            <button
-              type="button"
-              onClick={() => {
-                setCreatingChar((v) => !v);
-                setNewCharName('');
-              }}
-              title="Create new character loadout"
-              className="p-0.5 text-stone-400 hover:text-emerald-300 shrink-0"
-            >
-              <Plus className="w-3.5 h-3.5" />
-            </button>
-            {characters.length > 1 && (
-              <button
-                type="button"
-                onClick={() => onDeleteCharacter(activeCharacter.id)}
-                title="Delete character loadout"
-                className="p-0.5 text-stone-500 hover:text-rose-400 shrink-0"
+
+              {availableAscendancies.length > 0 && (
+                <select
+                  value={activeCharacter.ascendancy}
+                  onChange={(e) => onSelectAscendancy(e.target.value)}
+                  title="Ascendancy (optional)"
+                  className={`${headerSelect} min-w-0 max-w-[160px]`}
+                >
+                  <option value="">No Ascendancy</option>
+                  {availableAscendancies.map((a) => (
+                    <option key={a} value={a}>
+                      {a}
+                    </option>
+                  ))}
+                </select>
+              )}
+
+              <label
+                title="Your character level for item benchmarks"
+                className="inline-flex items-center gap-1 rounded-md border border-stone-700 bg-stone-950 px-2 py-1 text-xs shrink-0"
               >
-                <Trash2 className="w-3 h-3" />
-              </button>
-            )}
+                <span className="text-stone-400">Lv.</span>
+                <input
+                  type="number"
+                  min={1}
+                  max={100}
+                  value={priorities.characterLevel}
+                  onChange={(e) =>
+                    onUpdatePriorities({
+                      ...priorities,
+                      characterLevel: Math.max(1, Math.min(100, Number(e.target.value) || 1)),
+                    })
+                  }
+                  className="w-10 bg-transparent text-center font-semibold text-amber-300 focus:outline-none"
+                />
+              </label>
+            </div>
           </div>
 
-          {/* Decoupled: Class -> Optional Ascendancy */}
-          <select
-            value={activeCharacter.poeClass}
-            onChange={(e) => onSelectClass(e.target.value as PoE2Class)}
-            title="Character Class (optional)"
-            className="rounded-md border border-stone-700 bg-stone-950 px-2 py-1.5 text-xs font-medium text-stone-200 focus:border-amber-500/60 focus:outline-none max-w-[150px]"
+          {/* Build: the playstyle that scores items, then how this character plays it */}
+          <div
+            role="group"
+            aria-label="Build"
+            className={`${headerGroup} grow-[999]`}
           >
-            {POE2_CLASSES.map((c) => (
-              <option key={c.id} value={c.id}>
-                {c.label}
-              </option>
-            ))}
-          </select>
-
-          {availableAscendancies.length > 0 && (
-            <select
-              value={activeCharacter.ascendancy}
-              onChange={(e) => onSelectAscendancy(e.target.value)}
-              title="Ascendancy (optional)"
-              className="rounded-md border border-stone-700 bg-stone-950 px-2 py-1.5 text-xs font-medium text-stone-200 focus:border-amber-500/60 focus:outline-none max-w-[160px]"
-            >
-              <option value="">No Ascendancy</option>
-              {availableAscendancies.map((a) => (
-                <option key={a} value={a}>
-                  {a}
-                </option>
-              ))}
-            </select>
-          )}
-
-          {/* Playstyle + Editor & Import */}
-          <div className="inline-flex items-center gap-1 min-w-0 max-w-full">
-            <select
-              value={profile.id}
-              onChange={(e) => onSelectProfile(e.target.value)}
-              title="Playstyle Scoring Profile"
-              className="rounded-md border border-stone-700 bg-stone-950 px-2 py-1.5 text-xs font-medium text-stone-100 focus:border-amber-500/60 focus:outline-none min-w-0 max-w-[210px] sm:max-w-[250px] truncate"
-            >
-              {customProfiles.length > 0 && (
-                <optgroup label="Custom Profiles">
-                  {customProfiles.map((p) => (
+            <span className={groupCaption}>Build</span>
+            <div className="flex min-w-0 max-w-full items-center gap-1">
+              <select
+                value={profile.id}
+                onChange={(e) => onSelectProfile(e.target.value)}
+                title="Playstyle Scoring Profile"
+                className={`${headerSelect} min-w-0 max-w-[210px] sm:max-w-[250px] truncate text-stone-100`}
+              >
+                {customProfiles.length > 0 && (
+                  <optgroup label="Custom Profiles">
+                    {customProfiles.map((p) => (
+                      <option key={p.id} value={p.id}>
+                        ★ {p.name}
+                      </option>
+                    ))}
+                  </optgroup>
+                )}
+                <optgroup label="Built-in Playstyles">
+                  {builtinProfiles.map((p) => (
                     <option key={p.id} value={p.id}>
-                      ★ {p.name}
+                      {p.name}
                     </option>
                   ))}
                 </optgroup>
-              )}
-              <optgroup label="Built-in Playstyles">
-                {builtinProfiles.map((p) => (
-                  <option key={p.id} value={p.id}>
-                    {p.name}
-                  </option>
-                ))}
-              </optgroup>
-            </select>
-
-            <button
-              type="button"
-              onClick={onOpenProfileEditor}
-              title="Open Profile Editor (customize & export)"
-              className="inline-flex items-center gap-1 rounded-md border border-stone-800 bg-stone-900 hover:bg-stone-800 hover:border-stone-700 px-2 py-1.5 text-[11px] text-stone-300 hover:text-amber-300 transition shrink-0"
-            >
-              <SlidersHorizontal className="w-3.5 h-3.5" />
-              <span className="hidden xl:inline">Editor</span>
-            </button>
-            <button
-              type="button"
-              onClick={onOpenProfileImport}
-              title="Import shared profile string"
-              className="inline-flex items-center gap-1 rounded-md border border-stone-800 bg-stone-900 hover:bg-stone-800 hover:border-stone-700 px-2 py-1.5 text-[11px] text-stone-300 hover:text-sky-300 transition shrink-0"
-            >
-              <Download className="w-3.5 h-3.5" />
-              <span className="hidden xl:inline">Import</span>
-            </button>
-          </div>
-
-          {/* Build setup: how this character plays the playstyle */}
-          <div className="inline-flex items-center gap-1 shrink-0" role="group" aria-label="Build setup">
-            <select
-              aria-label="Weapon"
-              value={setup.weapons === undefined ? '' : setup.weapons.length === 0 ? 'any' : setup.weapons[0]}
-              onChange={(e) => {
-                const v = e.target.value;
-                updateSetup({ weapons: v === '' ? undefined : v === 'any' ? [] : [v] });
-              }}
-              title={`Weapons that fit this build: ${weapons.length === 0 ? 'any' : weapons.join(', ')}. Other weapon types score much lower.`}
-              className={setupChip(setup.weapons !== undefined)}
-            >
-              <optgroup label="Playstyle's weapons">
-                <option value="">{weaponSummary}</option>
-              </optgroup>
-              <optgroup label="Use only">
-                {ALL_WEAPON_CLASSES.map((w) => (
-                  <option key={w} value={w}>
-                    {w}
-                    {equippedWeaponClasses.has(w) ? ' (equipped)' : ''}
-                  </option>
-                ))}
-                {profile.preferredWeapons.length > 0 && <option value="any">Any weapon</option>}
-              </optgroup>
-            </select>
-            <select
-              aria-label="Delivery"
-              value={delivery}
-              onChange={(e) => updateSetup({ delivery: e.target.value as BuildSetup['delivery'] })}
-              title={`How the build deals damage. ${profile.name} uses ${DELIVERY_LABELS[ownDelivery]}.`}
-              className={setupChip(setup.delivery !== undefined)}
-            >
-              {DELIVERIES.map((d) => (
-                <option key={d} value={d}>
-                  {DELIVERY_LABELS[d]}
-                </option>
-              ))}
-            </select>
-            {delivery !== 'minion' && (
-              <select
-                aria-label="Damage type"
-                value={setup.damageType ?? ownDamageType}
-                onChange={(e) => updateSetup({ damageType: e.target.value as BuildSetup['damageType'] })}
-                title={`The build's damage type. ${profile.name} uses ${DAMAGE_TYPE_LABELS[ownDamageType]}.`}
-                className={setupChip(setup.damageType !== undefined)}
-              >
-                {DAMAGE_TYPES.map((t) => (
-                  <option key={t} value={t}>
-                    {DAMAGE_TYPE_LABELS[t]}
-                  </option>
-                ))}
               </select>
-            )}
-          </div>
 
-          {/* Character Level */}
-          <label className="inline-flex items-center gap-1 rounded-md border border-stone-700 bg-stone-950 px-2 py-1 text-xs shrink-0">
-            <span className="text-stone-400">Lv.</span>
-            <input
-              type="number"
-              min={1}
-              max={100}
-              value={priorities.characterLevel}
-              onChange={(e) =>
-                onUpdatePriorities({
-                  ...priorities,
-                  characterLevel: Math.max(1, Math.min(100, Number(e.target.value) || 1)),
-                })
-              }
-              className="w-10 bg-transparent text-center font-semibold text-amber-300 focus:outline-none"
+              <button
+                type="button"
+                onClick={onOpenProfileEditor}
+                title="Open Profile Editor (customize & export)"
+                className="inline-flex items-center gap-1 rounded-md border border-stone-800 bg-stone-900 hover:bg-stone-800 hover:border-stone-700 px-2 py-1.5 text-[11px] text-stone-300 hover:text-amber-300 transition shrink-0"
+              >
+                <SlidersHorizontal className="w-3.5 h-3.5" />
+                <span className="hidden xl:inline">Editor</span>
+              </button>
+              <button
+                type="button"
+                onClick={onOpenProfileImport}
+                title="Import shared profile string"
+                className="inline-flex items-center gap-1 rounded-md border border-stone-800 bg-stone-900 hover:bg-stone-800 hover:border-stone-700 px-2 py-1.5 text-[11px] text-stone-300 hover:text-sky-300 transition shrink-0"
+              >
+                <Download className="w-3.5 h-3.5" />
+                <span className="hidden xl:inline">Import</span>
+              </button>
+            </div>
+
+            <BuildSetupControls
+              layout="row"
+              profile={profile}
+              setup={activeCharacter.buildSetup}
+              equipped={equippedBySlot}
+              onChange={onUpdateBuildSetup}
             />
-          </label>
-
-          <button
-            type="button"
-            onClick={scanMode ? onStopScan : onStartScan}
-            aria-pressed={scanMode}
-            title={scanMode ? 'Click to exit Quick Gear Scan' : 'Quick Gear Scan — Ctrl+C worn items'}
-            className={`inline-flex items-center justify-center gap-1.5 rounded-md border px-2.5 py-1.5 text-xs font-semibold transition shrink-0 w-[98px] ${
-              scanMode
-                ? 'border-emerald-400 bg-emerald-500/30 text-emerald-100 ring-1 ring-emerald-400/50'
-                : 'border-emerald-500/40 bg-emerald-500/15 hover:bg-emerald-500/25 text-emerald-200'
-            }`}
-          >
-            <Radio className={`w-3.5 h-3.5 shrink-0 ${scanMode ? 'animate-pulse' : ''}`} />
-            <span>Scan Gear</span>
-          </button>
-
-          <button
-            type="button"
-            onClick={craftMode ? onStopCraft : onStartCraft}
-            aria-pressed={craftMode}
-            title={
-              craftMode
-                ? 'Click to exit Crafting Mode'
-                : 'Crafting Mode — step-by-step orb & rune guidance as you craft'
-            }
-            className={`inline-flex items-center justify-center gap-1.5 rounded-md border px-2.5 py-1.5 text-xs font-semibold transition shrink-0 w-[104px] ${
-              craftMode
-                ? 'border-violet-400 bg-violet-500/30 text-violet-100 ring-1 ring-violet-400/50'
-                : 'border-violet-500/40 bg-violet-500/15 hover:bg-violet-500/25 text-violet-200'
-            }`}
-          >
-            <Hammer className="w-3.5 h-3.5 shrink-0" />
-            <span>Craft Mode</span>
-          </button>
-
-          <button
-            type="button"
-            onClick={onInspectClipboard}
-            className="inline-flex items-center gap-1.5 rounded-md bg-amber-500/20 hover:bg-amber-500/30 border border-amber-400/40 px-2.5 py-1.5 text-xs font-semibold text-amber-200 transition shrink-0"
-          >
-            <ClipboardPaste className="w-3.5 h-3.5" />
-            Check
-          </button>
-
-          <button
-            type="button"
-            onClick={onSwitchToOverlay}
-            className="inline-flex items-center gap-1.5 rounded-md border border-stone-700 bg-stone-800 hover:bg-stone-700 px-2.5 py-1.5 text-xs font-medium text-stone-200 transition shrink-0"
-          >
-            <Layers className="w-3.5 h-3.5 text-amber-400" />
-            Overlay HUD
-          </button>
-
-          <button
-            type="button"
-            onClick={onOpenSettings}
-            className="rounded-md border border-stone-700 bg-stone-800 hover:bg-stone-700 p-1.5 text-stone-300 transition shrink-0"
-            title="Settings"
-          >
-            <Settings2 className="w-4 h-4" />
-          </button>
+          </div>
         </div>
       </header>
 
@@ -762,7 +690,7 @@ ${profile.description}`}
             <button
               type="button"
               onClick={() => setEquippedCollapsed((v) => !v)}
-              className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider text-stone-300 lg:pointer-events-none"
+              className="flex items-center gap-1.5 text-left text-[11px] font-semibold uppercase tracking-wider text-stone-300 lg:pointer-events-none"
             >
               <span className="lg:hidden">
                 {equippedCollapsed ? (
@@ -779,9 +707,16 @@ ${profile.description}`}
             <button
               type="button"
               onClick={scanMode ? onStopScan : onStartScan}
-              className="text-[10px] font-semibold text-emerald-400 hover:underline shrink-0"
+              aria-pressed={scanMode}
+              title={scanMode ? 'Click to exit Quick Gear Scan' : 'Quick Gear Scan — Ctrl+C worn items'}
+              className={`inline-flex shrink-0 items-center gap-1 rounded border px-1.5 py-0.5 text-[9px] font-bold uppercase tracking-wider transition ${
+                scanMode
+                  ? 'border-emerald-400 bg-emerald-500/30 text-emerald-100 ring-1 ring-emerald-400/50'
+                  : 'border-emerald-500/40 bg-emerald-500/15 text-emerald-200 hover:bg-emerald-500/25'
+              }`}
             >
-              {scanMode ? 'Finish Scan' : 'Quick Scan'}
+              <Radio className={`h-2.5 w-2.5 shrink-0 ${scanMode ? 'animate-pulse' : ''}`} />
+              {scanMode ? 'Finish Scan' : 'Scan Gear'}
             </button>
           </div>
 
@@ -1041,7 +976,7 @@ ${profile.description}`}
             <button
               type="button"
               onClick={() => setHistoryCollapsed((v) => !v)}
-              className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider text-stone-300 lg:pointer-events-none"
+              className="flex items-center gap-1.5 text-left text-[11px] font-semibold uppercase tracking-wider text-stone-300 lg:pointer-events-none"
             >
               <span className="lg:hidden">
                 {historyCollapsed ? (
