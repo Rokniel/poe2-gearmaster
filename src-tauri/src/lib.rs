@@ -1,4 +1,5 @@
 mod client_log;
+mod updater;
 
 use client_log::{detect_poe2_client_log, poll_log_updates, read_initial_context, GameContext};
 use std::path::PathBuf;
@@ -11,6 +12,10 @@ use tauri::{
 };
 use tauri_plugin_global_shortcut::{GlobalShortcutExt, ShortcutState};
 use tauri_plugin_opener::OpenerExt;
+use updater::{
+    check_for_update_blocking, cleanup_old_executable, download_verify_and_replace,
+    UpdateCheckResult, UpdateManifest,
+};
 
 struct AppRuntimeState {
     auto_watch_clipboard: Arc<AtomicBool>,
@@ -20,6 +25,10 @@ struct AppRuntimeState {
 
 /// Default hotkeys that failed to register at startup, usually because another app holds them.
 struct HotkeyFailures(Vec<String>);
+
+/// Latest update manifest fetched by `check_for_update`, kept in Rust so the webview cannot
+/// supply arbitrary download URLs or signatures to `install_update`.
+struct PendingUpdate(Mutex<Option<UpdateManifest>>);
 
 fn looks_like_poe2_item(text: &str) -> bool {
     text.len() >= 20
@@ -156,6 +165,42 @@ fn open_reference_url(app: AppHandle, url: String) -> Result<(), String> {
         .map_err(|e| format!("Failed to open browser: {e}"))
 }
 
+#[tauri::command]
+async fn check_for_update(
+    app: AppHandle,
+    pending: State<'_, PendingUpdate>,
+) -> Result<UpdateCheckResult, String> {
+    let current_version = app.package_info().version.clone();
+    let (result, manifest) =
+        tauri::async_runtime::spawn_blocking(move || check_for_update_blocking(&current_version))
+            .await
+            .map_err(|e| format!("Update check failed: {e}"))??;
+
+    if let Ok(mut guard) = pending.0.lock() {
+        *guard = manifest;
+    }
+
+    Ok(result)
+}
+
+#[tauri::command]
+async fn install_update(app: AppHandle, pending: State<'_, PendingUpdate>) -> Result<(), String> {
+    let current_version = app.package_info().version.clone();
+    let stored = pending.0.lock().ok().and_then(|guard| guard.clone());
+
+    tauri::async_runtime::spawn_blocking(move || {
+        download_verify_and_replace(&current_version, stored)
+    })
+    .await
+    .map_err(|e| format!("Update installation failed: {e}"))??;
+
+    if let Ok(mut guard) = pending.0.lock() {
+        *guard = None;
+    }
+
+    app.restart();
+}
+
 /// Registers the default global hotkeys and returns the combinations that failed to register.
 fn register_default_hotkeys(app: &AppHandle) -> Vec<String> {
     let shortcuts = [
@@ -281,6 +326,8 @@ fn start_client_log_watcher(
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
+    cleanup_old_executable();
+
     let auto_watch = Arc::new(AtomicBool::new(true));
     let game_context = Arc::new(Mutex::new(GameContext::default()));
     let custom_log_path = Arc::new(Mutex::new(None));
@@ -295,6 +342,7 @@ pub fn run() {
         .plugin(tauri_plugin_global_shortcut::Builder::new().build())
         .plugin(tauri_plugin_opener::init())
         .manage(runtime_state)
+        .manage(PendingUpdate(Mutex::new(None)))
         .setup(move |app| {
             let show_item = MenuItem::with_id(
                 app,
@@ -378,6 +426,8 @@ pub fn run() {
             hide_window,
             get_hotkey_failures,
             open_reference_url,
+            check_for_update,
+            install_update,
         ])
         .run(tauri::generate_context!())
         .expect("error while running PoE2 GearMaster");
