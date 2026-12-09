@@ -186,7 +186,8 @@ Ruby Ring
 Item Level: 34
 --------
 +44 to maximum Life`)!;
-    const { isGradable: _dropped, ...legacy } = fresh;
+    const { isGradable: _dropped, ...rest } = fresh;
+    const legacy = { ...rest, mods: rest.mods.map(({ groupId: _noGroup, ...mod }) => mod) };
     const refreshed = refreshStoredItem(legacy as typeof fresh);
     expect(refreshed.isGradable).toBe(true);
     expect(refreshed.mods[0].groupId).toBeDefined();

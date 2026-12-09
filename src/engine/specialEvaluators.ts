@@ -1,7 +1,6 @@
 import {
   DerivedStats,
   EvalCallout,
-  Grade,
   ItemEvaluation,
   ModContribution,
   ParsedItem,
@@ -13,18 +12,11 @@ import {
   StatWeights,
 } from '../types/profile';
 import { resolveEffectiveWeights } from './ascendancies';
+import { scoreToGrade } from './grade';
 import { charmRoll, describeRoll, groupJewelAffixes, jewelRoll, rollFactor } from './rollQuality';
 
 function clamp(n: number, min: number, max: number): number {
   return Math.max(min, Math.min(max, n));
-}
-
-function scoreToGrade(score: number): Grade {
-  if (score >= 82) return 'S';
-  if (score >= 68) return 'A';
-  if (score >= 52) return 'B';
-  if (score >= 35) return 'C';
-  return 'D';
 }
 
 /** Requirements the character can't meet yet, as shown on the item ("Lv.40", "60 Dex"). */
@@ -68,12 +60,36 @@ interface JewelModEval {
   reason: string;
 }
 
+/** Weapon families a jewel mod can be restricted to, with the weapon classes (lower case) each covers. */
+const JEWEL_WEAPON_FAMILIES: ReadonlyArray<readonly [RegExp, readonly string[]]> = [
+  [/\bcrossbows?\b/, ['crossbows']],
+  [/\bbows?\b/, ['bows']],
+  [/\bquarterstaff\b|\bquarterstaves\b/, ['quarterstaves', 'warstaves']],
+  [/\bmaces?\b/, ['one hand maces', 'two hand maces']],
+  [/\bswords?\b/, ['one hand swords', 'two hand swords']],
+  [/\baxes?\b/, ['one hand axes', 'two hand axes']],
+  [/\bspears?\b/, ['spears']],
+  [/\bflails?\b/, ['flails']],
+  [/\bdaggers?\b/, ['daggers']],
+  [/\bclaws?\b/, ['claws']],
+];
+
+/** False when the mod names weapons the build doesn't use; a build open to any weapon uses them all. */
+function usesNamedWeapon(modText: string, profile: BuildProfile): boolean {
+  const named = JEWEL_WEAPON_FAMILIES.filter(([re]) => re.test(modText)).flatMap(([, classes]) => classes);
+  if (named.length === 0 || profile.preferredWeapons.length === 0) return true;
+  return profile.preferredWeapons.some((w) => named.includes(w.trim().toLowerCase()));
+}
+
 function evaluateJewelMod(
   text: string,
   profile: BuildProfile,
   w: StatWeights
 ): JewelModEval {
   const t = text.toLowerCase();
+  if (!usesNamedWeapon(t, profile)) {
+    return { impact: 'low', score: 0, reason: "Scales a weapon this build doesn't use" };
+  }
   const isCaster =
     profile.damageStyle === 'spell_caster' ||
     profile.damageStyle === 'dot_chaos';
@@ -143,12 +159,14 @@ function evaluateJewelMod(
     return { impact: 'medium', score: 12, reason: 'Moderate crit bonus' };
   }
 
-  // Elemental / Fire / Cold / Lightning Damage
+  // Elemental / Fire / Cold / Lightning Damage. Poison and bleeding are chaos and physical
+  // ailments, scored further down.
+  const isPoisonOrBleed = t.includes('poison') || t.includes('bleed');
   if (
     /(elemental|fire|cold|lightning)\s+damage/.test(t) ||
     t.includes('penetrate') ||
     t.includes('exposure') ||
-    t.includes('magnitude of') ||
+    (t.includes('magnitude of') && !isPoisonOrBleed) ||
     t.includes('ignite') ||
     t.includes('shock') ||
     t.includes('freeze') ||

@@ -14,8 +14,9 @@ import {
   resolveSkillLevels,
   SkillCapability,
 } from './calculator';
-import { isShieldClass } from './parser';
+import { isShieldClass, isTwoHandedClass, offhandsKeptByTwoHand } from './parser';
 import { resolveEffectiveWeights } from './ascendancies';
+import { scoreToGrade } from './grade';
 import { evaluateCharm, evaluateFlask, evaluateJewel } from './specialEvaluators';
 import { enhanceUniqueEvaluation } from './uniqueEvaluator';
 
@@ -42,19 +43,6 @@ function normalizeClass(itemClass: string): string {
   return c === 'quarterstaff' ? 'quarterstaves' : c;
 }
 
-const TWO_HAND_WEAPON_SET = new Set([
-  'two hand swords',
-  'two hand axes',
-  'two hand maces',
-  'quarterstaves',
-  'warstaves',
-  'bows',
-  'crossbows',
-  'staves',
-  'talismans',
-  'traps',
-]);
-
 export interface CompatibilityCheck {
   compatible: boolean;
   shortTitle?: string;
@@ -62,12 +50,14 @@ export interface CompatibilityCheck {
 }
 
 /**
- * Whether a weapon or offhand can be used by the playstyle's skills. Legality comes only from the
- * profile's preferred weapons: a profile with none accepts every weapon.
+ * Whether a weapon or offhand can be used by the playstyle's skills. Legality comes from the
+ * profile's preferred weapons (a profile with none accepts every weapon) and, for an offhand beside
+ * a two-handed weapon, the ascendancy.
  */
 export function isItemCompatibleWithProfile(
   item: ParsedItem,
-  profile: BuildProfile
+  profile: BuildProfile,
+  ascendancy?: string
 ): CompatibilityCheck {
   const icl = normalizeClass(item.itemClass);
   const preferred = profile.preferredWeapons.map((pw) => normalizeClass(pw));
@@ -98,7 +88,8 @@ export function isItemCompatibleWithProfile(
       };
     }
     const isShieldOrFocus = isShieldClass(icl) || icl === 'focuses' || icl === 'foci';
-    if (isShieldOrFocus && preferred.every((pw) => TWO_HAND_WEAPON_SET.has(pw))) {
+    const fitsBeside = (pw: string) => !isTwoHandedClass(pw) || offhandsKeptByTwoHand(pw, ascendancy).includes(icl);
+    if (isShieldOrFocus && !preferred.some(fitsBeside)) {
       return {
         compatible: false,
         shortTitle: 'Wrong Offhand for This Playstyle',
@@ -260,14 +251,6 @@ function sumMods(item: ParsedItem, pattern: RegExp): number {
 // ---------------------------------------------------------------------------------------------
 // Grades and verdicts
 // ---------------------------------------------------------------------------------------------
-
-function scoreToGrade(score: number): Grade {
-  if (score >= 82) return 'S';
-  if (score >= 68) return 'A';
-  if (score >= 52) return 'B';
-  if (score >= 35) return 'C';
-  return 'D';
-}
 
 type CraftUpside = 'none' | 'socket' | 'magic' | 'affixes';
 
@@ -870,7 +853,7 @@ export function evaluateItem(
   const callouts: EvalCallout[] = [];
   const craftingAdvice: string[] = [];
   const relevantLevels = getRelevantSkillLevels(stats, profile);
-  const compat = isItemCompatibleWithProfile(item, profile);
+  const compat = isItemCompatibleWithProfile(item, profile, ascendancy);
   const isIncompatible = !compat.compatible;
   const isCasterProfile =
     profile.damageStyle === 'spell_caster' || profile.damageStyle === 'minion' || profile.damageStyle === 'dot_chaos';

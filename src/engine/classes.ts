@@ -94,6 +94,7 @@ export const ALL_WEAPON_CLASSES: string[] = [
   'Bows',
   'Crossbows',
   'Quarterstaves',
+  'Warstaves',
   'Spears',
   'Two Hand Maces',
   'One Hand Maces',

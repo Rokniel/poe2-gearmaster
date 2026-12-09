@@ -76,11 +76,13 @@ describe('Comparison verdicts', () => {
   });
 
   it('never calls a much stronger attack weapon that costs no skill levels a Downgrade', () => {
-    const weak = parse(`Item Class: One Hand Maces
-Rarity: Magic
-Club of Skill
+    const club = (name: string, phys: string, mods: string, levels = 1) =>
+      parse(`Item Class: One Hand Maces
+Rarity: Rare
+${name}
+Spiked Club
 --------
-Physical Damage: 10-20
+Physical Damage: ${phys}
 Critical Hit Chance: 5.00%
 Attacks per Second: 1.45
 --------
@@ -88,10 +90,21 @@ Requires: Level 20
 --------
 Item Level: 22
 --------
-+2 to Level of all Melee Skills`);
-    const strong = mace('Brutal Club', '20-40', 20);
-    const cmp = compare(weak, strong, 20);
-    expect(cmp.verdict).not.toBe('Downgrade');
++${levels} to Level of all Melee Skills
+${mods}`);
+    // The equipped club's bleed, leech and crit outscore the candidate's extra damage.
+    const extras =
+      '60% increased Magnitude of Bleeding you inflict\nLeeches 5% of Physical Attack Damage as Life\n50% increased Critical Damage Bonus';
+    const candidate = club('Brutal Club', '14-26', '+20 to Strength');
+
+    const sameLevels = compare(club('Old Club', '10-20', extras), candidate, 20);
+    expect(sameLevels.deltas.find((d) => d.key === 'totalDps')!.deltaPct).toBeGreaterThanOrEqual(25);
+    expect(sameLevels.deltas.find((d) => d.key === 'skillLvls')).toBeUndefined();
+    expect(sameLevels.scoreDelta).toBeLessThan(-5);
+    expect(sameLevels.verdict).toBe('Sidegrade / Situational');
+
+    const losesALevel = compare(club('Old Club', '10-20', extras, 2), candidate, 20);
+    expect(losesALevel.verdict).toBe('Downgrade');
   });
 
   it('nets a displaced offhand out of a two-handed swap and caps only for a real offhand', () => {
@@ -230,6 +243,11 @@ Item Level: 20
   it('keeps a focus beside a staff only for Disciple of Varashta', () => {
     expect(applyEquippedItem({ offhand1: focus }, 'weapon1', staff, 'Disciple of Varashta').offhand1).toBe(focus);
     expect(applyEquippedItem({ offhand1: focus }, 'weapon1', staff, 'Stormweaver').offhand1).toBeUndefined();
+
+    const staffOnly = { ...getProfileById('playstyle_ele_caster'), preferredWeapons: ['Staves'] };
+    const gradeFocus = (ascendancy: string) => evaluateItem(focus, staffOnly, at(20), ascendancy);
+    expect(gradeFocus('Disciple of Varashta').incompatibleReason).toBeUndefined();
+    expect(gradeFocus('Stormweaver').incompatibleReason).toContain('two-handed');
   });
 
   it('never pins an unidentified item as worn gear', () => {
