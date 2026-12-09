@@ -612,6 +612,16 @@ export default function App() {
     setCraftItems([]);
   }, []);
 
+  /** Each character keeps its own gear, so a scan session never carries over to another one. */
+  const selectCharacter = useCallback(
+    (id: string) => {
+      setActiveCharacterId(id);
+      setCompareSlotOverride(null);
+      handleStopScan();
+    },
+    [handleStopScan]
+  );
+
   const handleCreateCharacter = useCallback(
     (name: string, poeClass: PoE2Class, level: number) => {
       const clsInfo = POE2_CLASSES.find((c) => c.id === poeClass);
@@ -626,11 +636,10 @@ export default function App() {
         equipped: {},
       };
       setCharacters((prev) => [...prev, newChar]);
-      setActiveCharacterId(newChar.id);
-      setCompareSlotOverride(null);
+      selectCharacter(newChar.id);
       showToast(`Created loadout "${newChar.name}".`);
     },
-    [characters.length, showToast]
+    [characters.length, selectCharacter, showToast]
   );
 
   const handleRenameCharacter = useCallback(
@@ -651,11 +660,11 @@ export default function App() {
       const remaining = characters.filter((c) => c.id !== id);
       setCharacters(remaining);
       if (activeCharacterId === id) {
-        setActiveCharacterId(remaining[0].id);
+        selectCharacter(remaining[0].id);
       }
       showToast('Deleted character loadout.');
     },
-    [characters, activeCharacterId, showToast]
+    [characters, activeCharacterId, selectCharacter, showToast]
   );
 
   const handleSaveCustomProfile = useCallback(
@@ -882,10 +891,7 @@ export default function App() {
           craftMode={craftMode}
           craftSteps={craftSteps}
           craftPlan={craftPlan}
-          onSelectCharacter={(id) => {
-            setActiveCharacterId(id);
-            setCompareSlotOverride(null);
-          }}
+          onSelectCharacter={selectCharacter}
           onSelectProfile={(id) => updateActiveCharacter((c) => ({ ...c, profileId: id }))}
           onUpdateLevel={(lvl) =>
             updateActiveCharacter((c) => ({
@@ -942,10 +948,7 @@ export default function App() {
           craftSteps={craftSteps}
           craftPlan={craftPlan}
           history={history}
-          onSelectCharacter={(id) => {
-            setActiveCharacterId(id);
-            setCompareSlotOverride(null);
-          }}
+          onSelectCharacter={selectCharacter}
           onCreateCharacter={handleCreateCharacter}
           onRenameCharacter={handleRenameCharacter}
           onDeleteCharacter={handleDeleteCharacter}
