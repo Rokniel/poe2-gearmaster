@@ -11,6 +11,14 @@ npm run dev          # Fast web preview (no Rust needed)
 npm run tauri dev    # Full native desktop overlay (requires Rust + VS C++ Build Tools)
 ```
 
+CI runs the tests, typecheck and build, then the Rust checks, on every push to `main` and every pull request. To run the Rust checks locally (`npm run build` first, since the Rust build embeds `dist/`):
+```bash
+npm run build
+cd src-tauri
+cargo clippy --all-targets -- -D warnings
+cargo test
+```
+
 ## Syncing With New PoE 2 Patches (Humans & AI Agents)
 This repository includes a standard Agent Skill at [`.agents/skills/poe2-patch-sync/SKILL.md`](.agents/skills/poe2-patch-sync/SKILL.md) (compatible with Antigravity, Claude Code, Codex, Cursor, and Gemini CLI).
 

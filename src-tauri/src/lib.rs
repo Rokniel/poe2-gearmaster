@@ -18,6 +18,9 @@ struct AppRuntimeState {
     custom_log_path: Arc<Mutex<Option<PathBuf>>>,
 }
 
+/// Default hotkeys that failed to register at startup, usually because another app holds them.
+struct HotkeyFailures(Vec<String>);
+
 fn looks_like_poe2_item(text: &str) -> bool {
     text.len() >= 20
         && (text.contains("Item Class:") || text.contains("Rarity:"))
@@ -127,15 +130,6 @@ fn set_display_mode(app: AppHandle, mode: String) -> Result<(), String> {
 }
 
 #[tauri::command]
-fn set_click_through(app: AppHandle, enabled: bool) -> Result<(), String> {
-    let win = app
-        .get_webview_window("main")
-        .ok_or_else(|| "Main window not found".to_string())?;
-    win.set_ignore_cursor_events(enabled)
-        .map_err(|e| e.to_string())
-}
-
-#[tauri::command]
 fn hide_window(app: AppHandle) -> Result<(), String> {
     let win = app
         .get_webview_window("main")
@@ -144,15 +138,8 @@ fn hide_window(app: AppHandle) -> Result<(), String> {
 }
 
 #[tauri::command]
-fn show_window(app: AppHandle, focus: bool) -> Result<(), String> {
-    let win = app
-        .get_webview_window("main")
-        .ok_or_else(|| "Main window not found".to_string())?;
-    win.show().map_err(|e| e.to_string())?;
-    if focus {
-        let _ = win.set_focus();
-    }
-    Ok(())
+fn get_hotkey_failures(failures: State<HotkeyFailures>) -> Vec<String> {
+    failures.0.clone()
 }
 
 #[tauri::command]
@@ -168,7 +155,8 @@ fn open_reference_url(app: AppHandle, url: String) -> Result<(), String> {
         .map_err(|e| format!("Failed to open browser: {e}"))
 }
 
-fn register_default_hotkeys(app: &AppHandle) {
+/// Registers the default global hotkeys and returns the combinations that failed to register.
+fn register_default_hotkeys(app: &AppHandle) -> Vec<String> {
     let shortcuts = [
         ("Alt+D", "hotkey-inspect"),
         ("Alt+E", "hotkey-pin-equipped"),
@@ -176,9 +164,10 @@ fn register_default_hotkeys(app: &AppHandle) {
         ("Alt+G", "hotkey-toggle-visibility"),
     ];
 
+    let mut failures = Vec::new();
     for (combo, event_name) in shortcuts {
         let evt = event_name.to_string();
-        let _ = app
+        let registered = app
             .global_shortcut()
             .on_shortcut(combo, move |app_handle, _shortcut, event| {
                 if event.state == ShortcutState::Pressed {
@@ -202,7 +191,11 @@ fn register_default_hotkeys(app: &AppHandle) {
                     let _ = app_handle.emit(&evt, clipboard_text);
                 }
             });
+        if registered.is_err() {
+            failures.push(combo.to_string());
+        }
     }
+    failures
 }
 
 fn start_passive_clipboard_watcher(app: AppHandle, auto_watch: Arc<AtomicBool>) {
@@ -363,7 +356,7 @@ pub fn run() {
             }
             let _tray = tray_builder.build(app)?;
 
-            register_default_hotkeys(app.handle());
+            app.manage(HotkeyFailures(register_default_hotkeys(app.handle())));
             start_passive_clipboard_watcher(app.handle().clone(), Arc::clone(&auto_watch));
             start_client_log_watcher(
                 app.handle().clone(),
@@ -379,9 +372,8 @@ pub fn run() {
             get_game_context,
             set_client_log_path,
             set_display_mode,
-            set_click_through,
             hide_window,
-            show_window,
+            get_hotkey_failures,
             open_reference_url,
         ])
         .run(tauri::generate_context!())
