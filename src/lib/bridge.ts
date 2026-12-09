@@ -20,7 +20,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
     toggleMode: 'Alt+Shift+M',
     toggleVisibility: 'Alt+G',
   },
-  activeProfileId: 'sorceress_ele_caster',
+  activeProfileId: 'playstyle_general',
   clientLogPath: '',
   ai: {
     provider: 'offline',

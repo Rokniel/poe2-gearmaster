@@ -1,9 +1,15 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { EquippedSlotKey, ItemEvaluation, ParsedItem, WeaponSet } from './types/item';
-import { CharacterLoadout, LevelingPriorities } from './types/profile';
+import { BuildProfile, CharacterLoadout, LevelingPriorities, PoE2Class } from './types/profile';
 import { AppSettings, CoachResponse, GameContext } from './types/settings';
 import { parsePoE2Item } from './engine/parser';
-import { BUILTIN_PROFILES, DEFAULT_PRIORITIES, getProfileById } from './engine/profiles';
+import { formatClassIdentity, POE2_CLASSES } from './engine/classes';
+import {
+  BUILTIN_PROFILES,
+  DEFAULT_PRIORITIES,
+  getProfileById,
+  LEGACY_PROFILE_MIGRATION,
+} from './engine/profiles';
 import { evaluateItem } from './engine/evaluator';
 import { compareEvaluations } from './engine/comparator';
 import {
@@ -27,12 +33,14 @@ import {
 import { OverlayView } from './components/OverlayView';
 import { CompanionView } from './components/CompanionView';
 import { SettingsModal } from './components/SettingsModal';
+import { ProfileEditorModal } from './components/ProfileEditorModal';
+import { ProfileImportModal } from './components/ProfileImportModal';
 
 const STORAGE_KEYS = {
   settings: 'poe2gm_settings_v1',
   characters: 'poe2gm_characters_v2',
   activeCharId: 'poe2gm_active_char_v2',
-  // Legacy keys for seamless migration
+  customProfiles: 'poe2gm_custom_profiles_v1',
   legacyPriorities: 'poe2gm_priorities_v1',
   legacyEquipped: 'poe2gm_equipped_v1',
 };
@@ -47,10 +55,37 @@ function loadJson<T>(key: string, fallback: T): T {
   }
 }
 
-function createDefaultCharacter(
-  settings: AppSettings
-): CharacterLoadout {
-  // Migrate any legacy v1 equipped gear or priorities seamlessly
+function loadCustomProfiles(): BuildProfile[] {
+  try {
+    const raw = localStorage.getItem(STORAGE_KEYS.customProfiles);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw) as BuildProfile[];
+    return Array.isArray(parsed) ? parsed.map((p) => ({ ...p, isCustom: true })) : [];
+  } catch {
+    return [];
+  }
+}
+
+function normalizeCharacter(raw: Partial<CharacterLoadout>, fallbackProfileId: string): CharacterLoadout {
+  const rawProfileId = raw.profileId || fallbackProfileId || 'playstyle_general';
+  const legacyMap = LEGACY_PROFILE_MIGRATION[rawProfileId];
+
+  const poeClass: PoE2Class = raw.poeClass ?? legacyMap?.poeClass ?? 'Any';
+  const profileId = legacyMap ? legacyMap.profileId : rawProfileId;
+
+  return {
+    id: raw.id || `char-${Date.now()}`,
+    name: raw.name || 'Main Character',
+    poeClass,
+    ascendancy: raw.ascendancy ?? '',
+    profileId,
+    priorities: { ...DEFAULT_PRIORITIES, ...(raw.priorities ?? {}) },
+    activeWeaponSet: raw.activeWeaponSet === 2 ? 2 : 1,
+    equipped: raw.equipped ?? {},
+  };
+}
+
+function createDefaultCharacter(settings: AppSettings): CharacterLoadout {
   const legacyPriorities = loadJson<LevelingPriorities>(
     STORAGE_KEYS.legacyPriorities,
     DEFAULT_PRIORITIES
@@ -68,26 +103,29 @@ function createDefaultCharacter(
       }
     }
   } catch {
-    // ignore migration parse issues
+    // ignore migration issues
   }
 
-  return {
-    id: 'char-main',
-    name: 'Main Character',
-    profileId: settings.activeProfileId || 'sorceress_ele_caster',
-    priorities: legacyPriorities,
-    activeWeaponSet: 1,
-    equipped: migratedEquipped,
-  };
+  return normalizeCharacter(
+    {
+      id: 'char-main',
+      name: 'Main Character',
+      profileId: settings.activeProfileId || 'playstyle_general',
+      priorities: legacyPriorities,
+      activeWeaponSet: 1,
+      equipped: migratedEquipped,
+    },
+    'playstyle_general'
+  );
 }
 
 function loadInitialCharacters(settings: AppSettings): CharacterLoadout[] {
   try {
     const raw = localStorage.getItem(STORAGE_KEYS.characters);
     if (raw) {
-      const parsed = JSON.parse(raw) as CharacterLoadout[];
+      const parsed = JSON.parse(raw) as Partial<CharacterLoadout>[];
       if (Array.isArray(parsed) && parsed.length > 0) {
-        return parsed;
+        return parsed.map((c) => normalizeCharacter(c, settings.activeProfileId));
       }
     }
   } catch {
@@ -100,6 +138,7 @@ export default function App() {
   const [settings, setSettings] = useState<AppSettings>(() =>
     loadJson(STORAGE_KEYS.settings, DEFAULT_SETTINGS)
   );
+  const [customProfiles, setCustomProfiles] = useState<BuildProfile[]>(() => loadCustomProfiles());
   const [characters, setCharacters] = useState<CharacterLoadout[]>(() =>
     loadInitialCharacters(loadJson(STORAGE_KEYS.settings, DEFAULT_SETTINGS))
   );
@@ -119,6 +158,8 @@ export default function App() {
   const [coachLoading, setCoachLoading] = useState(false);
   const [coachResponse, setCoachResponse] = useState<CoachResponse | null>(null);
   const [showSettings, setShowSettings] = useState(false);
+  const [showProfileEditor, setShowProfileEditor] = useState(false);
+  const [showProfileImport, setShowProfileImport] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
 
   // Quick Gear Scan state
@@ -128,8 +169,8 @@ export default function App() {
   const [scannedSession, setScannedSession] = useState<Set<EquippedSlotKey>>(() => new Set());
 
   const profile = useMemo(
-    () => getProfileById(activeCharacter.profileId),
-    [activeCharacter.profileId]
+    () => getProfileById(activeCharacter.profileId, customProfiles),
+    [activeCharacter.profileId, customProfiles]
   );
   const priorities = activeCharacter.priorities;
   const equippedBySlot = activeCharacter.equipped;
@@ -144,11 +185,15 @@ export default function App() {
     [activeCharacter.id]
   );
 
-  // Persist user preferences & character loadouts locally
+  // Persist user preferences, custom profiles & character loadouts locally
   useEffect(() => {
     localStorage.setItem(STORAGE_KEYS.settings, JSON.stringify(settings));
     setNativeAutoWatch(settings.autoWatchClipboard).catch(() => {});
   }, [settings]);
+
+  useEffect(() => {
+    localStorage.setItem(STORAGE_KEYS.customProfiles, JSON.stringify(customProfiles));
+  }, [customProfiles]);
 
   useEffect(() => {
     localStorage.setItem(STORAGE_KEYS.characters, JSON.stringify(characters));
@@ -297,11 +342,14 @@ export default function App() {
   }, []);
 
   const handleCreateCharacter = useCallback(
-    (name: string, profileId: string, level: number) => {
+    (name: string, poeClass: PoE2Class, level: number) => {
+      const clsInfo = POE2_CLASSES.find((c) => c.id === poeClass);
       const newChar: CharacterLoadout = {
         id: `char-${Date.now()}`,
         name: name.trim() || `Character ${characters.length + 1}`,
-        profileId,
+        poeClass,
+        ascendancy: '',
+        profileId: clsInfo?.defaultPlaystyleId ?? 'playstyle_general',
         priorities: { ...DEFAULT_PRIORITIES, characterLevel: level },
         activeWeaponSet: 1,
         equipped: {},
@@ -339,11 +387,53 @@ export default function App() {
     [characters, activeCharacterId, showToast]
   );
 
+  const handleSaveCustomProfile = useCallback(
+    (saved: BuildProfile) => {
+      setCustomProfiles((prev) => {
+        const exists = prev.some((p) => p.id === saved.id);
+        return exists ? prev.map((p) => (p.id === saved.id ? saved : p)) : [saved, ...prev];
+      });
+      updateActiveCharacter((c) => ({ ...c, profileId: saved.id }));
+      showToast(`Saved & activated "${saved.name}".`);
+    },
+    [updateActiveCharacter, showToast]
+  );
+
+  const handleDeleteCustomProfile = useCallback(
+    (profileId: string) => {
+      setCustomProfiles((prev) => prev.filter((p) => p.id !== profileId));
+      setCharacters((prev) =>
+        prev.map((c) =>
+          c.profileId === profileId ? { ...c, profileId: 'playstyle_general' } : c
+        )
+      );
+      showToast('Deleted custom profile.');
+    },
+    [showToast]
+  );
+
+  const handleImportProfile = useCallback(
+    (imported: BuildProfile, applySuggestedClass: boolean) => {
+      setCustomProfiles((prev) => [imported, ...prev]);
+      updateActiveCharacter((c) => ({
+        ...c,
+        profileId: imported.id,
+        ...(applySuggestedClass && imported.suggestedClass && imported.suggestedClass !== 'Any'
+          ? {
+              poeClass: imported.suggestedClass,
+              ascendancy: imported.suggestedAscendancy ?? '',
+            }
+          : {}),
+      }));
+      showToast(`Imported & activated "${imported.name}"!`);
+    },
+    [updateActiveCharacter, showToast]
+  );
+
   const applyGameContext = useCallback((ctx: GameContext) => {
     setGameContext(ctx);
   }, []);
 
-  // Load initial PoE 2 Client.txt game context & listen for live updates
   useEffect(() => {
     if (settings.clientLogPath) {
       setClientLogPath(settings.clientLogPath).then(applyGameContext).catch(() => {});
@@ -386,11 +476,23 @@ export default function App() {
         ? equippedBySlot[comparisonSlotInfo.selectedKey]
         : undefined;
 
+      const classIdentity = formatClassIdentity(
+        activeCharacter.poeClass,
+        activeCharacter.ascendancy
+      );
+      const profileSummary = [
+        classIdentity ? `Class: ${classIdentity}` : null,
+        `Playstyle: ${profile.name}`,
+        profile.description ? `(${profile.description})` : null,
+      ]
+        .filter(Boolean)
+        .join(' — ');
+
       const res = await askAICoach(settings.ai, {
         candidateRaw: evaluation.item.rawText,
         equippedRaw:
           eqItem && eqItem.rawText !== evaluation.item.rawText ? eqItem.rawText : undefined,
-        profileSummary: `${profile.name} (${profile.ascendancyHint}) — ${profile.description}`,
+        profileSummary,
         evaluationSummary: `Grade ${evaluation.grade} (${evaluation.score}/100): ${evaluation.verdict}. ${evaluation.summary}. Callouts: ${evaluation.callouts.map((c) => c.title).join('; ')}`,
         comparisonSummary: comparison
           ? `${comparison.verdict} (${comparison.scoreDelta >= 0 ? '+' : ''}${comparison.scoreDelta} pts): ${comparison.headline}`
@@ -407,6 +509,8 @@ export default function App() {
       evaluation,
       comparisonSlotInfo.selectedKey,
       equippedBySlot,
+      activeCharacter.poeClass,
+      activeCharacter.ascendancy,
       settings.ai,
       profile,
       comparison,
@@ -458,11 +562,15 @@ export default function App() {
     };
   }, [handleParseRawText, handleAskCoach, handleToggleMode]);
 
-  // Escape exits Settings -> exits Scan Mode -> hides Overlay
+  // Escape closes modals -> exits Scan Mode -> hides Overlay
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
-        if (showSettings) {
+        if (showProfileImport) {
+          setShowProfileImport(false);
+        } else if (showProfileEditor) {
+          setShowProfileEditor(false);
+        } else if (showSettings) {
           setShowSettings(false);
         } else if (scanMode) {
           handleStopScan();
@@ -473,7 +581,14 @@ export default function App() {
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [showSettings, scanMode, handleStopScan, settings.displayMode]);
+  }, [
+    showProfileImport,
+    showProfileEditor,
+    showSettings,
+    scanMode,
+    handleStopScan,
+    settings.displayMode,
+  ]);
 
   const handleClearSlot = useCallback(
     (slot: EquippedSlotKey) => {
@@ -494,7 +609,8 @@ export default function App() {
           characters={characters}
           activeCharacter={activeCharacter}
           profile={profile}
-          profiles={BUILTIN_PROFILES}
+          builtinProfiles={BUILTIN_PROFILES}
+          customProfiles={customProfiles}
           priorities={priorities}
           gameContext={gameContext}
           evaluation={evaluation}
@@ -531,6 +647,8 @@ export default function App() {
           onPinEquipped={() => handlePinCurrentItem()}
           onClearEquippedSlot={handleClearSlot}
           onAskCoach={handleAskCoach}
+          onOpenProfileEditor={() => setShowProfileEditor(true)}
+          onOpenProfileImport={() => setShowProfileImport(true)}
           onSwitchToCompanion={() => setSettings((s) => ({ ...s, displayMode: 'companion' }))}
           onOpenSettings={() => setShowSettings(true)}
           onHideOverlay={() =>
@@ -545,7 +663,8 @@ export default function App() {
           characters={characters}
           activeCharacter={activeCharacter}
           profile={profile}
-          profiles={BUILTIN_PROFILES}
+          builtinProfiles={BUILTIN_PROFILES}
+          customProfiles={customProfiles}
           priorities={priorities}
           gameContext={gameContext}
           equippedBySlot={equippedBySlot}
@@ -567,6 +686,12 @@ export default function App() {
           onCreateCharacter={handleCreateCharacter}
           onRenameCharacter={handleRenameCharacter}
           onDeleteCharacter={handleDeleteCharacter}
+          onSelectClass={(poeClass) =>
+            updateActiveCharacter((c) => ({ ...c, poeClass, ascendancy: '' }))
+          }
+          onSelectAscendancy={(ascendancy) =>
+            updateActiveCharacter((c) => ({ ...c, ascendancy }))
+          }
           onSelectProfile={(id) => updateActiveCharacter((c) => ({ ...c, profileId: id }))}
           onUpdatePriorities={(next) =>
             updateActiveCharacter((c) => ({ ...c, priorities: next }))
@@ -589,6 +714,8 @@ export default function App() {
             handleParseRawText(raw, false);
           }}
           onAskCoach={handleAskCoach}
+          onOpenProfileEditor={() => setShowProfileEditor(true)}
+          onOpenProfileImport={() => setShowProfileImport(true)}
           onSwitchToOverlay={() => setSettings((s) => ({ ...s, displayMode: 'overlay' }))}
           onOpenSettings={() => setShowSettings(true)}
         />
@@ -601,6 +728,26 @@ export default function App() {
           onUpdate={setSettings}
           onGameContextChange={applyGameContext}
           onClose={() => setShowSettings(false)}
+        />
+      )}
+
+      {showProfileEditor && (
+        <ProfileEditorModal
+          activeProfile={profile}
+          customProfiles={customProfiles}
+          currentClass={activeCharacter.poeClass}
+          currentAscendancy={activeCharacter.ascendancy}
+          onSaveProfile={handleSaveCustomProfile}
+          onDeleteProfile={handleDeleteCustomProfile}
+          onOpenImport={() => setShowProfileImport(true)}
+          onClose={() => setShowProfileEditor(false)}
+        />
+      )}
+
+      {showProfileImport && (
+        <ProfileImportModal
+          onImportProfile={handleImportProfile}
+          onClose={() => setShowProfileImport(false)}
         />
       )}
 

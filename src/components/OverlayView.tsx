@@ -1,12 +1,14 @@
 import React from 'react';
 import {
   ClipboardPaste,
+  Download,
   GripHorizontal,
   MapPin,
   Monitor,
   Pin,
   Radio,
   Settings2,
+  SlidersHorizontal,
   Sparkles,
   Trash2,
   X,
@@ -14,6 +16,7 @@ import {
 import { ComparisonResult, EquippedSlotKey, ItemEvaluation, WeaponSet } from '../types/item';
 import { BuildProfile, CharacterLoadout, LevelingPriorities } from '../types/profile';
 import { AppSettings, CoachResponse, GameContext } from '../types/settings';
+import { formatClassIdentity } from '../engine/classes';
 import { EvalCard } from './EvalCard';
 import { ComparePanel } from './ComparePanel';
 import { CoachPanel } from './CoachPanel';
@@ -24,7 +27,8 @@ interface OverlayViewProps {
   characters: CharacterLoadout[];
   activeCharacter: CharacterLoadout;
   profile: BuildProfile;
-  profiles: BuildProfile[];
+  builtinProfiles: BuildProfile[];
+  customProfiles: BuildProfile[];
   priorities: LevelingPriorities;
   gameContext: GameContext;
   evaluation: ItemEvaluation | null;
@@ -50,6 +54,8 @@ interface OverlayViewProps {
   onPinEquipped: () => void;
   onClearEquippedSlot: (slot: EquippedSlotKey) => void;
   onAskCoach: (q?: string) => void;
+  onOpenProfileEditor: () => void;
+  onOpenProfileImport: () => void;
   onSwitchToCompanion: () => void;
   onOpenSettings: () => void;
   onHideOverlay: () => void;
@@ -60,7 +66,8 @@ export const OverlayView: React.FC<OverlayViewProps> = ({
   characters,
   activeCharacter,
   profile,
-  profiles,
+  builtinProfiles,
+  customProfiles,
   priorities,
   gameContext,
   evaluation,
@@ -86,6 +93,8 @@ export const OverlayView: React.FC<OverlayViewProps> = ({
   onPinEquipped,
   onClearEquippedSlot,
   onAskCoach,
+  onOpenProfileEditor,
+  onOpenProfileImport,
   onSwitchToCompanion,
   onOpenSettings,
   onHideOverlay,
@@ -95,6 +104,10 @@ export const OverlayView: React.FC<OverlayViewProps> = ({
     gameContext.currentZone,
     gameContext.areaLevel ? `Area ${gameContext.areaLevel}` : null,
   ].filter(Boolean);
+  const classIdentity = formatClassIdentity(
+    activeCharacter.poeClass,
+    activeCharacter.ascendancy
+  );
 
   return (
     <div
@@ -167,20 +180,48 @@ export const OverlayView: React.FC<OverlayViewProps> = ({
         </div>
       </div>
 
-      {/* Compact Profile + Level + Weapon Set Strip */}
+      {/* Compact Playstyle + Level + Weapon Set Strip */}
       <div className="border-b border-stone-800/70 bg-stone-900/40 px-3 py-1.5 space-y-1">
-        <div className="flex items-center justify-between gap-1.5">
+        <div className="flex items-center justify-between gap-1">
           <select
             value={profile.id}
             onChange={(e) => onSelectProfile(e.target.value)}
+            title="Playstyle Profile"
             className="flex-1 min-w-0 rounded border border-stone-800 bg-stone-950/90 px-2 py-1 text-[11px] font-medium text-stone-200 focus:border-amber-500/50 focus:outline-none"
           >
-            {profiles.map((p) => (
-              <option key={p.id} value={p.id}>
-                {p.name}
-              </option>
-            ))}
+            {customProfiles.length > 0 && (
+              <optgroup label="Custom Profiles">
+                {customProfiles.map((p) => (
+                  <option key={p.id} value={p.id}>
+                    ★ {p.name}
+                  </option>
+                ))}
+              </optgroup>
+            )}
+            <optgroup label="Built-in Playstyles">
+              {builtinProfiles.map((p) => (
+                <option key={p.id} value={p.id}>
+                  {p.name}
+                </option>
+              ))}
+            </optgroup>
           </select>
+          <button
+            type="button"
+            onClick={onOpenProfileEditor}
+            title="Edit or Export Playstyle Profiles"
+            className="rounded border border-stone-800 bg-stone-950/90 hover:border-stone-700 p-1 text-stone-400 hover:text-amber-300 shrink-0 transition"
+          >
+            <SlidersHorizontal className="w-3 h-3" />
+          </button>
+          <button
+            type="button"
+            onClick={onOpenProfileImport}
+            title="Import Playstyle Profile String"
+            className="rounded border border-stone-800 bg-stone-950/90 hover:border-stone-700 p-1 text-stone-400 hover:text-sky-300 shrink-0 transition"
+          >
+            <Download className="w-3 h-3" />
+          </button>
           <label
             title="Your character level for item benchmarks"
             className="inline-flex items-center gap-0.5 rounded border border-stone-800 bg-stone-950/90 px-1.5 py-1 text-[11px] shrink-0"
@@ -194,7 +235,7 @@ export const OverlayView: React.FC<OverlayViewProps> = ({
               onChange={(e) =>
                 onUpdateLevel(Math.max(1, Math.min(100, Number(e.target.value) || 1)))
               }
-              className="w-8 bg-transparent text-center font-semibold text-amber-300 focus:outline-none"
+              className="w-7 bg-transparent text-center font-semibold text-amber-300 focus:outline-none"
             />
           </label>
           <div
@@ -228,16 +269,25 @@ export const OverlayView: React.FC<OverlayViewProps> = ({
             type="button"
             onClick={onInspectClipboard}
             title="Read Clipboard (Alt+D)"
-            className="inline-flex items-center gap-1 rounded border border-stone-700 bg-stone-800/80 hover:bg-stone-700 px-2 py-1 text-[11px] text-stone-200 shrink-0"
+            className="inline-flex items-center gap-1 rounded border border-stone-700 bg-stone-800/80 hover:bg-stone-700 px-1.5 py-1 text-[11px] text-stone-200 shrink-0"
           >
             <ClipboardPaste className="w-3 h-3 text-amber-400" />
           </button>
         </div>
 
-        {locationParts.length > 0 && (
-          <div className="flex items-center gap-1 text-[10px] text-emerald-300/90 truncate">
-            <MapPin className="w-3 h-3 shrink-0 text-emerald-400" />
-            <span className="truncate">{locationParts.join(' • ')}</span>
+        {(locationParts.length > 0 || classIdentity) && (
+          <div className="flex items-center justify-between gap-2 text-[10px] truncate">
+            {locationParts.length > 0 ? (
+              <div className="flex items-center gap-1 text-emerald-300/90 truncate">
+                <MapPin className="w-3 h-3 shrink-0 text-emerald-400" />
+                <span className="truncate">{locationParts.join(' • ')}</span>
+              </div>
+            ) : (
+              <span />
+            )}
+            {classIdentity && (
+              <span className="text-stone-400 shrink-0">{classIdentity}</span>
+            )}
           </div>
         )}
       </div>
