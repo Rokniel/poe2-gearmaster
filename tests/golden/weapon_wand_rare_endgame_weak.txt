@@ -1,0 +1,16 @@
+Item Class: Wands
+Rarity: Rare
+Grim Bite
+Dueling Wand
+--------
+Requires: Level 65, 151 Int
+--------
+Item Level: 82
+--------
+Grants Skill: Level 20 Spellslinger
+--------
+42% increased Spell Damage
++65 to maximum Mana
++2 to Level of all Spell Skills
+Gain 15 Mana per enemy killed
+28% increased Mana Regeneration Rate

@@ -130,8 +130,9 @@ type WeaponFamily = 'one_hand' | 'dagger' | 'spear' | 'two_hand' | 'quarterstaff
 /** Gear budgets (life, resistances, caster references, ...) stop rising at this level. */
 const GEAR_LEVEL_CAP = 80;
 /**
- * Weapon DPS keeps rising through endgame: crafted weapons with quality and runes far outgrow
- * what drops while levelling, so a level-90 character is judged against endgame weapons.
+ * Weapons keep improving through endgame: crafted weapons with quality, runes and the top
+ * item-level tiers far outgrow what drops while levelling, so a level-90 character is judged
+ * against endgame weapons.
  */
 const WEAPON_LEVEL_CAP = 90;
 
@@ -183,10 +184,31 @@ const QUIVER_BOW_DMG: ReadonlyArray<readonly [number, number]> = [
 const BOOT_SPEED_POINTS: ReadonlyArray<readonly [number, number]> = [
   [0, 0], [10, 14], [15, 18], [20, 22], [25, 40], [30, 52],
 ];
-/** Skill levels a good leveling caster weapon carries at this level. */
-const CASTER_LEVEL_REF: ReadonlyArray<readonly [number, number]> = [
-  [1, 1], [10, 1], [25, 2], [40, 2], [55, 3], [70, 3],
+/**
+ * Item level each "+N to Level of all ... Skills" tier unlocks at, from poe2db (0.5): the better of
+ * the element-specific and all-spell tiers on wands and staves, minion tiers on sceptres. Staves
+ * roll +3-4 and +5-6 in one tier.
+ */
+const SKILL_LEVEL_TIERS: Record<'wand' | 'staff' | 'sceptre', ReadonlyArray<readonly [number, number]>> = {
+  wand: [[2, 1], [18, 2], [36, 3], [55, 4], [81, 5]],
+  staff: [[2, 1], [5, 2], [25, 3], [36, 3.5], [55, 5.5], [81, 7]],
+  sceptre: [[2, 1], [25, 2], [55, 3], [78, 4]],
+};
+/** Skill levels a good caster weapon carries at this level: a tier is typical 5 levels after it unlocks. */
+function typicalSkillLevels(level: number, tiers: ReadonlyArray<readonly [number, number]>): number {
+  const anchors = tiers.flatMap(([unlock, levels], i): Array<readonly [number, number]> =>
+    i === 0 ? [[1, levels]] : [[unlock, tiers[i - 1][1]], [unlock + 5, levels]]
+  );
+  return interpolate(level, anchors);
+}
+/** Typical "% increased Spirit" on a good sceptre (poe2db tiers, one below the best for the level). */
+const SPIRIT_BONUS_REF: ReadonlyArray<readonly [number, number]> = [
+  [1, 20], [30, 35], [60, 48], [90, 60],
 ];
+/** Increased damage of the build's own type: chaos for chaos builds, elemental otherwise. */
+function typedSpellDamagePct(stats: DerivedStats, profile: BuildProfile): number {
+  return damageTypeOf(profile) === 'chaos' ? stats.chaosDamagePct : stats.elementalDamagePct;
+}
 /** Boots without Movement Speed never grade above B. */
 const NO_SPEED_BOOTS_CAP = 67;
 
@@ -343,7 +365,7 @@ interface ScorerContext {
   w: StatWeights;
   /** Benchmark level for gear budgets, at most GEAR_LEVEL_CAP. */
   level: number;
-  /** Benchmark level for weapon DPS, at most WEAPON_LEVEL_CAP. */
+  /** Benchmark level for weapons, at most WEAPON_LEVEL_CAP. */
   weaponLevel: number;
   relevantLevels: number;
   callouts: EvalCallout[];
@@ -358,18 +380,24 @@ interface ScorerResult {
 
 /** Wands, staves and sceptres: skill levels, spell or minion damage, cast speed, Spirit. */
 function scoreCasterWeapon(ctx: ScorerContext): ScorerResult {
-  const { item, stats, profile, w, level, relevantLevels } = ctx;
+  const { item, stats, profile, w, relevantLevels } = ctx;
+  // Caster weapons, like attack weapons, keep improving through endgame.
+  const level = ctx.weaponLevel;
   const isStaff = item.isTwoHanded;
-  const levelRef = interpolate(level, CASTER_LEVEL_REF) + (isStaff ? 1 : 0);
   const minionBuild = isMinionBuild(profile);
+  const levelRef = typicalSkillLevels(level, SKILL_LEVEL_TIERS[minionBuild ? 'sceptre' : isStaff ? 'staff' : 'wand']);
 
   let score: number;
   let parts: ScoreParts;
   if (minionBuild) {
-    // A level-25 +2 / 100 Spirit sceptre lands at 52 (B); increased Spirit above a base's 100
-    // pays for another minion type, so it counts up to 150.
-    const spiritPts = 20 * Math.min(1.5, stats.flatSpirit / 100) * w.spirit;
-    const levelPts = Math.min(32, (32 * relevantLevels) / levelRef) * w.plusSkillLevels;
+    // Spirit above a sceptre's base 100 pays for more minions: judged against the increased
+    // Spirit a good sceptre rolls at this level, up to 1.5 times that.
+    const spiritBonusRef = interpolate(level, SPIRIT_BONUS_REF);
+    const spiritPts =
+      stats.flatSpirit > 0
+        ? (12 + Math.min(18, (12 * Math.max(0, stats.flatSpirit - 100)) / spiritBonusRef)) * w.spirit
+        : 0;
+    const levelPts = Math.min(32, (28 * relevantLevels) / levelRef) * w.plusSkillLevels;
     const minionRef = 40 + level * 0.9;
     const dmgPts = Math.min(24, (24 * stats.minionDamagePct) / minionRef) * w.minionDamage;
     const extraPts = Math.min(8, stats.minionSpeedPct * 0.4 + stats.minionLifePct * 0.2);
@@ -378,13 +406,14 @@ function scoreCasterWeapon(ctx: ScorerContext): ScorerResult {
   } else {
     // Weights are normalised so the playstyle's strongest caster stat counts in full.
     const norm = Math.max(w.spellDamage, w.plusSkillLevels, w.castSpeed, 0.01);
-    // Typical good increased spell damage at this level (one strong prefix early, two later).
-    const dmgRef = isStaff ? 40 + level * 1.7 : 25 + level * 1.1;
-    const incDmg = stats.spellDamagePct + stats.elementalDamagePct * 0.75;
+    // Typical increased spell damage of a good weapon at this level: about one prefix of the best
+    // tier for the level. Staves roll about twice a wand's values.
+    const dmgRef = (isStaff ? 2 : 1) * (25 + level * 1.2);
+    const incDmg = stats.spellDamagePct + typedSpellDamagePct(stats, profile) * 0.75;
     // 1.0 "more" prefix values are not final: provisional reference, kept separate from increased.
     const moreRef = (isStaff ? 20 : 12) + level * 0.25;
     const dmgPts =
-      Math.min(40, (34 * incDmg) / dmgRef + (34 * stats.moreSpellDamagePct) / moreRef) * (w.spellDamage / norm);
+      Math.min(46, (34 * incDmg) / dmgRef + (34 * stats.moreSpellDamagePct) / moreRef) * (w.spellDamage / norm);
     // Staves roll the most skill levels (1.0: up to +4 to all spells, +5 to one spell tag, as prefixes),
     // so their cap leaves room for a +5 roll to score above a +4 at every level.
     const levelPts = Math.min(isStaff ? 48 : 32, (24 * relevantLevels) / levelRef) * (w.plusSkillLevels / norm);
@@ -593,7 +622,7 @@ function scoreDefensive(
   // one-hand caster reference (a smaller budget than a wand's), with the caster weights normalised.
   const isFocus = ['foci', 'focuses'].includes(normalizeClass(item.itemClass));
   const casterNorm = isFocus ? Math.max(w.spellDamage, w.castSpeed, w.plusSkillLevels, 0.01) : 1;
-  const incSpellDmg = stats.spellDamagePct + stats.elementalDamagePct * (isFocus ? 0.75 : 0);
+  const incSpellDmg = stats.spellDamagePct + (isFocus ? typedSpellDamagePct(stats, profile) * 0.75 : 0);
   const spellDmgScore = isFocus
     ? Math.min(30, (26 * incSpellDmg) / (25 + level * 1.1)) * (w.spellDamage / casterNorm)
     : Math.min(18, stats.spellDamagePct * 0.25 * w.spellDamage + stats.elementalDamagePct * 0.25 * Math.max(w.spellDamage, w.eDps * 0.5));
@@ -934,15 +963,13 @@ export function evaluateItem(
 
   let result: ScorerResult;
   let noSpeedBoots = false;
-  // Only attack weapons are judged above level 80; report the level the item was scored at.
+  // Only weapons are judged above level 80; report the level the item was scored at.
   let scoredLevel = level;
   const isThrowOnlyTrap = normalizeClass(item.itemClass) === 'traps' && stats.totalDps === 0;
   if (isThrowOnlyTrap) {
     result = scoreTrap(ctx);
-  } else if (item.isWeapon && item.isCasterWeapon) {
-    result = scoreCasterWeapon(ctx);
   } else if (item.isWeapon) {
-    result = scoreAttackWeapon(ctx);
+    result = item.isCasterWeapon ? scoreCasterWeapon(ctx) : scoreAttackWeapon(ctx);
     scoredLevel = weaponLevel;
   } else {
     const defensive = scoreDefensive(ctx, ascMod, isCasterProfile);

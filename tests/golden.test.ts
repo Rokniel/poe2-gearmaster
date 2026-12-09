@@ -43,6 +43,8 @@ const CASES: GoldenCase[] = [
   { file: 'weapon_spear_rare_act4', profile: 'playstyle_ele_melee', level: 33, itemClass: 'Spears', slot: 'weapon', grade: 'C' },
   { file: 'weapon_one_hand_sword_rare_act4', profile: 'playstyle_crit_skirmisher', level: 36, itemClass: 'One Hand Swords', slot: 'weapon', grade: 'D' },
   { file: 'weapon_crossbow_rare_act4', profile: 'playstyle_phys_poison_ranged', level: 38, itemClass: 'Crossbows', slot: 'weapon', twoHanded: true, grade: 'C' },
+  // Chaos damage on a chaos caster's wand counts like elemental damage on an elemental one.
+  { file: 'weapon_wand_chaos_rare_act4', profile: 'playstyle_chaos_dot', level: 40, itemClass: 'Wands', slot: 'weapon', grade: 'A' },
   { file: 'weapon_flail_rare_act5', profile: 'playstyle_ele_melee', level: 43, itemClass: 'Flails', slot: 'weapon', grade: 'D' },
   { file: 'weapon_bow_rare_act5', profile: 'playstyle_ele_bow', level: 46, itemClass: 'Bows', slot: 'weapon', twoHanded: true, grade: 'B' },
   { file: 'weapon_wand_rare_act6', profile: 'playstyle_ele_caster', level: 54, itemClass: 'Wands', slot: 'weapon', grade: 'A' },
@@ -54,6 +56,9 @@ const CASES: GoldenCase[] = [
   { file: 'weapon_two_hand_mace_rare_endgame_weak', profile: 'playstyle_phys_melee', level: 90, itemClass: 'Two Hand Maces', slot: 'weapon', twoHanded: true, grade: 'D' },
   { file: 'weapon_quarterstaff_rare_endgame', profile: 'playstyle_ele_melee', level: 90, itemClass: 'Quarterstaves', slot: 'weapon', twoHanded: true, grade: 'A' },
   { file: 'weapon_bow_rare_endgame_mirror', profile: 'playstyle_ele_bow', level: 90, itemClass: 'Bows', slot: 'weapon', twoHanded: true, grade: 'S' },
+  { file: 'weapon_wand_rare_endgame_mirror', profile: 'playstyle_ele_caster', level: 90, itemClass: 'Wands', slot: 'weapon', grade: 'S' },
+  { file: 'weapon_wand_rare_endgame_weak', profile: 'playstyle_ele_caster', level: 90, itemClass: 'Wands', slot: 'weapon', grade: 'D' },
+  { file: 'weapon_sceptre_rare_endgame', profile: 'playstyle_minion_army', level: 90, itemClass: 'Sceptres', slot: 'weapon', grade: 'S' },
   // Offhands
   { file: 'offhand_buckler_magic_act2', profile: 'playstyle_crit_skirmisher', level: 13, itemClass: 'Bucklers', slot: 'offhand', grade: 'C' },
   { file: 'offhand_quiver_magic_act2', profile: 'playstyle_ele_bow', level: 15, itemClass: 'Quivers', slot: 'offhand', grade: 'C' },
@@ -114,6 +119,9 @@ describe('Golden pastes', () => {
     const weakMace = [80, 85, 90].map((l) => at('weapon_two_hand_mace_rare_endgame_weak', 'playstyle_phys_melee', l));
     expect(weakMace[0]).toBeGreaterThan(weakMace[1]);
     expect(weakMace[1]).toBeGreaterThan(weakMace[2]);
+    const weakWand = [80, 85, 90].map((l) => at('weapon_wand_rare_endgame_weak', 'playstyle_ele_caster', l));
+    expect(weakWand[0]).toBeGreaterThan(weakWand[1]);
+    expect(weakWand[1]).toBeGreaterThan(weakWand[2]);
     expect(at('armour_body_es_rare_maps', 'playstyle_ele_caster', 90)).toBe(at('armour_body_es_rare_maps', 'playstyle_ele_caster', 80));
   });
 
