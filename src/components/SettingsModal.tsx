@@ -138,7 +138,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
           <section className="rounded-lg border border-stone-800 bg-stone-900/50 p-3">
             <div className="flex items-center justify-between mb-2">
               <span className="text-[11px] font-semibold uppercase tracking-wider text-stone-400">
-                In-Game Hotkeys (Passive &amp; ToS-Safe)
+                In-Game Hotkeys
               </span>
               <span className="inline-flex items-center gap-1 text-[10px] text-emerald-400">
                 <ShieldCheck className="w-3.5 h-3.5" />
@@ -186,9 +186,9 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
               )}
             </div>
             <p className="text-[11px] text-stone-400 leading-snug">
-              Passively reads PoE 2&apos;s local <code className="text-stone-200">Client.txt</code>{' '}
-              log to track your current act, zone, and area level (100% ToS-safe). Leave blank for
-              auto-detection across Steam, Standalone, and Epic.
+              Reads PoE 2&apos;s local <code className="text-stone-200">Client.txt</code> log to
+              track your current act, zone, and area level. Leave blank for auto-detection across
+              Steam, Standalone, and Epic.
             </p>
             {gameContext.logPath && (
               <div className="text-[10px] font-mono text-stone-400 truncate">
