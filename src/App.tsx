@@ -419,6 +419,12 @@ export default function App() {
         return;
       }
 
+      const displacedOffhand = getDisplacedOffhand(
+        parsed,
+        target,
+        equippedBySlot,
+        activeCharacter.ascendancy
+      );
       updateActiveCharacter((c) => ({
         ...c,
         equipped: applyEquippedItem(c.equipped, target, parsed, c.ascendancy),
@@ -433,16 +439,14 @@ export default function App() {
         setScanTargetSlot(null);
       }
 
-      const twoHandNote =
-        (target === 'weapon1' || target === 'weapon2') && parsed.isTwoHanded
-          ? ' (2H — offhand cleared)'
-          : '';
+      const twoHandNote = displacedOffhand ? ' (2H — offhand cleared)' : '';
       showToast(`Pinned "${parsed.name}" → ${getSlotShortLabel(target)}${twoHandNote}`);
     },
     [
       scanWeaponSet,
       activeWeaponSet,
       equippedBySlot,
+      activeCharacter.ascendancy,
       scannedSession,
       updateActiveCharacter,
       showToast,
