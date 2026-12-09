@@ -144,9 +144,6 @@ export const ProfileEditorModal: React.FC<ProfileEditorModalProps> = ({
     makeDraftFrom(activeProfile, !activeProfile.isCustom, currentClass, currentAscendancy)
   );
   const [editingAscendancy, setEditingAscendancy] = useState(false);
-  const [manualPreviewAsc, setManualPreviewAsc] = useState<string>(
-    activeProfile.suggestedAscendancy || currentAscendancy || ''
-  );
   const [exportedCode, setExportedCode] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
 
@@ -157,8 +154,7 @@ export const ProfileEditorModal: React.FC<ProfileEditorModalProps> = ({
 
   const isEditingExistingCustom = customProfiles.some((p) => p.id === draft.id);
   const ascendancies = getAscendanciesForClass(draft.suggestedClass ?? 'Any');
-  const previewAscendancy =
-    draft.suggestedAscendancy?.trim() || manualPreviewAsc.trim() || currentAscendancy?.trim() || '';
+  const previewAscendancy = draft.suggestedAscendancy?.trim() || '';
   const hasCustomOverride = Boolean(previewAscendancy && ascendancyOverrides[previewAscendancy]);
   const activeAscOverride: AscendancyOverride = useMemo(() => {
     if (!previewAscendancy) return { weightDeltas: [] };
@@ -201,6 +197,7 @@ export const ProfileEditorModal: React.FC<ProfileEditorModalProps> = ({
   const handleSelectProfile = (p: BuildProfile) => {
     setSelectedId(p.id);
     setDraft(makeDraftFrom(p, !p.isCustom, currentClass, currentAscendancy));
+    setEditingAscendancy(false);
     setExportedCode(null);
     setCopied(false);
   };
@@ -427,17 +424,18 @@ export const ProfileEditorModal: React.FC<ProfileEditorModalProps> = ({
               </div>
               <div>
                 <label className="block text-[10px] uppercase tracking-wider text-stone-400 mb-1">
-                  Optional Suggested Class (for Export)
+                  Class (Optional)
                 </label>
                 <select
                   value={draft.suggestedClass ?? 'Any'}
-                  onChange={(e) =>
+                  onChange={(e) => {
+                    setEditingAscendancy(false);
                     setDraft({
                       ...draft,
                       suggestedClass: e.target.value as PoE2Class,
                       suggestedAscendancy: '',
-                    })
-                  }
+                    });
+                  }}
                   className="w-full rounded border border-stone-700 bg-stone-900 px-2.5 py-1.5 text-xs text-stone-100"
                 >
                   {POE2_CLASSES.map((c) => (
@@ -449,20 +447,23 @@ export const ProfileEditorModal: React.FC<ProfileEditorModalProps> = ({
               </div>
               <div>
                 <label className="block text-[10px] uppercase tracking-wider text-stone-400 mb-1">
-                  Optional Suggested Ascendancy
+                  Ascendancy (Optional)
                 </label>
                 <select
                   value={draft.suggestedAscendancy ?? ''}
                   disabled={ascendancies.length === 0}
-                  onChange={(e) =>
-                    setDraft({ ...draft, suggestedAscendancy: e.target.value })
-                  }
+                  onChange={(e) => {
+                    const nextAsc = e.target.value;
+                    if (!nextAsc) setEditingAscendancy(false);
+                    setDraft({ ...draft, suggestedAscendancy: nextAsc });
+                  }}
                   className="w-full rounded border border-stone-700 bg-stone-900 px-2.5 py-1.5 text-xs text-stone-100 disabled:opacity-40"
                 >
                   <option value="">None / Pre-Ascendancy</option>
                   {ascendancies.map((a) => (
                     <option key={a} value={a}>
                       {a}
+                      {ascendancyOverrides[a] ? ' ★' : ''}
                     </option>
                   ))}
                 </select>
@@ -543,47 +544,26 @@ export const ProfileEditorModal: React.FC<ProfileEditorModalProps> = ({
               </div>
             </div>
 
-            {/* Ascendancy Modifier Layer Transparency & Sparse Editor */}
-            <div className="rounded-lg border border-stone-800 bg-stone-900/60 p-3 space-y-2.5 text-xs">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <div className="flex flex-wrap items-center gap-1.5">
-                  <Sparkles className="w-3.5 h-3.5 text-amber-400" />
-                  <span className="text-[11px] font-semibold uppercase tracking-wider text-stone-300">
-                    Ascendancy Modifier Layer
-                  </span>
-                  <select
-                    value={previewAscendancy}
-                    onChange={(e) => {
-                      const val = e.target.value;
-                      setManualPreviewAsc(val);
-                      if (draft.suggestedAscendancy) {
-                        setDraft({ ...draft, suggestedAscendancy: val });
-                      }
-                    }}
-                    title="Pick any Ascendancy to preview or customize its global modifiers"
-                    className="rounded border border-stone-700 bg-stone-950 px-1.5 py-0.5 text-[11px] font-medium text-amber-200 focus:outline-none"
-                  >
-                    <option value="">Select Ascendancy...</option>
-                    {POE2_CLASSES.filter((c) => c.ascendancies.length > 0).map((c) => (
-                      <optgroup key={c.id} label={c.label}>
-                        {c.ascendancies.map((a) => (
-                          <option key={a} value={a}>
-                            {a}
-                            {ascendancyOverrides[a] ? ' ★' : ''}
-                          </option>
-                        ))}
-                      </optgroup>
-                    ))}
-                  </select>
-                  {hasCustomOverride && (
-                    <span className="rounded bg-emerald-500/15 border border-emerald-400/35 px-1.5 py-0.5 text-[10px] font-medium text-emerald-300">
-                      Customized
+            {/* Ascendancy Modifier Layer (only shown when an Ascendancy is selected above) */}
+            {previewAscendancy && (
+              <div className="rounded-lg border border-stone-800 bg-stone-900/60 p-3 space-y-2.5 text-xs">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <Sparkles className="w-3.5 h-3.5 text-amber-400" />
+                    <span className="text-[11px] font-semibold uppercase tracking-wider text-stone-300">
+                      Ascendancy Modifiers
                     </span>
-                  )}
-                </div>
+                    <span className="rounded bg-amber-500/15 border border-amber-400/35 px-1.5 py-0.5 text-[10px] font-semibold text-amber-200">
+                      {previewAscendancy}
+                    </span>
+                    {hasCustomOverride && (
+                      <span className="rounded bg-emerald-500/15 border border-emerald-400/35 px-1.5 py-0.5 text-[10px] font-medium text-emerald-300">
+                        Customized
+                      </span>
+                    )}
+                  </div>
 
-                <div className="flex items-center gap-2">
-                  {previewAscendancy && (
+                  <div className="flex items-center gap-2">
                     <button
                       type="button"
                       onClick={() => setEditingAscendancy((v) => !v)}
@@ -596,311 +576,311 @@ export const ProfileEditorModal: React.FC<ProfileEditorModalProps> = ({
                       <Pencil className="w-3 h-3" />
                       {editingAscendancy ? 'Done' : 'Customize'}
                     </button>
-                  )}
-                  {hasCustomOverride && previewAscendancy && (
-                    <button
-                      type="button"
-                      onClick={() => onResetAscendancyOverride(previewAscendancy)}
-                      title="Reset this Ascendancy back to built-in defaults"
-                      className="inline-flex items-center gap-1 rounded border border-stone-800 bg-stone-950 hover:border-stone-700 px-1.5 py-0.5 text-[10px] text-stone-400 hover:text-rose-300 transition"
-                    >
-                      <RotateCcw className="w-3 h-3" />
-                      Reset
-                    </button>
-                  )}
-                </div>
-              </div>
-
-              <label className="inline-flex items-center gap-1.5 text-[11px] text-stone-300 cursor-pointer">
-                <input
-                  type="checkbox"
-                  checked={!draft.disableAscendancyModifiers}
-                  onChange={(e) =>
-                    setDraft({ ...draft, disableAscendancyModifiers: !e.target.checked })
-                  }
-                  className="accent-amber-500"
-                />
-                Apply automatic Ascendancy nudges on top of this Playstyle
-              </label>
-
-              {/* Collapsed summary view */}
-              {!editingAscendancy && (
-                <>
-                  {rawAscMod &&
-                  (rawAscMod.weightDeltas.length > 0 || rawAscMod.specialMechanics.length > 0) ? (
-                    <div className="space-y-1.5">
-                      <p className="text-[11px] text-stone-400">{rawAscMod.summary}</p>
-                      <div className="flex flex-wrap gap-1">
-                        {rawAscMod.weightDeltas.map((wd) => (
-                          <span
-                            key={wd.key}
-                            className={`rounded border px-1.5 py-0.5 text-[10px] font-medium ${
-                              draft.disableAscendancyModifiers
-                                ? 'border-stone-800 bg-stone-950 text-stone-500 line-through'
-                                : wd.delta < 0
-                                  ? 'border-rose-500/35 bg-rose-500/12 text-rose-200'
-                                  : 'border-emerald-500/35 bg-emerald-500/12 text-emerald-200'
-                            }`}
-                          >
-                            {wd.label}
-                          </span>
-                        ))}
-                      </div>
-                      {rawAscMod.specialMechanics.map((mech, idx) => (
-                        <div
-                          key={idx}
-                          className={`text-[10px] ${
-                            draft.disableAscendancyModifiers
-                              ? 'text-stone-500 line-through'
-                              : 'text-amber-200/90'
-                          }`}
-                        >
-                          • {mech}
-                        </div>
-                      ))}
-                      {!draft.disableAscendancyModifiers && (
-                        <button
-                          type="button"
-                          onClick={handleBakeAscendancyIntoSliders}
-                          className="rounded border border-stone-700 bg-stone-800 hover:bg-stone-700 px-2 py-1 text-[10px] font-medium text-stone-200 transition"
-                        >
-                          Bake nudges into sliders &amp; switch to manual weights
-                        </button>
-                      )}
-                    </div>
-                  ) : (
-                    <p className="text-[11px] text-stone-400">
-                      {previewAscendancy
-                        ? `${previewAscendancy} has no active nudges yet — click Customize above to add your own global modifiers for ${previewAscendancy}.`
-                        : 'Select any Ascendancy above to preview or customize its global stat nudges and special gear mechanics.'}
-                    </p>
-                  )}
-                </>
-              )}
-
-              {/* Expanded Sparse Nudge Editor */}
-              {editingAscendancy && previewAscendancy && (
-                <div className="rounded-md border border-stone-800 bg-stone-950/90 p-2.5 space-y-3">
-                  <div className="space-y-1.5">
-                    <div className="flex items-center justify-between">
-                      <span className="text-[10px] font-semibold uppercase tracking-wider text-stone-400">
-                        Global Stat Nudges for {previewAscendancy} (-50% to +50%)
-                      </span>
+                    {hasCustomOverride && (
                       <button
                         type="button"
-                        disabled={activeAscOverride.weightDeltas.length >= ALL_STAT_KEYS.length}
-                        onClick={handleAddStatNudge}
-                        className="inline-flex items-center gap-1 rounded border border-emerald-500/40 bg-emerald-500/15 hover:bg-emerald-500/25 disabled:opacity-40 px-2 py-0.5 text-[10px] font-semibold text-emerald-200 transition"
+                        onClick={() => onResetAscendancyOverride(previewAscendancy)}
+                        title="Reset this Ascendancy back to built-in defaults"
+                        className="inline-flex items-center gap-1 rounded border border-stone-800 bg-stone-950 hover:border-stone-700 px-1.5 py-0.5 text-[10px] text-stone-400 hover:text-rose-300 transition"
                       >
-                        <Plus className="w-3 h-3" />
-                        Add Stat Nudge
+                        <RotateCcw className="w-3 h-3" />
+                        Reset
                       </button>
-                    </div>
+                    )}
+                  </div>
+                </div>
 
-                    {activeAscOverride.weightDeltas.length === 0 ? (
-                      <div className="text-[11px] text-stone-500 italic py-1">
-                        No stat nudges yet — click &quot;Add Stat Nudge&quot; to boost or reduce specific stats for {previewAscendancy}.
+                <label className="inline-flex items-center gap-1.5 text-[11px] text-stone-300 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={!draft.disableAscendancyModifiers}
+                    onChange={(e) =>
+                      setDraft({ ...draft, disableAscendancyModifiers: !e.target.checked })
+                    }
+                    className="accent-amber-500"
+                  />
+                  Apply automatic Ascendancy nudges on top of this Playstyle
+                </label>
+
+                {/* Collapsed summary view */}
+                {!editingAscendancy && (
+                  <>
+                    {rawAscMod &&
+                    (rawAscMod.weightDeltas.length > 0 || rawAscMod.specialMechanics.length > 0) ? (
+                      <div className="space-y-1.5">
+                        <p className="text-[11px] text-stone-400">{rawAscMod.summary}</p>
+                        <div className="flex flex-wrap gap-1">
+                          {rawAscMod.weightDeltas.map((wd) => (
+                            <span
+                              key={wd.key}
+                              className={`rounded border px-1.5 py-0.5 text-[10px] font-medium ${
+                                draft.disableAscendancyModifiers
+                                  ? 'border-stone-800 bg-stone-950 text-stone-500 line-through'
+                                  : wd.delta < 0
+                                    ? 'border-rose-500/35 bg-rose-500/12 text-rose-200'
+                                    : 'border-emerald-500/35 bg-emerald-500/12 text-emerald-200'
+                              }`}
+                            >
+                              {wd.label}
+                            </span>
+                          ))}
+                        </div>
+                        {rawAscMod.specialMechanics.map((mech, idx) => (
+                          <div
+                            key={idx}
+                            className={`text-[10px] ${
+                              draft.disableAscendancyModifiers
+                                ? 'text-stone-500 line-through'
+                                : 'text-amber-200/90'
+                            }`}
+                          >
+                            • {mech}
+                          </div>
+                        ))}
+                        {!draft.disableAscendancyModifiers && (
+                          <button
+                            type="button"
+                            onClick={handleBakeAscendancyIntoSliders}
+                            className="rounded border border-stone-700 bg-stone-800 hover:bg-stone-700 px-2 py-1 text-[10px] font-medium text-stone-200 transition"
+                          >
+                            Bake nudges into sliders &amp; switch to manual weights
+                          </button>
+                        )}
                       </div>
                     ) : (
-                      <div className="space-y-1.5">
-                        {activeAscOverride.weightDeltas.map((nudge, idx) => {
-                          const usedOther = new Set(
-                            activeAscOverride.weightDeltas
-                              .filter((_, i) => i !== idx)
-                              .map((d) => d.key)
-                          );
-                          const pct = Math.round(nudge.delta * 100);
-                          return (
-                            <div
-                              key={`${nudge.key}-${idx}`}
-                              className="flex items-center gap-2 rounded border border-stone-800 bg-stone-900/70 px-2 py-1"
-                            >
-                              <select
-                                value={nudge.key}
-                                onChange={(e) => {
-                                  const nextKey = e.target.value as keyof StatWeights;
-                                  const nextDeltas = activeAscOverride.weightDeltas.map((d, i) =>
-                                    i === idx ? { ...d, key: nextKey } : d
-                                  );
-                                  updateCurrentAscOverride({
-                                    ...activeAscOverride,
-                                    weightDeltas: nextDeltas,
-                                  });
-                                }}
-                                className="w-36 rounded border border-stone-700 bg-stone-950 px-1.5 py-0.5 text-[11px] text-stone-200"
+                      <p className="text-[11px] text-stone-400">
+                        {previewAscendancy} has no active nudges yet — click Customize above to add
+                        your own global modifiers for {previewAscendancy}.
+                      </p>
+                    )}
+                  </>
+                )}
+
+                {/* Expanded Sparse Nudge Editor */}
+                {editingAscendancy && (
+                  <div className="rounded-md border border-stone-800 bg-stone-950/90 p-2.5 space-y-3">
+                    <div className="space-y-1.5">
+                      <div className="flex items-center justify-between">
+                        <span className="text-[10px] font-semibold uppercase tracking-wider text-stone-400">
+                          Global Stat Nudges for {previewAscendancy} (-50% to +50%)
+                        </span>
+                        <button
+                          type="button"
+                          disabled={activeAscOverride.weightDeltas.length >= ALL_STAT_KEYS.length}
+                          onClick={handleAddStatNudge}
+                          className="inline-flex items-center gap-1 rounded border border-emerald-500/40 bg-emerald-500/15 hover:bg-emerald-500/25 disabled:opacity-40 px-2 py-0.5 text-[10px] font-semibold text-emerald-200 transition"
+                        >
+                          <Plus className="w-3 h-3" />
+                          Add Stat Nudge
+                        </button>
+                      </div>
+
+                      {activeAscOverride.weightDeltas.length === 0 ? (
+                        <div className="text-[11px] text-stone-500 italic py-1">
+                          No stat nudges yet — click &quot;Add Stat Nudge&quot; to boost or reduce
+                          specific stats for {previewAscendancy}.
+                        </div>
+                      ) : (
+                        <div className="space-y-1.5">
+                          {activeAscOverride.weightDeltas.map((nudge, idx) => {
+                            const usedOther = new Set(
+                              activeAscOverride.weightDeltas
+                                .filter((_, i) => i !== idx)
+                                .map((d) => d.key)
+                            );
+                            const pct = Math.round(nudge.delta * 100);
+                            return (
+                              <div
+                                key={`${nudge.key}-${idx}`}
+                                className="flex items-center gap-2 rounded border border-stone-800 bg-stone-900/70 px-2 py-1"
                               >
-                                {ALL_STAT_KEYS.filter((k) => k === nudge.key || !usedOther.has(k)).map(
-                                  (k) => (
+                                <select
+                                  value={nudge.key}
+                                  onChange={(e) => {
+                                    const nextKey = e.target.value as keyof StatWeights;
+                                    const nextDeltas = activeAscOverride.weightDeltas.map((d, i) =>
+                                      i === idx ? { ...d, key: nextKey } : d
+                                    );
+                                    updateCurrentAscOverride({
+                                      ...activeAscOverride,
+                                      weightDeltas: nextDeltas,
+                                    });
+                                  }}
+                                  className="w-36 rounded border border-stone-700 bg-stone-950 px-1.5 py-0.5 text-[11px] text-stone-200"
+                                >
+                                  {ALL_STAT_KEYS.filter(
+                                    (k) => k === nudge.key || !usedOther.has(k)
+                                  ).map((k) => (
                                     <option key={k} value={k}>
                                       {STAT_WEIGHT_LABELS[k]}
                                     </option>
-                                  )
-                                )}
-                              </select>
-                              <input
-                                type="range"
-                                min={-0.5}
-                                max={0.5}
-                                step={0.05}
-                                value={nudge.delta}
-                                onChange={(e) => {
-                                  const val = parseFloat(e.target.value);
-                                  const nextDeltas = activeAscOverride.weightDeltas.map((d, i) =>
-                                    i === idx ? { ...d, delta: val } : d
-                                  );
-                                  updateCurrentAscOverride({
-                                    ...activeAscOverride,
-                                    weightDeltas: nextDeltas,
-                                  });
-                                }}
-                                className="flex-1 accent-amber-500 h-1.5"
-                              />
-                              <span
-                                className={`w-11 text-right font-mono text-[11px] font-semibold ${
-                                  pct > 0
-                                    ? 'text-emerald-300'
-                                    : pct < 0
-                                      ? 'text-rose-300'
-                                      : 'text-stone-400'
-                                }`}
-                              >
-                                {pct > 0 ? `+${pct}%` : `${pct}%`}
-                              </span>
-                              <button
-                                type="button"
-                                onClick={() => {
-                                  const nextDeltas = activeAscOverride.weightDeltas.filter(
-                                    (_, i) => i !== idx
-                                  );
-                                  updateCurrentAscOverride({
-                                    ...activeAscOverride,
-                                    weightDeltas: nextDeltas,
-                                  });
-                                }}
-                                title="Remove nudge"
-                                className="p-0.5 text-stone-500 hover:text-rose-400"
-                              >
-                                <X className="w-3.5 h-3.5" />
-                              </button>
-                            </div>
-                          );
-                        })}
-                      </div>
-                    )}
-                  </div>
+                                  ))}
+                                </select>
+                                <input
+                                  type="range"
+                                  min={-0.5}
+                                  max={0.5}
+                                  step={0.05}
+                                  value={nudge.delta}
+                                  onChange={(e) => {
+                                    const val = parseFloat(e.target.value);
+                                    const nextDeltas = activeAscOverride.weightDeltas.map((d, i) =>
+                                      i === idx ? { ...d, delta: val } : d
+                                    );
+                                    updateCurrentAscOverride({
+                                      ...activeAscOverride,
+                                      weightDeltas: nextDeltas,
+                                    });
+                                  }}
+                                  className="flex-1 accent-amber-500 h-1.5"
+                                />
+                                <span
+                                  className={`w-11 text-right font-mono text-[11px] font-semibold ${
+                                    pct > 0
+                                      ? 'text-emerald-300'
+                                      : pct < 0
+                                        ? 'text-rose-300'
+                                        : 'text-stone-400'
+                                  }`}
+                                >
+                                  {pct > 0 ? `+${pct}%` : `${pct}%`}
+                                </span>
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    const nextDeltas = activeAscOverride.weightDeltas.filter(
+                                      (_, i) => i !== idx
+                                    );
+                                    updateCurrentAscOverride({
+                                      ...activeAscOverride,
+                                      weightDeltas: nextDeltas,
+                                    });
+                                  }}
+                                  title="Remove nudge"
+                                  className="p-0.5 text-stone-500 hover:text-rose-400"
+                                >
+                                  <X className="w-3.5 h-3.5" />
+                                </button>
+                              </div>
+                            );
+                          })}
+                        </div>
+                      )}
+                    </div>
 
-                  {/* Special Mechanics Checkboxes */}
-                  <div className="space-y-1.5 pt-1 border-t border-stone-800/80">
-                    <div className="text-[10px] font-semibold uppercase tracking-wider text-stone-400">
-                      Special Mechanics (Optional)
-                    </div>
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5 text-[11px] text-stone-300">
-                      <label className="inline-flex items-center gap-1.5 cursor-pointer">
-                        <input
-                          type="checkbox"
-                          checked={Boolean(
-                            activeAscOverride.fireResMultiplier &&
-                              activeAscOverride.fireResMultiplier > 1
-                          )}
-                          onChange={(e) =>
-                            updateCurrentAscOverride({
-                              ...activeAscOverride,
-                              fireResMultiplier: e.target.checked ? 1.75 : undefined,
-                            })
-                          }
-                          className="accent-amber-500"
-                        />
-                        Fire Res 1.75× (Coal Stoker)
-                      </label>
-                      <label className="inline-flex items-center gap-1.5 cursor-pointer">
-                        <input
-                          type="checkbox"
-                          checked={Boolean(activeAscOverride.bodyEsAsLife)}
-                          onChange={(e) =>
-                            updateCurrentAscOverride({
-                              ...activeAscOverride,
-                              bodyEsAsLife: e.target.checked || undefined,
-                            })
-                          }
-                          className="accent-amber-500"
-                        />
-                        Body ES → Life (Crimson Power)
-                      </label>
-                      <label className="inline-flex items-center gap-1.5 cursor-pointer">
-                        <input
-                          type="checkbox"
-                          checked={Boolean(activeAscOverride.highlightNormalBody)}
-                          onChange={(e) =>
-                            updateCurrentAscOverride({
-                              ...activeAscOverride,
-                              highlightNormalBody: e.target.checked || undefined,
-                            })
-                          }
-                          className="accent-amber-500"
-                        />
-                        Normal Body Base (Masterwork)
-                      </label>
-                      <label className="inline-flex items-center gap-1.5 cursor-pointer">
-                        <input
-                          type="checkbox"
-                          checked={Boolean(activeAscOverride.highlightChaosRes)}
-                          onChange={(e) =>
-                            updateCurrentAscOverride({
-                              ...activeAscOverride,
-                              highlightChaosRes: e.target.checked || undefined,
-                            })
-                          }
-                          className="accent-amber-500"
-                        />
-                        Highlight Chaos Resistance
-                      </label>
-                      <label className="inline-flex items-center gap-1.5 cursor-pointer">
-                        <input
-                          type="checkbox"
-                          checked={Boolean(activeAscOverride.highlightMana)}
-                          onChange={(e) =>
-                            updateCurrentAscOverride({
-                              ...activeAscOverride,
-                              highlightMana: e.target.checked || undefined,
-                            })
-                          }
-                          className="accent-amber-500"
-                        />
-                        Highlight Mana / Mana Regen
-                      </label>
-                      <label className="inline-flex items-center gap-1.5 cursor-pointer">
-                        <input
-                          type="checkbox"
-                          checked={Boolean(activeAscOverride.highlightAttributes)}
-                          onChange={(e) =>
-                            updateCurrentAscOverride({
-                              ...activeAscOverride,
-                              highlightAttributes: e.target.checked || undefined,
-                            })
-                          }
-                          className="accent-amber-500"
-                        />
-                        Highlight High Attributes
-                      </label>
-                      <label className="inline-flex items-center gap-1.5 cursor-pointer">
-                        <input
-                          type="checkbox"
-                          checked={Boolean(activeAscOverride.highlightSpirit)}
-                          onChange={(e) =>
-                            updateCurrentAscOverride({
-                              ...activeAscOverride,
-                              highlightSpirit: e.target.checked || undefined,
-                            })
-                          }
-                          className="accent-amber-500"
-                        />
-                        Highlight Spirit
-                      </label>
+                    {/* Special Mechanics Checkboxes */}
+                    <div className="space-y-1.5 pt-1 border-t border-stone-800/80">
+                      <div className="text-[10px] font-semibold uppercase tracking-wider text-stone-400">
+                        Special Mechanics (Optional)
+                      </div>
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5 text-[11px] text-stone-300">
+                        <label className="inline-flex items-center gap-1.5 cursor-pointer">
+                          <input
+                            type="checkbox"
+                            checked={Boolean(
+                              activeAscOverride.fireResMultiplier &&
+                                activeAscOverride.fireResMultiplier > 1
+                            )}
+                            onChange={(e) =>
+                              updateCurrentAscOverride({
+                                ...activeAscOverride,
+                                fireResMultiplier: e.target.checked ? 1.75 : undefined,
+                              })
+                            }
+                            className="accent-amber-500"
+                          />
+                          Fire Res 1.75× (Coal Stoker)
+                        </label>
+                        <label className="inline-flex items-center gap-1.5 cursor-pointer">
+                          <input
+                            type="checkbox"
+                            checked={Boolean(activeAscOverride.bodyEsAsLife)}
+                            onChange={(e) =>
+                              updateCurrentAscOverride({
+                                ...activeAscOverride,
+                                bodyEsAsLife: e.target.checked || undefined,
+                              })
+                            }
+                            className="accent-amber-500"
+                          />
+                          Body ES → Life (Crimson Power)
+                        </label>
+                        <label className="inline-flex items-center gap-1.5 cursor-pointer">
+                          <input
+                            type="checkbox"
+                            checked={Boolean(activeAscOverride.highlightNormalBody)}
+                            onChange={(e) =>
+                              updateCurrentAscOverride({
+                                ...activeAscOverride,
+                                highlightNormalBody: e.target.checked || undefined,
+                              })
+                            }
+                            className="accent-amber-500"
+                          />
+                          Normal Body Base (Masterwork)
+                        </label>
+                        <label className="inline-flex items-center gap-1.5 cursor-pointer">
+                          <input
+                            type="checkbox"
+                            checked={Boolean(activeAscOverride.highlightChaosRes)}
+                            onChange={(e) =>
+                              updateCurrentAscOverride({
+                                ...activeAscOverride,
+                                highlightChaosRes: e.target.checked || undefined,
+                              })
+                            }
+                            className="accent-amber-500"
+                          />
+                          Highlight Chaos Resistance
+                        </label>
+                        <label className="inline-flex items-center gap-1.5 cursor-pointer">
+                          <input
+                            type="checkbox"
+                            checked={Boolean(activeAscOverride.highlightMana)}
+                            onChange={(e) =>
+                              updateCurrentAscOverride({
+                                ...activeAscOverride,
+                                highlightMana: e.target.checked || undefined,
+                              })
+                            }
+                            className="accent-amber-500"
+                          />
+                          Highlight Mana / Mana Regen
+                        </label>
+                        <label className="inline-flex items-center gap-1.5 cursor-pointer">
+                          <input
+                            type="checkbox"
+                            checked={Boolean(activeAscOverride.highlightAttributes)}
+                            onChange={(e) =>
+                              updateCurrentAscOverride({
+                                ...activeAscOverride,
+                                highlightAttributes: e.target.checked || undefined,
+                              })
+                            }
+                            className="accent-amber-500"
+                          />
+                          Highlight High Attributes
+                        </label>
+                        <label className="inline-flex items-center gap-1.5 cursor-pointer">
+                          <input
+                            type="checkbox"
+                            checked={Boolean(activeAscOverride.highlightSpirit)}
+                            onChange={(e) =>
+                              updateCurrentAscOverride({
+                                ...activeAscOverride,
+                                highlightSpirit: e.target.checked || undefined,
+                              })
+                            }
+                            className="accent-amber-500"
+                          />
+                          Highlight Spirit
+                        </label>
+                      </div>
                     </div>
                   </div>
-                </div>
-              )}
-            </div>
+                )}
+              </div>
+            )}
 
             {/* Stat Weight Sliders */}
             <div className="space-y-3">
