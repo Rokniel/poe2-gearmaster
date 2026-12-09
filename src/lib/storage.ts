@@ -110,6 +110,7 @@ function normalizeSettings(value: unknown): AppSettings {
     },
     activeProfileId: stringOr(raw.activeProfileId, defaults.activeProfileId),
     clientLogPath: stringOr(raw.clientLogPath, defaults.clientLogPath),
+    checkUpdatesOnStart: booleanOr(raw.checkUpdatesOnStart, defaults.checkUpdatesOnStart),
   };
 }
 

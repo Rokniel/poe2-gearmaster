@@ -92,6 +92,7 @@ interface CompanionViewProps {
   onOpenProfileImport: () => void;
   onSwitchToOverlay: () => void;
   onOpenSettings: () => void;
+  updateAvailable?: boolean;
 }
 
 export const CompanionView: React.FC<CompanionViewProps> = ({
@@ -146,6 +147,7 @@ export const CompanionView: React.FC<CompanionViewProps> = ({
   onOpenProfileImport,
   onSwitchToOverlay,
   onOpenSettings,
+  updateAvailable = false,
 }) => {
   const [pasteText, setPasteText] = useState('');
   const [creatingChar, setCreatingChar] = useState(false);
@@ -351,10 +353,16 @@ export const CompanionView: React.FC<CompanionViewProps> = ({
             <button
               type="button"
               onClick={onOpenSettings}
-              className="rounded-md border border-stone-700 bg-stone-800 hover:bg-stone-700 p-1.5 text-stone-300 transition shrink-0"
-              title="Settings"
+              className="relative rounded-md border border-stone-700 bg-stone-800 hover:bg-stone-700 p-1.5 text-stone-300 transition shrink-0"
+              title={updateAvailable ? 'Settings (Update available)' : 'Settings'}
             >
               <Settings2 className="w-4 h-4" />
+              {updateAvailable && (
+                <span
+                  aria-hidden="true"
+                  className="absolute -top-0.5 -right-0.5 h-2 w-2 rounded-full bg-amber-400"
+                />
+              )}
             </button>
           </div>
         </div>

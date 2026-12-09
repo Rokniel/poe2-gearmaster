@@ -10,7 +10,7 @@ Designed to answer the two hardest questions while leveling in PoE 2:
 
 ## Key Features
 
-- **Ultra-Lightweight Desktop Shell (Tauri v2):** Uses Windows' built-in Edge WebView2 instead of bundling Chromium (~5–10 MB installer, ~35–55 MB RAM).
+- **Ultra-Lightweight Desktop Shell (Tauri v2):** Uses Windows' built-in Edge WebView2 instead of bundling Chromium (~5–10 MB portable exe, ~35–55 MB RAM).
 - **Local, Instant Evaluation Engine:** Every item score, comparison, and crafting tip runs locally (<10ms) using transparent, deterministic math and rules — no accounts, API keys, or external servers required to evaluate gear.
 - **Toggleable Display Modes (`Alt+Shift+M`):**
   - **Single-Screen Overlay (Default):** Frameless, per-pixel transparent HUD card with live opacity control that floats cleanly over PoE 2 (*Windowed Fullscreen*). Press `Alt+G` to show or hide it during play, or `Esc` while GearMaster has focus.
@@ -27,21 +27,24 @@ Designed to answer the two hardest questions while leveling in PoE 2:
 
 ### Privacy & Network Use
 
-GearMaster makes no network requests of its own: no telemetry, accounts or update checks. Item text and your profiles stay on your machine. Two things can go online:
+GearMaster makes no network requests unless you ask: no telemetry, accounts, or background check-ins. Item text and your profiles stay on your machine. Two opt-in actions go online:
 
-- The **Wiki** and **DB** lookup buttons on an evaluated item open your default browser at `poe2wiki.net` or `poe2db.tw`, with the item's name or base type in the address. They only run when you click them.
-- The Windows installer downloads Microsoft's WebView2 runtime if it isn't already installed (it ships with Windows 11).
+- **Update checks (opt-in):** clicking **Check for updates** in Settings — or enabling **Check for updates on start** (off by default) — contacts `github.com` to read `latest.json` from GitHub Releases. Choosing **Update and restart** downloads the signed `PoE2-GearMaster.exe` from GitHub Releases and verifies its signature before replacing the exe.
+- **Wiki and DB lookup buttons:** on an evaluated item, these open your default browser at `poe2wiki.net` or `poe2db.tw` with the item's name or base type in the address. They only run when you click them.
 
 ---
 
 ## Install
 
-Download the `.exe` installer from the [Releases](https://github.com/Rokniel/poe2-gearmaster/releases) page.
+Download the single portable `PoE2-GearMaster.exe` from the [Releases](https://github.com/Rokniel/poe2-gearmaster/releases) page and run it from any writable folder (for example, your Desktop, Documents, or a dedicated folder — avoid `Program Files` so in-app updates can replace the exe). No installer is needed.
 
-The installer is not code-signed yet, so Windows SmartScreen may warn that the publisher is unknown: choose **More info → Run anyway**. Each release installer is built by GitHub Actions from the tagged source and carries a build provenance attestation, which you can check with the [GitHub CLI](https://cli.github.com/):
+- **WebView2:** Windows' Edge WebView2 runtime is required; it ships with Windows 11 (and is already installed on most Windows 10 machines).
+- **Switching from the old installer:** you can uninstall the old installed version after switching to the portable exe. Your characters, equipped gear, custom profiles, and settings stay in `%LOCALAPPDATA%\com.poe2gearmaster.app` and carry over automatically.
+
+The executable is not code-signed yet, so Windows SmartScreen may warn that the publisher is unknown: choose **More info → Run anyway**. Each release exe is built by GitHub Actions from the tagged source and carries a build provenance attestation, which you can check with the [GitHub CLI](https://cli.github.com/):
 
 ```bash
-gh attestation verify path/to/downloaded-installer.exe --repo Rokniel/poe2-gearmaster
+gh attestation verify path/to/PoE2-GearMaster.exe --repo Rokniel/poe2-gearmaster
 ```
 
 ---
@@ -68,14 +71,14 @@ npm test
 npm run dev
 ```
 
-### Native Tauri v2 Desktop App & Windows Installer
+### Native Tauri v2 Desktop App
 Requires [Rust (`rustup`)](https://rustup.rs/) and Visual Studio C++ Build Tools (Desktop development with C++):
 ```bash
 npm run tauri dev
-npm run tauri build
+npx tauri build --no-bundle
 ```
 
-End users running the compiled `.exe` installer do **not** need Rust, Node, or any developer tools installed.
+End users running the portable `PoE2-GearMaster.exe` do **not** need Rust, Node, or any developer tools installed.
 
 ---
 

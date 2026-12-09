@@ -7,7 +7,7 @@ import {
   CharacterLoadout,
   PoE2Class,
 } from './types/profile';
-import { AppSettings, GameContext } from './types/settings';
+import { AppSettings, GameContext, UpdateState } from './types/settings';
 import { parsePoE2Item } from './engine/parser';
 import { POE2_CLASSES } from './engine/classes';
 import { BUILTIN_PROFILES, DEFAULT_PRIORITIES, getProfileById } from './engine/profiles';
@@ -31,9 +31,12 @@ import {
   resolvePinTargetSlot,
 } from './engine/slots';
 import {
+  checkForUpdate,
   getGameContext,
   getHotkeyFailures,
   hideNativeWindow,
+  installUpdate,
+  isTauriRuntime,
   listenDesktopEvent,
   listenGameContext,
   readClipboardText,
@@ -74,6 +77,13 @@ export default function App() {
   const [toast, setToast] = useState<string | null>(null);
   const [toastVisible, setToastVisible] = useState(false);
   const toastTimersRef = useRef<{ fade?: number; clear?: number }>({});
+  const [updateState, setUpdateState] = useState<UpdateState>({
+    status: 'idle',
+    currentVersion: null,
+    available: null,
+    error: null,
+  });
+  const startupUpdateCheckDoneRef = useRef(false);
 
   // Quick Gear Scan state
   const [scanMode, setScanMode] = useState(false);
@@ -165,6 +175,88 @@ export default function App() {
       cancelled = true;
     };
   }, [showToast]);
+
+  const handleCheckForUpdate = useCallback(async () => {
+    setUpdateState((prev) => ({ ...prev, status: 'checking', error: null }));
+    try {
+      const result = await checkForUpdate();
+      if (result.update) {
+        setUpdateState({
+          status: 'available',
+          currentVersion: result.currentVersion,
+          available: result.update,
+          error: null,
+        });
+      } else {
+        setUpdateState({
+          status: 'up_to_date',
+          currentVersion: result.currentVersion,
+          available: null,
+          error: null,
+        });
+      }
+    } catch (e) {
+      const message = e instanceof Error ? e.message : String(e);
+      setUpdateState((prev) => ({
+        status: prev.available ? 'available' : 'idle',
+        currentVersion: prev.currentVersion,
+        available: prev.available,
+        error: message,
+      }));
+    }
+  }, []);
+
+  const handleInstallUpdate = useCallback(async () => {
+    if (!updateState.available || updateState.status === 'installing') return;
+    setUpdateState((prev) => ({ ...prev, status: 'installing', error: null }));
+    try {
+      await installUpdate();
+    } catch (e) {
+      const message = e instanceof Error ? e.message : String(e);
+      setUpdateState((prev) => ({
+        status: 'available',
+        currentVersion: prev.currentVersion,
+        available: prev.available,
+        error: message,
+      }));
+    }
+  }, [updateState.available, updateState.status]);
+
+  // Opt-in startup update check (runs at most once per launch, only when enabled in settings)
+  useEffect(() => {
+    if (startupUpdateCheckDoneRef.current) return;
+    startupUpdateCheckDoneRef.current = true;
+    if (!settings.checkUpdatesOnStart || !isTauriRuntime()) return;
+
+    let cancelled = false;
+    checkForUpdate()
+      .then((result) => {
+        if (cancelled) return;
+        if (result.update) {
+          setUpdateState({
+            status: 'available',
+            currentVersion: result.currentVersion,
+            available: result.update,
+            error: null,
+          });
+          showToast(`Update v${result.update.version} available — open Settings to install.`);
+        } else {
+          setUpdateState({
+            status: 'up_to_date',
+            currentVersion: result.currentVersion,
+            available: null,
+            error: null,
+          });
+        }
+      })
+      .catch(() => {
+        // Silent on background startup check; manual check surfaces errors directly.
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [settings.checkUpdatesOnStart, showToast]);
 
   // Re-evaluate live whenever item, profile, ascendancy, overrides, characters, or priorities change
   const evaluation = useMemo(() => {
@@ -859,6 +951,7 @@ export default function App() {
           onOpenProfileImport={() => setShowProfileImport(true)}
           onSwitchToOverlay={() => setSettings((s) => ({ ...s, displayMode: 'overlay' }))}
           onOpenSettings={() => setShowSettings(true)}
+          updateAvailable={Boolean(updateState.available)}
         />
       )}
 
@@ -866,8 +959,11 @@ export default function App() {
         <SettingsModal
           settings={settings}
           gameContext={gameContext}
+          updateState={updateState}
           onUpdate={setSettings}
           onGameContextChange={applyGameContext}
+          onCheckForUpdate={handleCheckForUpdate}
+          onInstallUpdate={handleInstallUpdate}
           onClose={() => setShowSettings(false)}
         />
       )}

@@ -22,4 +22,23 @@ export interface AppSettings {
   hotkeys: HotkeyConfig;
   activeProfileId: string;
   clientLogPath: string; // empty = auto-detect Steam/Standalone/Epic Client.txt
+  checkUpdatesOnStart: boolean;
+}
+
+export interface AvailableUpdate {
+  version: string;
+  notes: string;
+  pubDate?: string | null;
+}
+
+export interface UpdateCheckResult {
+  currentVersion: string;
+  update: AvailableUpdate | null;
+}
+
+export interface UpdateState {
+  status: 'idle' | 'checking' | 'up_to_date' | 'available' | 'installing';
+  currentVersion: string | null;
+  available: AvailableUpdate | null;
+  error: string | null;
 }

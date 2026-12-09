@@ -1,4 +1,4 @@
-import { AppSettings, DisplayMode, GameContext } from '../types/settings';
+import { AppSettings, DisplayMode, GameContext, UpdateCheckResult } from '../types/settings';
 
 export const DEFAULT_SETTINGS: AppSettings = {
   displayMode: 'overlay',
@@ -13,6 +13,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
   },
   activeProfileId: 'playstyle_general',
   clientLogPath: '',
+  checkUpdatesOnStart: false,
 };
 
 export function isTauriRuntime(): boolean {
@@ -109,4 +110,18 @@ export async function openReferenceUrl(url: string): Promise<void> {
     return;
   }
   window.open(url, '_blank', 'noopener,noreferrer');
+}
+
+export async function checkForUpdate(): Promise<UpdateCheckResult> {
+  if (!isTauriRuntime()) {
+    throw new Error('Update checks are only available in the Windows desktop app.');
+  }
+  return tauriInvoke<UpdateCheckResult>('check_for_update');
+}
+
+export async function installUpdate(): Promise<void> {
+  if (!isTauriRuntime()) {
+    throw new Error('Updates can only be installed in the Windows desktop app.');
+  }
+  await tauriInvoke<void>('install_update');
 }

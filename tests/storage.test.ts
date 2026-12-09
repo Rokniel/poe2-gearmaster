@@ -73,6 +73,19 @@ describe('Loading saved state', () => {
       const { settings } = loadPersistedState(storageWith({ [STORAGE_KEYS.settings]: value }));
       expect(settings).toEqual(DEFAULT_SETTINGS);
     });
+
+    it('defaults checkUpdatesOnStart to false and preserves a saved value', () => {
+      expect(DEFAULT_SETTINGS.checkUpdatesOnStart).toBe(false);
+
+      const saved = JSON.stringify({ ...DEFAULT_SETTINGS, checkUpdatesOnStart: true });
+      const loaded = loadPersistedState(storageWith({ [STORAGE_KEYS.settings]: saved }));
+      expect(loaded.settings.checkUpdatesOnStart).toBe(true);
+
+      const bad = loadPersistedState(
+        storageWith({ [STORAGE_KEYS.settings]: { checkUpdatesOnStart: 'yes' } })
+      );
+      expect(bad.settings.checkUpdatesOnStart).toBe(false);
+    });
   });
 
   describe('characters', () => {
