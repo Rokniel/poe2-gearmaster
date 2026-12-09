@@ -7,20 +7,6 @@ export interface PoE2ClassInfo {
   defaultPlaystyleId: string;
 }
 
-/**
- * Ascendancy names saved by earlier versions, mapped to the spelling of the official 1.0.0 patch notes.
- * Covers characters, custom profiles and ascendancy overrides stored before 2026-12; safe to drop once
- * those are rare.
- */
-const LEGACY_ASCENDANCY_NAMES: Record<string, string> = {
-  Witchhunter: 'Witch Hunter',
-  'Master-at-Arms': 'Master at Arms',
-};
-
-export function migrateAscendancyName(name: string): string {
-  return Object.hasOwn(LEGACY_ASCENDANCY_NAMES, name) ? LEGACY_ASCENDANCY_NAMES[name] : name;
-}
-
 export const POE2_CLASSES: PoE2ClassInfo[] = [
   {
     id: 'Any',

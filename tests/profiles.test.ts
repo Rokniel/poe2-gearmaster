@@ -12,7 +12,6 @@ import {
   ALL_WEAPON_CLASSES,
   formatClassIdentity,
   getAscendanciesForClass,
-  migrateAscendancyName,
 } from '../src/engine/classes';
 
 describe('Decoupled Profiles, Class/Ascendancy, and Export/Import Codec', () => {
@@ -57,12 +56,6 @@ describe('Decoupled Profiles, Class/Ascendancy, and Export/Import Codec', () => 
 
     const badB64 = importProfileFromString('POE2GM1:%%%notbase64%%%');
     expect(badB64.ok).toBe(false);
-  });
-
-  it('maps legacy v0.1 class-coupled profile IDs cleanly to new decoupled playstyles', () => {
-    expect(getProfileById('sorceress_ele_caster').id).toBe('playstyle_ele_caster');
-    expect(getProfileById('warrior_phys_slam').id).toBe('playstyle_phys_melee');
-    expect(getProfileById('witch_minions').id).toBe('playstyle_minion_army');
   });
 
   it.each([
@@ -110,11 +103,4 @@ describe('Ascendancy names', () => {
     expect(getAscendanciesForClass('Duelist')).toEqual(['Knight', 'Master at Arms']);
   });
 
-  // Covers names saved before 2026-12; can go once those saves are rare.
-  it('maps names saved by earlier versions to the 1.0 spelling', () => {
-    expect(migrateAscendancyName('Witchhunter')).toBe('Witch Hunter');
-    expect(migrateAscendancyName('Master-at-Arms')).toBe('Master at Arms');
-    expect(migrateAscendancyName('Invoker')).toBe('Invoker');
-    expect(migrateAscendancyName('constructor')).toBe('constructor');
-  });
 });

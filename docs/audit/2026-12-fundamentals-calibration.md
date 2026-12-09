@@ -67,7 +67,7 @@ Game facts marked *unverified for 1.0* come from 0.x sources and are not quoted 
 | K9 | Verdict, callouts and craft plan disagreed ("Mostly Filler" + "huge multiplier"; C + "Exalt Worthy"). | One as-is score drives the grade; the craft plan never sits above the grade. |
 | K10 | Crossbow reload ignored. | **Deferred** — scored as burst DPS and labelled so. |
 | K11 | Ascendancy twists: Smith of Kitava fire multiplier; Invoker Spirit; Disciple of Varashta (Staff + Focus); Ritualist third ring. | Smith Fire Res ×2 (Coal Stoker grants Cold and Lightning at 50%, poe2db); Invoker ignores Spirit on gear ("Cannot gain Spirit from Equipment"); Varashta keeps a focus beside a staff when pinning; Ritualist and finer ascendancy slots deferred. |
-| K12 | Ascendancy spelling; Master at Arms availability at launch disputed. | The 1.0.0 patch notes settle both: Duelist launches with "The Knight" and "The Master at Arms", and the Mercenary ascendancy is spelled "Witch Hunter". Names follow the notes; saved characters, custom profiles and overrides using `Witchhunter` (poe2db's 0.x spelling) or `Master-at-Arms` are migrated. |
+| K12 | Ascendancy spelling; Master at Arms availability at launch disputed. | The 1.0.0 patch notes settle both: Duelist launches with "The Knight" and "The Master at Arms", and the Mercenary ascendancy is spelled "Witch Hunter". Names follow the notes. No release used the older spellings, so saved data is not migrated. |
 | K13 | Found by the golden suite: strong foci graded C (spell damage on the amulet scale, no Life to roll); staff skill-level points saturated at +4. | Foci measured against the one-hand caster reference with a smaller budget; staff level cap 48. |
 
 ## 3. Missing high-value mods

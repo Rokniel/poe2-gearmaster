@@ -1,4 +1,4 @@
-import { BuildProfile, LevelingPriorities, PoE2Class } from '../types/profile';
+import { BuildProfile, LevelingPriorities } from '../types/profile';
 
 export const DEFAULT_PRIORITIES: LevelingPriorities = {
   characterLevel: 1,
@@ -397,35 +397,7 @@ export const BUILTIN_PROFILES: BuildProfile[] = [
   },
 ];
 
-/**
- * Maps legacy v0.1 class-coupled profile IDs cleanly to the new decoupled Playstyle ID + PoE2Class.
- */
-export const LEGACY_PROFILE_MIGRATION: Record<
-  string,
-  { profileId: string; poeClass: PoE2Class }
-> = {
-  warrior_phys_slam: { profileId: 'playstyle_phys_melee', poeClass: 'Warrior' },
-  ranger_ele_bow: { profileId: 'playstyle_ele_bow', poeClass: 'Ranger' },
-  huntress_spear: { profileId: 'playstyle_ele_melee', poeClass: 'Huntress' },
-  mercenary_crossbow: { profileId: 'playstyle_ele_bow', poeClass: 'Mercenary' },
-  sorceress_ele_caster: { profileId: 'playstyle_ele_caster', poeClass: 'Sorceress' },
-  witch_minions: { profileId: 'playstyle_minion_army', poeClass: 'Witch' },
-  witch_chaos_blood: { profileId: 'playstyle_chaos_dot', poeClass: 'Witch' },
-  monk_quarterstaff: { profileId: 'playstyle_ele_melee', poeClass: 'Monk' },
-  druid_hybrid: { profileId: 'playstyle_hybrid_caster', poeClass: 'Druid' },
-  shadow_crit: { profileId: 'playstyle_crit_skirmisher', poeClass: 'Shadow' },
-  duelist_swords: { profileId: 'playstyle_phys_melee', poeClass: 'Duelist' },
-  general_leveling: { profileId: 'playstyle_general', poeClass: 'Any' },
-};
-
 export function getProfileById(id: string, customProfiles: BuildProfile[] = []): BuildProfile {
   const all = [...customProfiles, ...BUILTIN_PROFILES];
-  const direct = all.find((p) => p.id === id);
-  if (direct) return direct;
-
-  const migrated = LEGACY_PROFILE_MIGRATION[id];
-  if (migrated) {
-    return all.find((p) => p.id === migrated.profileId) ?? BUILTIN_PROFILES[0];
-  }
-  return BUILTIN_PROFILES[0];
+  return all.find((p) => p.id === id) ?? BUILTIN_PROFILES[0];
 }

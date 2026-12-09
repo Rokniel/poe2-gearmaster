@@ -13,8 +13,8 @@ import {
 } from '../types/profile';
 import { AppSettings, DisplayMode } from '../types/settings';
 import { parsePoE2Item } from '../engine/parser';
-import { migrateAscendancyName, POE2_CLASSES } from '../engine/classes';
-import { BUILTIN_PROFILES, DEFAULT_PRIORITIES, LEGACY_PROFILE_MIGRATION } from '../engine/profiles';
+import { POE2_CLASSES } from '../engine/classes';
+import { BUILTIN_PROFILES, DEFAULT_PRIORITIES } from '../engine/profiles';
 import { STAT_WEIGHT_LABELS } from '../engine/ascendancies';
 import { ALL_EQUIPPED_SLOTS } from '../engine/slots';
 import { DEFAULT_SETTINGS } from './bridge';
@@ -25,8 +25,6 @@ export const STORAGE_KEYS = {
   activeCharId: 'poe2gm_active_char_v2',
   customProfiles: 'poe2gm_custom_profiles_v1',
   ascendancyOverrides: 'poe2gm_ascendancy_overrides_v1',
-  legacyPriorities: 'poe2gm_priorities_v1',
-  legacyEquipped: 'poe2gm_equipped_v1',
 };
 
 export interface PersistedState {
@@ -156,45 +154,21 @@ function normalizeEquipped(value: unknown): Partial<Record<EquippedSlotKey, Pars
 }
 
 function normalizeCharacter(raw: StoredRecord, fallbackProfileId: string, fallbackId: string): CharacterLoadout {
-  const rawProfileId = stringOr(raw.profileId, '') || fallbackProfileId || DEFAULT_PROFILE_ID;
-  const legacyMap = Object.hasOwn(LEGACY_PROFILE_MIGRATION, rawProfileId)
-    ? LEGACY_PROFILE_MIGRATION[rawProfileId]
-    : undefined;
-
   return {
     id: stringOr(raw.id, '') || fallbackId,
     name: stringOr(raw.name, '') || 'Main Character',
-    poeClass: oneOf(raw.poeClass, CLASS_IDS) ?? legacyMap?.poeClass ?? 'Any',
-    ascendancy: migrateAscendancyName(stringOr(raw.ascendancy, '')),
-    profileId: legacyMap ? legacyMap.profileId : rawProfileId,
+    poeClass: oneOf(raw.poeClass, CLASS_IDS) ?? 'Any',
+    ascendancy: stringOr(raw.ascendancy, ''),
+    profileId: stringOr(raw.profileId, '') || fallbackProfileId || DEFAULT_PROFILE_ID,
     priorities: normalizePriorities(raw.priorities),
     activeWeaponSet: raw.activeWeaponSet === 2 ? 2 : 1,
     equipped: normalizeEquipped(raw.equipped),
   };
 }
 
-/** First run: one character, carrying over gear and priorities saved before characters existed. */
-function createDefaultCharacter(storage: Pick<Storage, 'getItem'>, settings: AppSettings): CharacterLoadout {
-  const legacy = asRecord(readJson(storage, STORAGE_KEYS.legacyEquipped));
-  const equipped: StoredRecord = {
-    weapon1: legacy.weapon,
-    offhand1: legacy.offhand,
-    ring1: legacy.ring,
-  };
-  for (const key of ['helmet', 'body', 'gloves', 'boots', 'amulet', 'belt']) {
-    equipped[key] = legacy[key];
-  }
-
-  return normalizeCharacter(
-    {
-      id: 'char-main',
-      profileId: settings.activeProfileId,
-      priorities: readJson(storage, STORAGE_KEYS.legacyPriorities),
-      equipped,
-    },
-    DEFAULT_PROFILE_ID,
-    'char-main'
-  );
+/** First run: one character using the playstyle selected in settings. */
+function createDefaultCharacter(settings: AppSettings): CharacterLoadout {
+  return normalizeCharacter({ id: 'char-main', profileId: settings.activeProfileId }, DEFAULT_PROFILE_ID, 'char-main');
 }
 
 function normalizeWeights(value: unknown): StatWeights {
@@ -220,7 +194,7 @@ function normalizeCustomProfile(value: unknown): BuildProfile | undefined {
     weights: normalizeWeights(value.weights),
     ...(suggestedClass ? { suggestedClass } : {}),
     ...(typeof value.suggestedAscendancy === 'string'
-      ? { suggestedAscendancy: migrateAscendancyName(value.suggestedAscendancy) }
+      ? { suggestedAscendancy: value.suggestedAscendancy }
       : {}),
     ...(typeof value.disableAscendancyModifiers === 'boolean'
       ? { disableAscendancyModifiers: value.disableAscendancyModifiers }
@@ -253,7 +227,7 @@ function normalizeOverrideMap(value: unknown): AscendancyOverrideMap {
   const overrides: AscendancyOverrideMap = {};
   for (const [name, raw] of Object.entries(asRecord(value))) {
     const override = normalizeOverride(raw);
-    if (override) overrides[migrateAscendancyName(name)] = override;
+    if (override) overrides[name] = override;
   }
   return overrides;
 }
@@ -275,7 +249,7 @@ export function loadPersistedState(storage: Pick<Storage, 'getItem'>): Persisted
       (raw) => normalizeCustomProfile(raw) ?? []
     ),
     ascendancyOverrides: normalizeOverrideMap(readJson(storage, STORAGE_KEYS.ascendancyOverrides)),
-    characters: characters.length > 0 ? characters : [createDefaultCharacter(storage, settings)],
+    characters: characters.length > 0 ? characters : [createDefaultCharacter(settings)],
     activeCharacterId: storage.getItem(STORAGE_KEYS.activeCharId) || 'char-main',
   };
 }

@@ -142,32 +142,6 @@ describe('Loading saved state', () => {
       expect(Object.keys(equipped)).toEqual(['weapon1']);
       expect(equipped.weapon1?.name).toBe('Blight Weaver');
     });
-
-    it('migrates legacy profile ids and ascendancy names', () => {
-      const { characters } = loadPersistedState(
-        storageWith({
-          [STORAGE_KEYS.characters]: [
-            { id: 'char-a', name: 'A', profileId: 'warrior_phys_slam', ascendancy: 'Witchhunter' },
-          ],
-        })
-      );
-      expect(characters[0]).toMatchObject({
-        poeClass: 'Warrior',
-        profileId: 'playstyle_phys_melee',
-        ascendancy: 'Witch Hunter',
-      });
-    });
-
-    it('builds the first character from gear and priorities saved before characters existed', () => {
-      const { characters } = loadPersistedState(
-        storageWith({
-          [STORAGE_KEYS.legacyEquipped]: { weapon: { rawText: WAND_TEXT }, ring: 'broken' },
-          [STORAGE_KEYS.legacyPriorities]: { characterLevel: 30, needColdRes: 'yes' },
-        })
-      );
-      expect(Object.keys(characters[0].equipped)).toEqual(['weapon1']);
-      expect(characters[0].priorities).toEqual({ ...DEFAULT_PRIORITIES, characterLevel: 30 });
-    });
   });
 
   describe('custom profiles', () => {
@@ -185,7 +159,7 @@ describe('Loading saved state', () => {
               skillTags: ['spell', 'dance'],
               weights: { life: 0.2, mana: 'lots' },
               suggestedClass: 'Pirate',
-              suggestedAscendancy: 'Master-at-Arms',
+              suggestedAscendancy: 'Master at Arms',
             },
           ],
         })
@@ -215,11 +189,11 @@ describe('Loading saved state', () => {
   });
 
   describe('ascendancy overrides', () => {
-    it('keeps valid nudges and flags, migrating ascendancy names', () => {
+    it('keeps valid nudges and flags', () => {
       const { ascendancyOverrides } = loadPersistedState(
         storageWith({
           [STORAGE_KEYS.ascendancyOverrides]: {
-            Witchhunter: {
+            'Witch Hunter': {
               weightDeltas: [{ key: 'life', delta: 0.2 }, { key: 'luck', delta: 0.1 }, { key: 'mana' }, null],
               bodyEsAsLife: true,
               highlightMana: 'yes',
