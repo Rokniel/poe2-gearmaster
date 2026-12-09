@@ -1,4 +1,5 @@
 import { DerivedStats, ParsedItem, SkillElement, SkillLevelMod, SkillLevelScope } from '../types/item';
+import { groupJewelAffixes } from './rollQuality';
 
 const SKILL_ELEMENTS: SkillElement[] = ['fire', 'cold', 'lightning', 'chaos', 'physical'];
 
@@ -371,7 +372,11 @@ export function calculateDerivedStats(item: ParsedItem): DerivedStats {
 
   let openPrefixes: number | null = null;
   let openSuffixes: number | null = null;
-  let explicitCount = Math.min(maxExplicitAffixes, explicitMods.length);
+  // A plain copy has no affix headers: a jewel's two-line hybrid affix still fills one slot.
+  let explicitCount = Math.min(
+    maxExplicitAffixes,
+    item.slot === 'jewel' ? groupJewelAffixes(explicitMods, item.hasAdvancedModInfo).length : explicitMods.length
+  );
 
   if (item.hasAdvancedModInfo && (item.rarity === 'Rare' || item.rarity === 'Magic')) {
     // One affix per Ctrl+Alt+C header occurrence: hybrid lines share a group.

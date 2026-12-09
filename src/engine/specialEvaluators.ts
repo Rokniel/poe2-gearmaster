@@ -13,6 +13,7 @@ import {
   StatWeights,
 } from '../types/profile';
 import { resolveEffectiveWeights } from './ascendancies';
+import { charmRoll, describeRoll, groupJewelAffixes, jewelRoll, rollFactor } from './rollQuality';
 
 function clamp(n: number, min: number, max: number): number {
   return Math.max(min, Math.min(max, n));
@@ -244,18 +245,32 @@ export function evaluateJewel(
   let highMatches = 0;
   let medMatches = 0;
 
-  for (const mod of explicitMods) {
-    const res = evaluateJewelMod(mod.text, profile, w);
-    rawScore += res.score;
-    if (res.impact === 'high') highMatches++;
-    else if (res.impact === 'medium') medMatches++;
-
-    modContributions.push({
-      text: mod.text + (mod.tier ? ` [T${mod.tier}]` : ''),
-      impact: res.impact,
-      reason: res.reason,
-      score: res.score,
+  // Build-relevant lines scale with how well they rolled; a two-line hybrid affix counts once.
+  const affixes = groupJewelAffixes(explicitMods, item.hasAdvancedModInfo);
+  for (const affix of affixes) {
+    const lines = affix.lines.map((mod) => {
+      const res = evaluateJewelMod(mod.text, profile, w);
+      const scales = res.impact === 'high' || res.impact === 'medium';
+      const roll = jewelRoll(mod);
+      return { mod, res, scales, roll, score: scales ? res.score * rollFactor(roll.q) : res.score };
     });
+    const best = lines.reduce((a, b) => (b.score > a.score ? b : a));
+    if (best.res.impact === 'high') highMatches++;
+    else if (best.res.impact === 'medium') medMatches++;
+
+    for (const line of lines) {
+      const score = line === best ? line.score : line.score / 2;
+      rawScore += score;
+      modContributions.push({
+        text: line.mod.text + (line.mod.tier ? ` [T${line.mod.tier}]` : ''),
+        impact: line.res.impact,
+        reason:
+          line.res.reason +
+          (line.scales ? describeRoll(line.roll) : '') +
+          (line === best ? '' : ' · other line of a two-line affix, half weight'),
+        score: Math.round(score),
+      });
+    }
   }
 
   // Scored as it is: craft upside changes the advice, never the points.
@@ -295,7 +310,7 @@ export function evaluateJewel(
       title: `${highMatches}/4 Build-Matching Jewel`,
       detail: 'Three or more strong synergistic mods on one jewel is a great long-term passive-tree socket.',
     });
-  } else if (highMatches === 0 && medMatches <= 1 && explicitMods.length >= 2) {
+  } else if (highMatches === 0 && medMatches <= 1 && affixes.length >= 2) {
     callouts.push({
       severity: 'trap',
       title: 'Off-Build Jewel',
@@ -331,7 +346,7 @@ export function evaluateJewel(
     score: finalScore,
     grade,
     verdict,
-    summary: `${highMatches} high-impact & ${medMatches} utility match(es) out of ${explicitMods.length} mod(s)`,
+    summary: `${highMatches} high-impact & ${medMatches} utility match(es) out of ${affixes.length} mod(s)`,
     levelBenchmarkLabel: `Standalone Jewel Evaluation (4-affix cap)`,
     benchmarkLevel,
     callouts,
@@ -595,7 +610,12 @@ export function evaluateCharm(
       impact = 'high';
       reason = 'Keeps charm topped up automatically during bosses';
       mScore = 24;
-    } else if (t.includes('reduced charges used') || t.includes('increased charges gained')) {
+    } else if (
+      t.includes('reduced charges used') ||
+      t.includes('reduced charges per use') ||
+      t.includes('increased charges') ||
+      t.includes('chance to gain a charge')
+    ) {
       impact = 'high';
       reason = 'Allows more triggers per zone / boss fight';
       mScore = 20;
@@ -613,12 +633,20 @@ export function evaluateCharm(
       mScore = 10;
     }
 
+    // Charm affixes are scored by value (a top-tier 40% Duration beats a 16% one), measured
+    // across all their tiers. Lines the table doesn't know, such as a base's own effect, aren't rolls.
+    const roll = charmRoll(mod);
+    if (mScore > 0 && roll.range) {
+      mScore *= rollFactor(roll.q);
+      reason += describeRoll(roll);
+    }
+
     rawScore += mScore;
     modContributions.push({
       text: mod.text + (mod.tier ? ` [T${mod.tier}]` : ''),
       impact,
       reason,
-      score: mScore,
+      score: Math.round(mScore),
     });
   }
 

@@ -10,10 +10,14 @@ Emerald
 --------
 Item Level: 42
 --------
-14% increased Bow Damage
-8% increased Attack Speed with Bows
-15% increased Critical Hit Chance
-16% increased Evasion Rating`;
+{ Prefix Modifier "Perforating" — Damage, Attack }
+15(6-16)% increased Damage with Bows
+{ Prefix Modifier "Evasive" — Defences }
+19(10-20)% increased Evasion Rating
+{ Suffix Modifier "of Alacrity" — Attack, Speed }
+4(2-4)% increased Attack Speed
+{ Suffix Modifier "of Potency" — Damage, Critical }
+19(10-20)% increased Critical Damage Bonus`;
 
 const MAGIC_CASTER_JEWEL = `Item Class: Jewels
 Rarity: Magic
@@ -64,7 +68,7 @@ Gains 0.25 Charges per Second
 22% reduced Charges used`;
 
 describe('Standalone Jewel, Flask, and Charm Evaluators', () => {
-  it('scores a 4-mod matching Rare Jewel as S-tier for Bow and D-tier for Minions', () => {
+  it('scores a 4-mod matching Rare Jewel with near-top rolls as S-tier for Bow and D-tier for Minions', () => {
     const jewel = parsePoE2Item(STRONG_BOW_JEWEL)!;
     expect(jewel.slot).toBe('jewel');
 
@@ -174,5 +178,85 @@ Item Level: 40
     expect(ev.grade).toBe('C');
     expect(ev.verdict).not.toMatch(/Regal|Crafting/);
     expect(ev.callouts.some((c) => c.severity === 'craft')).toBe(false);
+  });
+});
+
+describe('Roll quality', () => {
+  const caster = getProfileById('playstyle_ele_caster');
+  const prio = { ...DEFAULT_PRIORITIES, characterLevel: 60 };
+  const jewel = (lines: string[]) =>
+    parsePoE2Item(`Item Class: Jewels
+Rarity: Rare
+Rune Shard
+Sapphire
+--------
+Item Level: 60
+--------
+${lines.join('\n')}`)!;
+
+  // A Ctrl+Alt+C copy of three caster affixes, each rolled at `pick` of its shown range.
+  const casterJewel = (pick: (min: number, max: number) => number) =>
+    jewel(
+      [
+        ['Mystic', 'Spell Damage', 5, 15],
+        ['of Enchanting', 'Cast Speed', 2, 4],
+        ['of Potency', 'Critical Damage Bonus', 10, 20],
+      ].flatMap(([name, stat, min, max]) => [
+        `{ ${String(name).startsWith('of') ? 'Suffix' : 'Prefix'} Modifier "${name}" }`,
+        `${pick(Number(min), Number(max))}(${min}-${max})% increased ${stat}`,
+      ])
+    );
+
+  it('grades the same jewel mods by how well they rolled', () => {
+    const min = evaluateItem(casterJewel((min) => min), caster, prio);
+    const max = evaluateItem(casterJewel((_, max) => max), caster, prio);
+    expect(min.grade).toBe('C');
+    expect(max.grade).toBe('A');
+    expect(min.modContributions[0].reason).toContain('rolled 5 of 5–15');
+  });
+
+  it('counts jewel lines as mid-roll on a plain copy, which shows no range', () => {
+    const plain = (spell: number) => evaluateItem(jewel([`${spell}% increased Spell Damage`]), caster, prio);
+    expect(plain(5).score).toBe(plain(15).score);
+    expect(plain(5).modContributions[0].reason).toContain('copy with Ctrl+Alt+C');
+  });
+
+  it('counts a two-line desecrated affix once on a plain copy', () => {
+    const ev = evaluateItem(
+      jewel(['6% increased Armour (desecrated)', '7% increased Attack Damage (desecrated)']),
+      getProfileById('playstyle_phys_melee'),
+      prio
+    );
+    expect(ev.summary).toBe('1 high-impact & 0 utility match(es) out of 1 mod(s)');
+    expect(ev.stats.estimatedOpenAffixes).toBe(3);
+    expect(ev.modContributions[0].reason).toContain('half weight');
+  });
+
+  it('scales charm duration and charge affixes by value', () => {
+    const charm = (lines: string[]) =>
+      evaluateItem(
+        parsePoE2Item(`Item Class: Charms
+Rarity: Magic
+Thawing Charm
+--------
+Lasts 3.00 Seconds
+Consumes 40 of 40 Charges on use
+--------
+Requires: Level 12
+--------
+Item Level: 60
+--------
+Used when you become Frozen
+Grants Immunity to Freeze${lines.length ? `\n--------\n${lines.join('\n')}` : ''}`)!,
+        getProfileById('playstyle_general'),
+        prio
+      );
+    const graded = [[], ['16% increased Duration'], ['40% increased Duration'], ['38% increased Duration', 'Gains 0.25 Charges per Second']].map(charm);
+    expect(graded.map((ev) => ev.grade)).toEqual(['C', 'B', 'B', 'S']);
+    expect(graded[1].score).toBeLessThan(graded[2].score);
+    // A wording the table doesn't know is not scaled, whether or not the copy shows a range.
+    expect(charm(['40% increased Duration', '20(20-25)% reduced Charges used']).score).toBe(
+      charm(['40% increased Duration', '20% reduced Charges used']).score
+    );
   });
 });

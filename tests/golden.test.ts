@@ -66,8 +66,10 @@ const CASES: GoldenCase[] = [
   { file: 'flask_mana_normal_act2', profile: 'playstyle_ele_caster', level: 12, itemClass: 'Mana Flasks', slot: 'flask', grade: 'C' },
   { file: 'flask_life_magic_act4', profile: 'playstyle_general', level: 32, itemClass: 'Life Flasks', slot: 'flask', grade: 'A' },
   { file: 'charm_thawing_magic_act3', profile: 'playstyle_general', level: 24, itemClass: 'Charms', slot: 'charm', grade: 'B' },
-  // Jewel grades count matching keywords, not roll values (roll-quality tables are a known follow-up).
-  { file: 'jewel_ruby_rare_act6', profile: 'playstyle_phys_melee', level: 58, itemClass: 'Jewels', slot: 'jewel', grade: 'S' },
+  // A, not S: a plain copy shows no roll ranges and 1.0 has no published jewel range table, so
+  // every line counts as mid-roll. Two Handed attack speed is a legacy (pre-1.0) jewel mod,
+  // graded as it is.
+  { file: 'jewel_ruby_rare_act6', profile: 'playstyle_phys_melee', level: 58, itemClass: 'Jewels', slot: 'jewel', grade: 'A' },
   // Uniques
   { file: 'unique_wanderlust', profile: 'playstyle_general', level: 15, itemClass: 'Boots', slot: 'boots', grade: 'S' },
   { file: 'unique_unknown_ring', profile: 'playstyle_crit_skirmisher', level: 30, itemClass: 'Rings', slot: 'ring', grade: 'D' },
