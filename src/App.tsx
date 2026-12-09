@@ -9,7 +9,7 @@ import {
   PoE2Class,
 } from './types/profile';
 import { AppSettings, GameContext } from './types/settings';
-import { parsePoE2Item } from './engine/parser';
+import { parsePoE2Item, refreshStoredItem } from './engine/parser';
 import { migrateAscendancyName, POE2_CLASSES } from './engine/classes';
 import {
   BUILTIN_PROFILES,
@@ -117,7 +117,9 @@ function normalizeCharacter(raw: Partial<CharacterLoadout>, fallbackProfileId: s
     profileId,
     priorities: { ...DEFAULT_PRIORITIES, ...(raw.priorities ?? {}) },
     activeWeaponSet: raw.activeWeaponSet === 2 ? 2 : 1,
-    equipped: raw.equipped ?? {},
+    equipped: Object.fromEntries(
+      Object.entries(raw.equipped ?? {}).map(([slot, item]) => [slot, item && refreshStoredItem(item)])
+    ),
   };
 }
 

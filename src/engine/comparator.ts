@@ -9,7 +9,6 @@ import {
   getRelevantSkillLevels,
   getUnmetAttributeLabels,
   getUnmetRequirementLabels,
-  isItemCompatibleWithProfile,
 } from './evaluator';
 
 function makeDelta(
@@ -73,9 +72,8 @@ export function compareEvaluations(
 
   // Hard compatibility gate: never recommend equipping an incompatible weapon/offhand
   // (e.g. a Two Hand Mace on a Bow/Crossbow profile, or a Quiver on a Melee profile).
-  const candidateCompat = isItemCompatibleWithProfile(candidate.item, profile);
-  const candidateIncompatibleReason =
-    candidate.incompatibleReason ?? (!candidateCompat.compatible ? candidateCompat.reason : undefined);
+  // The evaluation owns the compatibility decision (a curated unique can override the weapon check).
+  const candidateIncompatibleReason = candidate.incompatibleReason;
 
   const unmetAll = getUnmetRequirementLabels(candidate.item.requirements);
   const unmetAttrs = getUnmetAttributeLabels(candidate.item.requirements);
@@ -130,9 +128,11 @@ export function compareEvaluations(
     pushIf(makeDelta('pDps', 'Physical DPS', eq.pDps, ca.pDps, ' pDPS'));
     pushIf(makeDelta('eDps', 'Elemental DPS', eq.eDps, ca.eDps, ' eDPS'));
   } else if (equipped.item.isCasterWeapon || candidate.item.isCasterWeapon) {
-    pushIf(makeDelta('spellDmg', 'Spell / Ele Damage %', eq.spellDamagePct + eq.elementalDamagePct, ca.spellDamagePct + ca.elementalDamagePct, '%'));
-    pushIf(makeDelta('castSpeed', 'Cast Speed', eq.castSpeedPct, ca.castSpeedPct, '%'));
-    pushIf(makeDelta('minionDmg', 'Minion Damage', eq.minionDamagePct, ca.minionDamagePct, '%'));
+    // A displaced focus's spell stats belong to the equipped side too.
+    const offSpell = (off?.spellDamagePct ?? 0) + (off?.elementalDamagePct ?? 0);
+    pushIf(makeDelta('spellDmg', 'Spell / Ele Damage %', eq.spellDamagePct + eq.elementalDamagePct + offSpell, ca.spellDamagePct + ca.elementalDamagePct, '%'));
+    pushIf(makeDelta('castSpeed', 'Cast Speed', eq.castSpeedPct + (off?.castSpeedPct ?? 0), ca.castSpeedPct, '%'));
+    pushIf(makeDelta('minionDmg', 'Minion Damage', eq.minionDamagePct + (off?.minionDamagePct ?? 0), ca.minionDamagePct, '%'));
   }
 
   // Universal high-impact deltas (only count skill levels the build's skills receive)
@@ -180,11 +180,10 @@ export function compareEvaluations(
   if (attackWeapons && eq.totalDps > 0) {
     dpsChangePct = Math.round(((ca.totalDps - eq.totalDps) / eq.totalDps) * 100);
     const dpsLoss = -dpsChangePct;
-    const isUniqueCandidate = candidate.item.rarity === 'Unique';
     if (dpsLoss >= 25) {
       warnings.push(`Weapon DPS drops ${dpsLoss}%${levelGain > 0 ? ` (for ${signed(levelGain)} Skill Levels)` : ''}.`);
       const levelsJustify = (levelGain >= 1 && dpsLoss < 40) || (levelGain >= 2 && dpsLoss < 50);
-      if (!levelsJustify && !isUniqueCandidate) majorLosses.push(`weapon DPS drops ${dpsLoss}%`);
+      if (!levelsJustify) majorLosses.push(`weapon DPS drops ${dpsLoss}%`);
     }
   }
 
@@ -247,7 +246,10 @@ export function compareEvaluations(
   const craftUpsides = [
     canSocket && ca.emptySockets > 0 ? `fill ${ca.emptySockets} socket${ca.emptySockets > 1 ? 's' : ''}` : null,
     !lockedForOrbs && candidate.item.rarity === 'Magic' ? 'Regal' : null,
-    !lockedForOrbs && candidate.item.rarity === 'Rare' && ca.estimatedOpenAffixes >= 2 ? 'Exalt' : null,
+    // Same gate as the craft plan: an Exalt needs a B-grade item as it is.
+    !lockedForOrbs && candidate.item.rarity === 'Rare' && ca.estimatedOpenAffixes >= 2 && candidate.score >= 52
+      ? 'Exalt'
+      : null,
   ].filter((x): x is string => Boolean(x));
 
   let verdict: UpgradeVerdict;

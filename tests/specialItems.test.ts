@@ -146,9 +146,33 @@ Item Level: 65`)!;
     }
   });
 
+  it('grades a flask at its own required level when the character is below it', () => {
+    const ev = evaluateItem(ultimateMana, general, { ...DEFAULT_PRIORITIES, characterLevel: 1 });
+    expect(ev.score).toBe(48);
+    expect(ev.benchmarkLevel).toBe(60);
+  });
+
   it('marks a flask the character is too low level to use', () => {
     const ev = evaluateItem(ultimateMana, general, { ...DEFAULT_PRIORITIES, characterLevel: 50 });
     expect(ev.verdict).toContain('Needs Lv.60');
     expect(ev.callouts.some((c) => c.title === "Can't use yet — needs Lv.60")).toBe(true);
+  });
+});
+
+describe('Jewel craft advice', () => {
+  it('never suggests a Regal or Exalt for a Rare jewel below grade B', () => {
+    const jewel = parsePoE2Item(`Item Class: Jewels
+Rarity: Rare
+Grim Shard
+Sapphire
+--------
+Item Level: 40
+--------
+8% increased Spell Damage
+4% increased Cast Speed`)!;
+    const ev = evaluateItem(jewel, getProfileById('playstyle_ele_caster'), { ...DEFAULT_PRIORITIES, characterLevel: 40 });
+    expect(ev.grade).toBe('C');
+    expect(ev.verdict).not.toMatch(/Regal|Crafting/);
+    expect(ev.callouts.some((c) => c.severity === 'craft')).toBe(false);
   });
 });

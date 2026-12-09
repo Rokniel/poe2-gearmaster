@@ -860,10 +860,10 @@ export function evaluateItem(
   const level = options.benchmarkLevel ?? benchmarkLevelFor(item, priorities.characterLevel);
 
   if (item.slot === 'jewel') {
-    return evaluateJewel(item, stats, profile, priorities, ascendancy, ascendancyOverrides);
+    return evaluateJewel(item, stats, profile, priorities, level, ascendancy, ascendancyOverrides);
   }
-  if (item.slot === 'flask') return evaluateFlask(item, stats, profile, priorities);
-  if (item.slot === 'charm') return evaluateCharm(item, stats, profile, priorities);
+  if (item.slot === 'flask') return evaluateFlask(item, stats, profile, priorities, level);
+  if (item.slot === 'charm') return evaluateCharm(item, stats, profile, priorities, level);
 
   const { weights: w, modifier: ascMod } = resolveEffectiveWeights(profile, ascendancy, ascendancyOverrides);
   const callouts: EvalCallout[] = [];

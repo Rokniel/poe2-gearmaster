@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { parsePoE2Item } from '../src/engine/parser';
 import { evaluateItem } from '../src/engine/evaluator';
+import { compareEvaluations } from '../src/engine/comparator';
 import { DEFAULT_PRIORITIES, getProfileById } from '../src/engine/profiles';
 
 const WIDOWHAIL_BOW = `Item Class: Bows
@@ -147,5 +148,21 @@ Life Leech recovers based on your Cold damage as well as Physical damage`)!;
     const ev = evaluateItem(agnar, getProfileById('playstyle_crit_skirmisher'), { ...DEFAULT_PRIORITIES, characterLevel: 12 });
     expect(ev.incompatibleReason).toBeUndefined();
     expect(ev.verdict).not.toContain('Wrong Weapon');
+  });
+
+  it('compares a unique known to fit the playstyle instead of calling it incompatible', () => {
+    const profile = getProfileById('playstyle_crit_skirmisher');
+    const prio = { ...DEFAULT_PRIORITIES, characterLevel: 12 };
+    const plain = parsePoE2Item(`Item Class: One Hand Swords
+Rarity: Normal
+Shortsword
+--------
+Physical Damage: 6-10
+Critical Hit Chance: 5.00%
+Attacks per Second: 1.55
+--------
+Item Level: 5`)!;
+    const cmp = compareEvaluations(evaluateItem(plain, profile, prio), evaluateItem(agnar, profile, prio), profile, prio);
+    expect(cmp.verdict).not.toBe('Incompatible');
   });
 });

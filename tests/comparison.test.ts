@@ -243,3 +243,106 @@ Unidentified`);
     expect(resolvePinTargetSlot(unid, 1, {})).toBeNull();
   });
 });
+
+describe('Comparison edge cases', () => {
+  const caster = getProfileById('playstyle_ele_caster');
+  const crit = getProfileById('playstyle_crit_skirmisher');
+
+  function compareFor(profile: typeof caster, level: number, eqItem: ParsedItem, caItem: ParsedItem, extra = {}) {
+    const prio = at(level);
+    const opts = { benchmarkLevel: comparisonLevel(eqItem, caItem, level) };
+    return compareEvaluations(
+      evaluateItem(eqItem, profile, prio, undefined, undefined, opts),
+      evaluateItem(caItem, profile, prio, undefined, undefined, opts),
+      profile,
+      prio,
+      extra
+    );
+  }
+
+  it("counts a displaced focus's spell damage and cast speed on the equipped side", () => {
+    const wand = parse(`Item Class: Wands
+Rarity: Magic
+Plain Wand
+--------
+Item Level: 30
+--------
+20% increased Spell Damage`);
+    const focus = parse(`Item Class: Foci
+Rarity: Rare
+Rune Mind
+Woven Focus
+--------
+Energy Shield: 30
+--------
+Item Level: 30
+--------
+60% increased Spell Damage
+15% increased Cast Speed`);
+    const staff = parse(`Item Class: Staves
+Rarity: Magic
+Plain Staff
+--------
+Item Level: 30
+--------
+70% increased Spell Damage
+10% increased Cast Speed`);
+    const cmp = compareFor(caster, 30, wand, staff, { displacedOffhand: evaluateItem(focus, caster, at(30)) });
+    expect(cmp.deltas.find((d) => d.key === 'spellDmg')!.delta).toBe(-10);
+    expect(cmp.deltas.find((d) => d.key === 'castSpeed')!.delta).toBe(-5);
+  });
+
+  it('caps a unique that loses most of the weapon DPS at Trade-off', () => {
+    const rare = parse(`Item Class: Daggers
+Rarity: Rare
+Keen Edge
+Glass Shank
+--------
+Physical Damage: 40-90
+Critical Hit Chance: 6.50%
+Attacks per Second: 1.55
+--------
+Requires: Level 22
+--------
+Item Level: 24`);
+    const unique = parse(`Item Class: Daggers
+Rarity: Unique
+Shadowfang Prototype
+Glass Shank
+--------
+Physical Damage: 18-32
+Critical Hit Chance: 11.50%
+Attacks per Second: 1.55
+--------
+Requires: Level 22, 36 Dex, 36 Int
+--------
+Item Level: 24
+--------
+Grants Skill: Level 7 Shade Step
+Always Poison Enemies on Critical Hit`);
+    const cmp = compareFor(crit, 24, rare, unique);
+    expect(cmp.scoreDelta).toBeGreaterThan(0);
+    expect(cmp.verdict).toBe('Trade-off');
+    expect(cmp.headline).toContain('weapon DPS drops');
+  });
+
+  it('only counts an Exalt as craft upside for a B-grade candidate', () => {
+    const ring = (name: string, mods: string) =>
+      parse(`Item Class: Rings
+Rarity: Rare
+${name}
+Iron Ring
+--------
+Item Level: 30
+--------
+${mods}`);
+    const equipped = ring('Old Loop', ['+30 to maximum Life', '+20% to Fire Resistance', '+10% to Cold Resistance'].join('\n'));
+    const weak = ring('New Loop', ['+30 to maximum Life', '+30% to Fire Resistance'].join('\n'));
+    const cmp = compareFor(melee, 30, equipped, weak);
+    // About even, four open affixes, but grade C: no Exalt promise.
+    expect(cmp.candidate.score).toBeLessThan(52);
+    expect(cmp.scoreDelta).toBeGreaterThanOrEqual(-8);
+    expect(cmp.verdict).not.toBe('Craft Potential');
+    expect(cmp.headline).not.toContain('Exalt');
+  });
+});

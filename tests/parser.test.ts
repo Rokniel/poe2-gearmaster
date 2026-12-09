@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { parsePoE2Item } from '../src/engine/parser';
+import { parsePoE2Item, refreshStoredItem } from '../src/engine/parser';
 
 describe('Clipboard parser edge cases', () => {
   it('keeps requirement values marked (augmented) or (unmet) on the single-line Requires', () => {
@@ -172,5 +172,23 @@ Something new in 1.0`)!;
     const unknown = wand.mods.find((m) => m.text === 'Something new in 1.0')!;
     expect(unknown.affixType).toBe('unknown');
     expect(unknown.groupId).not.toBe(desecrated.groupId);
+  });
+});
+
+describe('Items saved by earlier versions', () => {
+  // Covers gear pinned before the 2026-12 audit (no isGradable / mod group ids); can go once those saves are rare.
+  it('re-reads saved gear from its clipboard text so new fields are present', () => {
+    const fresh = parsePoE2Item(`Item Class: Rings
+Rarity: Rare
+Rapture Loop
+Ruby Ring
+--------
+Item Level: 34
+--------
++44 to maximum Life`)!;
+    const { isGradable: _dropped, ...legacy } = fresh;
+    const refreshed = refreshStoredItem(legacy as typeof fresh);
+    expect(refreshed.isGradable).toBe(true);
+    expect(refreshed.mods[0].groupId).toBeDefined();
   });
 });

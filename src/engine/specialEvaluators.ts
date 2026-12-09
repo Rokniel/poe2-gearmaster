@@ -230,6 +230,7 @@ export function evaluateJewel(
   stats: DerivedStats,
   profile: BuildProfile,
   priorities: LevelingPriorities,
+  benchmarkLevel: number,
   ascendancy?: string,
   ascendancyOverrides?: AscendancyOverrideMap
 ): ItemEvaluation {
@@ -258,19 +259,21 @@ export function evaluateJewel(
   }
 
   // Scored as it is: craft upside changes the advice, never the points.
-  let hasCraftUpside = false;
+  const asIsScore = Math.round(clamp(rawScore, 0, 100));
+  let craftUpside: 'regal' | 'exalt' | null = null;
   const locked = item.corrupted || item.mirrored || item.sanctified;
   if (!locked && !item.unidentified) {
     if (item.rarity === 'Magic' && highMatches >= 2) {
-      hasCraftUpside = true;
+      craftUpside = 'regal';
       callouts.push({
         severity: 'craft',
         title: 'Both Mods Fit — Worth a Regal Orb',
         detail: 'Both mods fit your build. A Regal Orb adds a third; Exalt only if that one hits too.',
       });
       craftingAdvice.push('Apply a Regal Orb to upgrade this 2-mod Magic jewel to Rare.');
-    } else if (item.rarity === 'Rare' && highMatches >= 2 && stats.estimatedOpenAffixes >= 1) {
-      hasCraftUpside = true;
+    } else if (item.rarity === 'Rare' && highMatches >= 2 && stats.estimatedOpenAffixes >= 1 && asIsScore >= 52) {
+      // Same gate as the craft plan: an Exalt needs a B-grade item as it is.
+      craftUpside = 'exalt';
       callouts.push({
         severity: 'craft',
         title: `Open Jewel Affix (${stats.estimatedOpenAffixes} open of 4)`,
@@ -300,7 +303,7 @@ export function evaluateJewel(
     });
   }
 
-  const finalScore = Math.round(clamp(rawScore, 0, 100));
+  const finalScore = asIsScore;
   const grade = scoreToGrade(finalScore);
   const blockers = addRequirementCallout(item, priorities, finalScore, callouts);
   const verdict = withNeeds(
@@ -309,11 +312,11 @@ export function evaluateJewel(
       : grade === 'A'
         ? 'Strong Jewel for This Build — Socket It'
         : grade === 'B'
-          ? hasCraftUpside
+          ? craftUpside
             ? 'Good Jewel — Worth Crafting On'
             : 'Usable Filler Jewel'
           : grade === 'C'
-            ? hasCraftUpside
+            ? craftUpside === 'regal'
               ? 'Decent Start — Worth a Regal Orb'
               : 'Middling Jewel — Use Until Something Better Drops'
             : 'Weak for This Build — Trade or Stash for an Alt',
@@ -330,7 +333,7 @@ export function evaluateJewel(
     verdict,
     summary: `${highMatches} high-impact & ${medMatches} utility match(es) out of ${explicitMods.length} mod(s)`,
     levelBenchmarkLabel: `Standalone Jewel Evaluation (4-affix cap)`,
-    benchmarkLevel: priorities.characterLevel,
+    benchmarkLevel,
     callouts,
     modContributions,
     craftingAdvice,
@@ -363,7 +366,8 @@ export function evaluateFlask(
   item: ParsedItem,
   stats: DerivedStats,
   profile: BuildProfile,
-  priorities: LevelingPriorities
+  priorities: LevelingPriorities,
+  benchmarkLevel: number
 ): ItemEvaluation {
   const callouts: EvalCallout[] = [];
   const modContributions: ModContribution[] = [];
@@ -373,7 +377,7 @@ export function evaluateFlask(
     item.itemClass.toLowerCase().includes('mana') ||
     item.properties.recoveryResource === 'Mana';
   const recovery = item.properties.recoveryAmount ?? 0;
-  const expectedRec = bestFlaskBaseRecovery(priorities.characterLevel, isMana);
+  const expectedRec = bestFlaskBaseRecovery(benchmarkLevel, isMana);
 
   let rawScore = 24; // baseline usable flask
 
@@ -382,18 +386,18 @@ export function evaluateFlask(
   if (recovery > 0) {
     const ratio = recovery / expectedRec;
     rawScore += Math.min(44, ratio * 24);
-    if (ratio < 0.55 && priorities.characterLevel >= 12) {
+    if (ratio < 0.55 && benchmarkLevel >= 12) {
       rawScore -= 14;
       callouts.push({
         severity: 'trap',
         title: `Outdated Flask Tier (${recovery} ${isMana ? 'Mana' : 'Life'})`,
-        detail: `Low recovery for Lv.${priorities.characterLevel} (best base: ${expectedRec}). Buy a higher-level base from a vendor.`,
+        detail: `Low recovery for Lv.${benchmarkLevel} (best base: ${expectedRec}). Buy a higher-level base from a vendor.`,
       });
     } else if (ratio >= 1.15) {
       callouts.push({
         severity: 'good',
         title: `High Recovery Tier (${recovery} ${isMana ? 'Mana' : 'Life'})`,
-        detail: `Strong recovery amount for Lv.${priorities.characterLevel}.`,
+        detail: `Strong recovery amount for Lv.${benchmarkLevel}.`,
       });
     }
   }
@@ -508,8 +512,8 @@ export function evaluateFlask(
     grade,
     verdict,
     summary: summaryParts.join(' • '),
-    levelBenchmarkLabel: `Standalone ${isMana ? 'Mana' : 'Life'} Flask @ Lv.${priorities.characterLevel}`,
-    benchmarkLevel: priorities.characterLevel,
+    levelBenchmarkLabel: `Standalone ${isMana ? 'Mana' : 'Life'} Flask @ Lv.${benchmarkLevel}`,
+    benchmarkLevel,
     callouts,
     modContributions,
     craftingAdvice,
@@ -520,7 +524,8 @@ export function evaluateCharm(
   item: ParsedItem,
   stats: DerivedStats,
   profile: BuildProfile,
-  priorities: LevelingPriorities
+  priorities: LevelingPriorities,
+  benchmarkLevel: number
 ): ItemEvaluation {
   const callouts: EvalCallout[] = [];
   const modContributions: ModContribution[] = [];
@@ -654,7 +659,7 @@ export function evaluateCharm(
     verdict,
     summary: roleLabel + (item.properties.durationSeconds ? ` • ${item.properties.durationSeconds}s` : ''),
     levelBenchmarkLabel: 'Standalone Charm Evaluation',
-    benchmarkLevel: priorities.characterLevel,
+    benchmarkLevel,
     callouts,
     modContributions,
     craftingAdvice,
