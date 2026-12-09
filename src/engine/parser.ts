@@ -218,18 +218,15 @@ function isPropertySection(lines: string[]): boolean {
     'Recovers ',
     'Consumes ',
     'Lasts ',
-    'One Handed',
-    'Two Handed',
-    'Wand',
-    'Staff',
-    'Bow',
-    'Crossbow',
-    'Quarterstaff',
-    'Spear',
-    'Sceptre',
   ];
+  // Weapon-type label lines ("Bow", "One Handed Sword") must match whole: mods such as
+  // "Bow Attacks fire an additional Arrow" start with the same word.
+  const typeLabel = /^(?:One Handed|Two Handed|Wand|Staff|Bow|Crossbow|Quarterstaff|Spear|Sceptre)(?: [A-Z][a-z]+)?$/;
   return lines.some(
-    (line) => propPrefixes.some((p) => line.startsWith(p)) || /^Quality(?: \([^)]*\))?:/.test(line)
+    (line) =>
+      propPrefixes.some((p) => line.startsWith(p)) ||
+      typeLabel.test(line) ||
+      /^Quality(?: \([^)]*\))?:/.test(line)
   );
 }
 
@@ -244,6 +241,7 @@ function isMetaLine(line: string): boolean {
     l === 'Split' ||
     l === 'Fractured Item' ||
     l === 'Desecrated' ||
+    /^-{4,}$/.test(l) ||
     /^Currently has \d+ Charges?$/i.test(l) ||
     ll.startsWith('you cannot use this item') ||
     l.startsWith('Note:') ||
