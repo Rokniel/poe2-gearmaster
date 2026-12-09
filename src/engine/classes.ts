@@ -1,0 +1,106 @@
+import { PoE2Class } from '../types/profile';
+
+export interface PoE2ClassInfo {
+  id: PoE2Class;
+  label: string;
+  ascendancies: string[];
+  defaultPlaystyleId: string;
+}
+
+export const POE2_CLASSES: PoE2ClassInfo[] = [
+  {
+    id: 'Any',
+    label: 'Unset / Any Class',
+    ascendancies: [],
+    defaultPlaystyleId: 'playstyle_general',
+  },
+  {
+    id: 'Warrior',
+    label: 'Warrior',
+    ascendancies: ['Titan', 'Warbringer', 'Smith of Kitava'],
+    defaultPlaystyleId: 'playstyle_phys_melee',
+  },
+  {
+    id: 'Ranger',
+    label: 'Ranger',
+    ascendancies: ['Deadeye', 'Pathfinder'],
+    defaultPlaystyleId: 'playstyle_ele_bow',
+  },
+  {
+    id: 'Huntress',
+    label: 'Huntress',
+    ascendancies: ['Amazon', 'Ritualist'],
+    defaultPlaystyleId: 'playstyle_ele_melee',
+  },
+  {
+    id: 'Mercenary',
+    label: 'Mercenary',
+    ascendancies: ['Witch Hunter', 'Gemling Legionnaire', 'Tactician'],
+    defaultPlaystyleId: 'playstyle_ele_bow',
+  },
+  {
+    id: 'Witch',
+    label: 'Witch',
+    ascendancies: ['Infernalist', 'Blood Mage', 'Lich'],
+    defaultPlaystyleId: 'playstyle_minion_army',
+  },
+  {
+    id: 'Sorceress',
+    label: 'Sorceress',
+    ascendancies: ['Stormweaver', 'Chronomancer', 'Disciple of Varashta'],
+    defaultPlaystyleId: 'playstyle_ele_caster',
+  },
+  {
+    id: 'Monk',
+    label: 'Monk',
+    ascendancies: ['Invoker', 'Acolyte of Chayula'],
+    defaultPlaystyleId: 'playstyle_ele_melee',
+  },
+  {
+    id: 'Druid',
+    label: 'Druid',
+    ascendancies: ['Shaman', 'Oracle'],
+    defaultPlaystyleId: 'playstyle_hybrid_caster',
+  },
+  {
+    id: 'Shadow',
+    label: 'Shadow',
+    ascendancies: ['Assassin', 'Infiltrator'],
+    defaultPlaystyleId: 'playstyle_crit_skirmisher',
+  },
+  {
+    id: 'Duelist',
+    label: 'Duelist',
+    ascendancies: ['Knight', 'Master-at-Arms'],
+    defaultPlaystyleId: 'playstyle_phys_melee',
+  },
+];
+
+export const ALL_WEAPON_CLASSES: string[] = [
+  'Bows',
+  'Crossbows',
+  'Quarterstaves',
+  'Spears',
+  'Two Hand Maces',
+  'One Hand Maces',
+  'Two Hand Swords',
+  'One Hand Swords',
+  'Two Hand Axes',
+  'One Hand Axes',
+  'Daggers',
+  'Claws',
+  'Flails',
+  'Wands',
+  'Staves',
+  'Sceptres',
+  'Talismans',
+];
+
+export function getAscendanciesForClass(poeClass: PoE2Class): string[] {
+  return POE2_CLASSES.find((c) => c.id === poeClass)?.ascendancies ?? [];
+}
+
+export function formatClassIdentity(poeClass: PoE2Class, ascendancy?: string): string {
+  if (!poeClass || poeClass === 'Any') return '';
+  return ascendancy?.trim() ? `${poeClass} (${ascendancy.trim()})` : poeClass;
+}

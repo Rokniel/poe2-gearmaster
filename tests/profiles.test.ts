@@ -1,0 +1,88 @@
+import { describe, expect, it } from 'vitest';
+import { BUILTIN_PROFILES, DEFAULT_PRIORITIES, getProfileById } from '../src/engine/profiles';
+import {
+  exportProfileToString,
+  importProfileFromString,
+  PROFILE_CODE_PREFIX,
+} from '../src/engine/profileCodec';
+import { parsePoE2Item } from '../src/engine/parser';
+import { evaluateItem } from '../src/engine/evaluator';
+import { formatClassIdentity, getAscendanciesForClass } from '../src/engine/classes';
+
+describe('Decoupled Profiles, Class/Ascendancy, and Export/Import Codec', () => {
+  it('round-trips a custom BuildProfile cleanly through POE2GM1 export/import strings', () => {
+    const base = getProfileById('playstyle_hybrid_bow_melee');
+    const custom = {
+      ...base,
+      name: 'Deadeye Bow + Quarterstaff Swap',
+      description: 'Bow for clear, Quarterstaff for stun/bosses',
+      suggestedClass: 'Ranger' as const,
+      suggestedAscendancy: 'Deadeye',
+      isCustom: true,
+    };
+
+    const code = exportProfileToString(custom);
+    expect(code.startsWith(PROFILE_CODE_PREFIX)).toBe(true);
+    expect(code).not.toMatch(/[+/=\s]/); // URL & copy-paste safe
+
+    const decoded = importProfileFromString(code);
+    expect(decoded.ok).toBe(true);
+    if (!decoded.ok) return;
+
+    expect(decoded.profile.name).toBe('Deadeye Bow + Quarterstaff Swap');
+    expect(decoded.profile.preferredWeapons).toEqual(custom.preferredWeapons);
+    expect(decoded.profile.skillTags).toEqual(['projectile', 'melee']);
+    expect(decoded.profile.suggestedClass).toBe('Ranger');
+    expect(decoded.profile.suggestedAscendancy).toBe('Deadeye');
+    expect(decoded.profile.weights.eDps).toBe(custom.weights.eDps);
+    expect(decoded.profile.isCustom).toBe(true);
+  });
+
+  it('rejects invalid or truncated import strings with helpful error messages', () => {
+    const badPrefix = importProfileFromString('NOT_A_CODE');
+    expect(badPrefix.ok).toBe(false);
+
+    const badB64 = importProfileFromString('POE2GM1:%%%notbase64%%%');
+    expect(badB64.ok).toBe(false);
+  });
+
+  it('maps legacy v0.1 class-coupled profile IDs cleanly to new decoupled playstyles', () => {
+    expect(getProfileById('sorceress_ele_caster').id).toBe('playstyle_ele_caster');
+    expect(getProfileById('warrior_phys_slam').id).toBe('playstyle_phys_melee');
+    expect(getProfileById('witch_minions').id).toBe('playstyle_minion_army');
+  });
+
+  it('scores both Bows and Quarterstaves with zero off-archetype penalty under Hybrid Bow + Melee', () => {
+    const hybrid = getProfileById('playstyle_hybrid_bow_melee');
+    const qstaffRaw = `Item Class: Quarterstaves
+Rarity: Rare
+Oblivion Mast
+Long Quarterstaff
+--------
+Physical Damage: 9-18
+Elemental Damage: 2-5 (cold), 1-14 (lightning)
+Critical Hit Chance: 10.00%
+Attacks per Second: 1.40
+--------
+Requires: Level 4, 9 Dex
+--------
+Item Level: 7
+--------
++2 to Level of all Melee Skills`;
+
+    const item = parsePoE2Item(qstaffRaw)!;
+    const ev = evaluateItem(item, hybrid, { ...DEFAULT_PRIORITIES, characterLevel: 6 });
+
+    expect(ev.callouts.some((c) => c.title.includes('Off-Archetype'))).toBe(false);
+    expect(ev.modContributions.find((m) => m.text.includes('Melee Skills'))?.impact).toBe('high');
+  });
+
+  it('provides ascendancy lists per class and formats identity cleanly', () => {
+    expect(getAscendanciesForClass('Ranger')).toContain('Deadeye');
+    expect(getAscendanciesForClass('Any')).toEqual([]);
+    expect(formatClassIdentity('Ranger', 'Deadeye')).toBe('Ranger (Deadeye)');
+    expect(formatClassIdentity('Monk', '')).toBe('Monk');
+    expect(formatClassIdentity('Any', '')).toBe('');
+    expect(BUILTIN_PROFILES.length).toBeGreaterThanOrEqual(9);
+  });
+});

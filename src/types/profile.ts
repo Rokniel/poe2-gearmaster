@@ -1,3 +1,5 @@
+import { EquippedSlotKey, ParsedItem, WeaponSet } from './item';
+
 export type DamageStyle =
   | 'physical_attack'
   | 'elemental_attack'
@@ -8,7 +10,10 @@ export type DamageStyle =
 
 export type DefenseStyle = 'armour' | 'evasion' | 'energy_shield' | 'hybrid';
 
+export type SkillTag = 'melee' | 'projectile' | 'spell' | 'minion';
+
 export type PoE2Class =
+  | 'Any'
   | 'Warrior'
   | 'Ranger'
   | 'Huntress'
@@ -18,8 +23,7 @@ export type PoE2Class =
   | 'Monk'
   | 'Druid'
   | 'Shadow'
-  | 'Duelist'
-  | 'Any';
+  | 'Duelist';
 
 export interface StatWeights {
   pDps: number;
@@ -54,11 +58,11 @@ export interface LevelingPriorities {
   prioritizeMovementSpeed: boolean;
 }
 
-import { EquippedSlotKey, ParsedItem, WeaponSet } from './item';
-
 export interface CharacterLoadout {
   id: string;
   name: string;
+  poeClass: PoE2Class;
+  ascendancy: string; // '' means None / Pre-Ascendancy
   profileId: string;
   priorities: LevelingPriorities;
   activeWeaponSet: WeaponSet;
@@ -68,13 +72,13 @@ export interface CharacterLoadout {
 export interface BuildProfile {
   id: string;
   name: string;
-  poeClass: PoE2Class;
-  ascendancyHint: string;
   description: string;
   damageStyle: DamageStyle;
   defenseStyle: DefenseStyle;
-  preferredWeapons: string[];
-  primarySkillTag: 'melee' | 'projectile' | 'spell' | 'minion' | 'any';
+  preferredWeapons: string[]; // empty = any weapon allowed without penalty
+  skillTags: SkillTag[];      // empty = all +Skill Level mods count
   weights: StatWeights;
+  suggestedClass?: PoE2Class;
+  suggestedAscendancy?: string;
   isCustom?: boolean;
 }

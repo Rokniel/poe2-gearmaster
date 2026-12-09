@@ -57,18 +57,29 @@ function expectedDefenseForLevel(level: number, slot: ParsedItem['slot']): numbe
 }
 
 function getRelevantSkillLevels(stats: DerivedStats, profile: BuildProfile): number {
-  switch (profile.primarySkillTag) {
-    case 'spell':
-      return stats.plusSpellLevels;
-    case 'melee':
-      return stats.plusMeleeLevels;
-    case 'projectile':
-      return stats.plusProjectileLevels;
-    case 'minion':
-      return stats.plusMinionLevels;
-    default:
-      return stats.plusSkillLevels;
+  const tags = profile.skillTags;
+  if (!tags || tags.length === 0) {
+    return stats.plusSkillLevels;
   }
+  let best = 0;
+  if (tags.includes('spell')) best = Math.max(best, stats.plusSpellLevels);
+  if (tags.includes('melee')) best = Math.max(best, stats.plusMeleeLevels);
+  if (tags.includes('projectile')) best = Math.max(best, stats.plusProjectileLevels);
+  if (tags.includes('minion')) best = Math.max(best, stats.plusMinionLevels);
+  return best;
+}
+
+function modMatchesSkillTags(modLower: string, profile: BuildProfile): boolean {
+  const tags = profile.skillTags;
+  if (!tags || tags.length === 0) return true;
+  if (modLower.includes('all skills')) return true;
+  if (tags.includes('spell') && /(spell|fire|cold|lightning|chaos|occult)/.test(modLower)) {
+    return true;
+  }
+  if (tags.includes('melee') && modLower.includes('melee')) return true;
+  if (tags.includes('projectile') && modLower.includes('projectile')) return true;
+  if (tags.includes('minion') && modLower.includes('minion')) return true;
+  return false;
 }
 
 function scoreToGrade(score: number): Grade {
@@ -206,7 +217,15 @@ export function evaluateItem(
 
       if (
         profile.preferredWeapons.length > 0 &&
-        !profile.preferredWeapons.some((pw) => pw.toLowerCase() === item.itemClass.toLowerCase())
+        !profile.preferredWeapons.some((pw) => {
+          const pwl = pw.toLowerCase();
+          const icl = item.itemClass.toLowerCase();
+          return (
+            pwl === icl ||
+            (pwl === 'quarterstaves' && icl === 'warstaves') ||
+            (pwl === 'warstaves' && icl === 'quarterstaves')
+          );
+        })
       ) {
         rawScore *= 0.72;
         callouts.push({
@@ -418,12 +437,7 @@ export function evaluateItem(
     let mScore = 0;
 
     if (t.includes('to level of all')) {
-      const relevant =
-        (profile.primarySkillTag === 'spell' && /(spell|fire|cold|lightning|chaos|all skills)/.test(t)) ||
-        (profile.primarySkillTag === 'melee' && /(melee|all skills)/.test(t)) ||
-        (profile.primarySkillTag === 'projectile' && /(projectile|all skills)/.test(t)) ||
-        (profile.primarySkillTag === 'minion' && /(minion|all skills)/.test(t)) ||
-        profile.primarySkillTag === 'any';
+      const relevant = modMatchesSkillTags(t, profile);
       impact = relevant ? 'high' : 'low';
       reason = relevant ? 'Massive leveling multiplier for your skills' : 'Wrong skill tag for your build';
       mScore = relevant ? 25 : 2;
