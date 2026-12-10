@@ -88,7 +88,7 @@ const FACTOR_WORDS: Record<ScoreFactor, string> = {
   resistances: 'resistances',
   defences: 'defences',
   movementSpeed: 'Movement Speed',
-  utility: 'attributes, mana and sustain',
+  utility: 'attributes, mana and recovery',
 };
 
 /** Differences smaller than this many score points do not tip a close call. */

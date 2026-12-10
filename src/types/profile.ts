@@ -58,9 +58,14 @@ export interface StatWeights {
   elementalRes: number;
   chaosRes: number;
   movementSpeed: number;
-  attributes: number;
-  leechAndSustain: number;
+  strength: number;
+  dexterity: number;
+  intelligence: number;
+  lifeRecovery: number;
+  manaRecovery: number;
 }
+
+export type FocusKey = keyof StatWeights | 'attributes' | 'leechAndSustain';
 
 export interface LevelingPriorities {
   characterLevel: number;
@@ -70,8 +75,8 @@ export interface LevelingPriorities {
   needChaosRes: boolean;
   prioritizeSurvivability: boolean;
   prioritizeMovementSpeed: boolean;
-  /** Up to two stats the build likes, scored as highly as the playstyle's main stats. */
-  buildFocus: (keyof StatWeights)[];
+  /** Up to two stats (or stat groups) the build likes, scored as highly as the playstyle's main stats. */
+  buildFocus: FocusKey[];
 }
 
 export interface CharacterLoadout {

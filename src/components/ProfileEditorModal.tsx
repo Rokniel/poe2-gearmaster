@@ -93,8 +93,11 @@ const WEIGHT_GROUPS: {
       { key: 'movementSpeed', label: 'Movement Speed' },
       { key: 'spirit', label: 'Spirit' },
       { key: 'mana', label: 'Mana' },
-      { key: 'attributes', label: 'Attributes' },
-      { key: 'leechAndSustain', label: 'Leech & Regen' },
+      { key: 'strength', label: 'Strength' },
+      { key: 'dexterity', label: 'Dexterity' },
+      { key: 'intelligence', label: 'Intelligence' },
+      { key: 'lifeRecovery', label: 'Life Recovery' },
+      { key: 'manaRecovery', label: 'Mana Recovery' },
     ],
   },
 ];

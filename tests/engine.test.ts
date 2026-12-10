@@ -418,5 +418,45 @@ describe('Ordinary gear scoring coverage', () => {
         'Loses 23% increased Spirit — check your minions and auras still fit.'
       );
     }],
+    ['equal attribute weights score exactly as the single pre-split weight did', () => {
+      // 4 + 4 + 4 + 6 attributes land on a rounding boundary that a reordered formula flips from 4 to 3.
+      const ring = itemWith('Rings', 'Iron Ring', ['+4 to all Attributes', '+6 to Dexterity']);
+      expect(evaluateItem(ring, melee, { ...prio, characterLevel: 80 }).score).toBe(4);
+    }],
+    ['unequal attribute and recovery weights score favoured stats higher', () => {
+      const strFavored = { ...melee, weights: { ...melee.weights, life: 0.5, mana: 0.5, strength: 1, dexterity: 0, intelligence: 0 } };
+      const intFavored = { ...melee, weights: { ...melee.weights, life: 0.5, mana: 0.5, strength: 0, dexterity: 0, intelligence: 1 } };
+      const strRing = itemWith('Rings', 'Iron Ring', ['+30 to Strength']);
+      const intRing = itemWith('Rings', 'Iron Ring', ['+30 to Intelligence']);
+      expect(evaluateItem(strRing, strFavored, prio).score).toBeGreaterThan(evaluateItem(intRing, strFavored, prio).score);
+      expect(evaluateItem(intRing, intFavored, prio).scoreParts?.utility).toBeGreaterThan(
+        evaluateItem(strRing, intFavored, prio).scoreParts?.utility ?? 0
+      );
+
+      const lifeRec = { ...melee, weights: { ...melee.weights, lifeRecovery: 1, manaRecovery: 0 } };
+      const manaRec = { ...melee, weights: { ...melee.weights, lifeRecovery: 0, manaRecovery: 1 } };
+      expect(evalMod('Rings', 'Iron Ring', ['Leech 5% of Physical Attack Damage as Life'], lifeRec).score).toBeGreaterThan(
+        evalMod('Rings', 'Iron Ring', ['Leech 5% of Physical Attack Damage as Mana'], lifeRec).score
+      );
+      expect(evalMod('Rings', 'Iron Ring', ['Leech 5% of Physical Attack Damage as Mana'], manaRec).score).toBeGreaterThan(
+        evalMod('Rings', 'Iron Ring', ['Leech 5% of Physical Attack Damage as Life'], manaRec).score
+      );
+      expect(evalMod('Rings', 'Iron Ring', ['Gain 20 Life per enemy killed'], lifeRec).score).toBeGreaterThan(
+        evalMod('Rings', 'Iron Ring', ['Gain 20 Mana per enemy killed'], lifeRec).score
+      );
+      expect(evalMod('Rings', 'Iron Ring', ['Gain 20 Mana per enemy killed'], manaRec).score).toBeGreaterThan(
+        evalMod('Rings', 'Iron Ring', ['Gain 20 Life per enemy killed'], manaRec).score
+      );
+      // Mana regen still gets its extra points through the Mana weight even when manaRecovery is 0.
+      expect(evalMod('Rings', 'Iron Ring', ['40% increased Mana Regeneration Rate'], manaRec).score).toBeGreaterThan(
+        evalMod('Rings', 'Iron Ring', ['40% increased Mana Regeneration Rate'], lifeRec).score
+      );
+      expect(evalMod('Rings', 'Iron Ring', ['40% increased Mana Regeneration Rate'], lifeRec).score).toBeGreaterThan(0);
+      // Caster weapon on-kill uses the matching resource's recovery weight.
+      const casterLifeRec = { ...eleCaster, weights: { ...eleCaster.weights, lifeRecovery: 1, manaRecovery: 0 } };
+      const casterManaRec = { ...eleCaster, weights: { ...eleCaster.weights, lifeRecovery: 0, manaRecovery: 1 } };
+      expect(evalMod('Wands', 'Attuned Wand', ['Gain 15 Mana per enemy killed'], casterManaRec).score).toBeGreaterThan(0);
+      expect(evalMod('Wands', 'Attuned Wand', ['Gain 15 Mana per enemy killed'], casterLifeRec).score).toBe(0);
+    }],
   ])('%s', (_name, check) => check());
 });

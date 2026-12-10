@@ -6,6 +6,7 @@ import {
   BuildSetup,
   CharacterLoadout,
   DefenseStyle,
+  FocusKey,
   LevelingPriorities,
   PoE2Class,
   SkillTag,
@@ -15,7 +16,12 @@ import { AppSettings, DisplayMode } from '../types/settings';
 import { parsePoE2Item } from '../engine/parser';
 import { ALL_WEAPON_CLASSES, POE2_CLASSES } from '../engine/classes';
 import { BUILTIN_PROFILES, DEFAULT_PRIORITIES } from '../engine/profiles';
-import { FOCUS_STATS, MAX_BUILD_FOCUS, STAT_WEIGHT_LABELS } from '../engine/ascendancies';
+import {
+  FOCUS_GROUPS,
+  FOCUS_STATS,
+  MAX_BUILD_FOCUS,
+  STAT_WEIGHT_LABELS,
+} from '../engine/ascendancies';
 import { ALL_EQUIPPED_SLOTS } from '../engine/slots';
 import { DAMAGE_STYLES, DAMAGE_TYPES, DELIVERIES } from '../engine/buildSetup';
 import { DEFAULT_SETTINGS } from './bridge';
@@ -50,6 +56,13 @@ const CLASS_IDS: PoE2Class[] = POE2_CLASSES.map((c) => c.id);
 const DEFENSE_STYLES: DefenseStyle[] = ['armour', 'evasion', 'energy_shield', 'hybrid'];
 const SKILL_TAGS: SkillTag[] = ['melee', 'projectile', 'spell', 'minion'];
 const STAT_KEYS = Object.keys(STAT_WEIGHT_LABELS) as (keyof StatWeights)[];
+const LEGACY_WEIGHT_FALLBACK: Partial<Record<keyof StatWeights, string>> = {
+  strength: 'attributes',
+  dexterity: 'attributes',
+  intelligence: 'attributes',
+  lifeRecovery: 'leechAndSustain',
+  manaRecovery: 'leechAndSustain',
+};
 const OVERRIDE_FLAGS = [
   'bodyEsAsLife',
   'highlightNormalBody',
@@ -144,7 +157,7 @@ function normalizePriorities(value: unknown): LevelingPriorities {
     prioritizeSurvivability: booleanOr(raw.prioritizeSurvivability, d.prioritizeSurvivability),
     prioritizeMovementSpeed: booleanOr(raw.prioritizeMovementSpeed, d.prioritizeMovementSpeed),
     buildFocus: Array.isArray(raw.buildFocus)
-      ? [...new Set(raw.buildFocus.filter((k): k is keyof StatWeights => FOCUS_STATS.includes(k)))].slice(0, MAX_BUILD_FOCUS)
+      ? [...new Set(raw.buildFocus.filter((k): k is FocusKey => FOCUS_STATS.includes(k)))].slice(0, MAX_BUILD_FOCUS)
       : d.buildFocus,
   };
 }
@@ -191,7 +204,9 @@ function normalizeWeights(value: unknown): StatWeights {
   const raw = asRecord(value);
   const weights = { ...FALLBACK_PROFILE.weights };
   for (const key of STAT_KEYS) {
-    weights[key] = numberOr(raw[key], weights[key], 0, 1);
+    const legacyKey = LEGACY_WEIGHT_FALLBACK[key];
+    const fallback = legacyKey ? numberOr(raw[legacyKey], weights[key], 0, 1) : weights[key];
+    weights[key] = numberOr(raw[key], fallback, 0, 1);
   }
   return weights;
 }
@@ -221,14 +236,23 @@ function normalizeCustomProfile(value: unknown): BuildProfile | undefined {
 
 function normalizeOverride(value: unknown): AscendancyOverride | undefined {
   if (!isRecord(value)) return undefined;
+  const byKey = new Map<keyof StatWeights, { delta: number; explicit: boolean }>();
+  for (const nudge of asArray(value.weightDeltas)) {
+    const raw = asRecord(nudge);
+    if (typeof raw.delta !== 'number' || !Number.isFinite(raw.delta)) continue;
+    const explicitKey = oneOf(raw.key, STAT_KEYS);
+    if (explicitKey) {
+      byKey.set(explicitKey, { delta: raw.delta, explicit: true });
+    } else if (typeof raw.key === 'string' && Object.hasOwn(FOCUS_GROUPS, raw.key)) {
+      for (const k of FOCUS_GROUPS[raw.key as keyof typeof FOCUS_GROUPS]) {
+        if (!byKey.get(k)?.explicit) {
+          byKey.set(k, { delta: raw.delta, explicit: false });
+        }
+      }
+    }
+  }
   const override: AscendancyOverride = {
-    weightDeltas: asArray(value.weightDeltas).flatMap((nudge) => {
-      const raw = asRecord(nudge);
-      const key = oneOf(raw.key, STAT_KEYS);
-      return key && typeof raw.delta === 'number' && Number.isFinite(raw.delta)
-        ? [{ key, delta: raw.delta }]
-        : [];
-    }),
+    weightDeltas: [...byKey.entries()].map(([key, { delta }]) => ({ key, delta })),
   };
   if (typeof value.fireResMultiplier === 'number' && Number.isFinite(value.fireResMultiplier)) {
     override.fireResMultiplier = value.fireResMultiplier;
