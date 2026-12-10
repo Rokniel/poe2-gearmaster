@@ -11,6 +11,7 @@ import {
 } from '../types/settings';
 import { looksLikeOtherLanguagePoE2Item, looksLikePoE2Item } from '../engine/parser';
 import { PROFILE_CODE_PREFIX } from '../engine/profileCodec';
+import { backupFileName, BackupKind } from './backup';
 
 export const DEFAULT_HOTKEY_BINDINGS: HotkeyBindingInfo[] = [
   { action: 'inspectItem', combo: 'Alt+D', defaultCombo: 'Alt+D' },
@@ -64,13 +65,6 @@ export async function listenGameContext(
     if (evt.payload) handler(evt.payload);
   });
   return unlisten;
-}
-
-export async function getGameContext(): Promise<GameContext> {
-  if (isTauriRuntime()) {
-    return tauriInvoke<GameContext>('get_game_context');
-  }
-  return {};
 }
 
 export async function setClientLogPath(path: string): Promise<GameContext> {
@@ -152,6 +146,33 @@ export async function setHotkey(
 
 export async function resetHotkeys(): Promise<ResetHotkeysResult> {
   return tauriInvoke<ResetHotkeysResult>('reset_hotkeys');
+}
+
+export async function replaceHotkeys(
+  hotkeys: Record<string, string>
+): Promise<HotkeyBindingInfo[] | null> {
+  if (!isTauriRuntime()) return null;
+  return tauriInvoke<HotkeyBindingInfo[]>('replace_hotkeys', { hotkeys });
+}
+
+export async function saveBackupFile(
+  kind: BackupKind,
+  date: string,
+  contents: string
+): Promise<string | null> {
+  if (isTauriRuntime()) {
+    return tauriInvoke<string>('save_backup_file', { kind, date, contents });
+  }
+  const url = URL.createObjectURL(new Blob([contents], { type: 'application/json' }));
+  Object.assign(document.createElement('a'), { href: url, download: backupFileName(kind, date) }).click();
+  window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+  return null;
+}
+
+export async function revealBackupFile(path: string): Promise<void> {
+  if (isTauriRuntime()) {
+    await tauriInvoke<void>('reveal_backup_file', { path });
+  }
 }
 
 export async function suspendHotkeys(): Promise<void> {

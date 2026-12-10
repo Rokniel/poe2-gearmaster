@@ -261,19 +261,15 @@ pub(crate) fn validate_rebind(
     Ok((combo, shortcut))
 }
 
-/// Loads hotkey bindings from JSON with per-action fallback for missing/invalid entries;
-/// if the resulting set has any duplicate shortcut, falls back to all defaults.
-pub(crate) fn load_bindings_from_str(contents: &str) -> Vec<HotkeyBinding> {
-    let Ok(serde_json::Value::Object(map)) = serde_json::from_str::<serde_json::Value>(contents)
-    else {
-        return default_bindings();
-    };
-
+/// Builds hotkey bindings from an action-id -> combo lookup with per-action fallback for
+/// missing/invalid entries; if the resulting set has any duplicate shortcut, falls back to all defaults.
+pub(crate) fn bindings_from_combos<'a>(
+    get: impl Fn(&str) -> Option<&'a str>,
+) -> Vec<HotkeyBinding> {
     let bindings: Vec<HotkeyBinding> = HotkeyAction::ALL
         .into_iter()
         .map(|action| {
-            map.get(action.id())
-                .and_then(|v| v.as_str())
+            get(action.id())
                 .and_then(|raw| validate_combo(raw).ok())
                 .map(|(combo, shortcut)| HotkeyBinding {
                     action,
@@ -290,6 +286,16 @@ pub(crate) fn load_bindings_from_str(contents: &str) -> Vec<HotkeyBinding> {
         bindings
     } else {
         default_bindings()
+    }
+}
+
+/// Loads hotkey bindings from JSON using `bindings_from_combos`.
+pub(crate) fn load_bindings_from_str(contents: &str) -> Vec<HotkeyBinding> {
+    match serde_json::from_str::<serde_json::Value>(contents) {
+        Ok(serde_json::Value::Object(map)) => {
+            bindings_from_combos(|id| map.get(id).and_then(|v| v.as_str()))
+        }
+        _ => default_bindings(),
     }
 }
 
@@ -660,6 +666,46 @@ impl HotkeyManager {
         report_failures(app, failed.clone());
         crate::update_tray_hotkey_labels(app);
         Ok(ResetHotkeysResult { bindings, failed })
+    }
+
+    /// Replaces the full hotkey set at once on the main thread (used when restoring a backup).
+    /// Applies the same validation and default-fallback rules as loading `hotkeys.json`, saves and
+    /// syncs once, and reports OS registration conflicts through the existing once-per-run path.
+    pub fn replace_hotkeys_on_main_thread(
+        &self,
+        app: &AppHandle,
+        incoming: &HashMap<String, String>,
+    ) -> Result<Vec<HotkeyEntry>, String> {
+        let (bindings, failed, old_combos) = {
+            let Ok(mut state) = self.state.lock() else {
+                return Err("Hotkey manager state unavailable.".to_string());
+            };
+            let old = state.bindings.clone();
+            state.suspended = false;
+            state.bindings = bindings_from_combos(|id| incoming.get(id).map(String::as_str));
+            let failed = sync(&mut state, app);
+
+            if let Some(ref path) = state.storage_path {
+                if let Err(err) = save_bindings_to_path(path, &state.bindings) {
+                    state.bindings = old;
+                    let _ = sync(&mut state, app);
+                    return Err(err);
+                }
+            }
+            let old_combos: Vec<String> = old.into_iter().map(|b| b.combo).collect();
+            (entries_from_bindings(&state.bindings), failed, old_combos)
+        };
+
+        if let Some(failures) = app.try_state::<HotkeyFailures>() {
+            for combo in old_combos {
+                if !failed.contains(&combo) {
+                    failures.remove(&combo);
+                }
+            }
+        }
+        report_failures(app, failed);
+        crate::update_tray_hotkey_labels(app);
+        Ok(bindings)
     }
 }
 
@@ -1288,7 +1334,15 @@ mod tests {
                 ["Alt+E", "Alt+D", "Alt+Shift+M", "Alt+G"],
             ),
             (r#"{"inspectItem":"Alt+Q","pinEquipped":"Alt+Q"}"#, defaults),
+            (
+                r#"{"inspectItem":"alt+q","pinEquipped":"ALT+KeyQ"}"#,
+                defaults,
+            ),
             (r#"{"inspectItem":"Alt+E","pinEquipped":"bad"}"#, defaults),
+            (
+                r#"{"inspectItem":"Alt+Q","unknownAction":"Alt+9"}"#,
+                ["Alt+Q", "Alt+E", "Alt+Shift+M", "Alt+G"],
+            ),
         ];
         for (json, expected) in cases {
             assert_eq!(combos(load_bindings_from_str(json)), *expected, "{json}");
