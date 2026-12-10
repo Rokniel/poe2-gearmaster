@@ -2,6 +2,7 @@ import {
   AscendancyOverride,
   AscendancyOverrideMap,
   BuildProfile,
+  FocusKey,
   StatWeights,
 } from '../types/profile';
 
@@ -24,36 +25,57 @@ export const STAT_WEIGHT_LABELS: Record<keyof StatWeights, string> = {
   elementalRes: 'Elemental Res',
   chaosRes: 'Chaos Res',
   movementSpeed: 'Movement Speed',
-  attributes: 'Attributes',
-  leechAndSustain: 'Leech & Regen',
+  strength: 'Strength',
+  dexterity: 'Dexterity',
+  intelligence: 'Intelligence',
+  lifeRecovery: 'Life Recovery',
+  manaRecovery: 'Mana Recovery',
+};
+
+/** Stat groups offered as build-focus picks (also used to migrate pre-split weights and nudges). */
+export const FOCUS_GROUPS: Record<'attributes' | 'leechAndSustain', readonly (keyof StatWeights)[]> = {
+  attributes: ['strength', 'dexterity', 'intelligence'],
+  leechAndSustain: ['lifeRecovery', 'manaRecovery'],
+};
+
+const FOCUS_GROUP_LABELS: Record<keyof typeof FOCUS_GROUPS, string> = {
+  attributes: 'All Attributes',
+  leechAndSustain: 'All Recovery',
 };
 
 /** Stats every leveling build wants; the values line names them after the build-defining ones. */
 const UNIVERSAL_STATS: (keyof StatWeights)[] = ['life', 'elementalRes', 'movementSpeed'];
 
-/** A short name for a stat, as the values line and the build focus picker show it. */
-export function statLabel(k: keyof StatWeights): string {
-  return k === 'spellDamage' ? 'Spell Damage' : k === 'crit' ? 'Crit' : STAT_WEIGHT_LABELS[k];
+/** A short name for a stat or focus group, as the values line and the build focus picker show it. */
+export function statLabel(k: FocusKey): string {
+  if (k in FOCUS_GROUP_LABELS) return FOCUS_GROUP_LABELS[k as keyof typeof FOCUS_GROUPS];
+  return k === 'spellDamage' ? 'Spell Damage' : k === 'crit' ? 'Crit' : STAT_WEIGHT_LABELS[k as keyof StatWeights];
 }
 
 export const MAX_BUILD_FOCUS = 2;
-/** Stats a build can focus on. Resistances and Movement Speed have their own "Need right now" toggles. */
-export const FOCUS_STATS: (keyof StatWeights)[] = (Object.keys(STAT_WEIGHT_LABELS) as (keyof StatWeights)[]).filter(
-  (k) => k !== 'elementalRes' && k !== 'chaosRes' && k !== 'movementSpeed'
-);
+/** Stats and stat groups a build can focus on. Resistances and Movement Speed have their own "Need right now" toggles. */
+export const FOCUS_STATS: FocusKey[] = (Object.keys(STAT_WEIGHT_LABELS) as (keyof StatWeights)[])
+  .filter((k) => k !== 'elementalRes' && k !== 'chaosRes' && k !== 'movementSpeed')
+  .flatMap((k): FocusKey[] =>
+    k === 'strength' ? ['attributes', k] : k === 'lifeRecovery' ? ['leechAndSustain', k] : [k]
+  );
 
 /**
- * Raises each build focus stat to the weight of the playstyle's strongest build-defining stat, so a
- * pick always matters: a stat the playstyle ignores becomes a main stat, and a main stat stays one.
+ * Raises each build focus stat (or group's members) to the weight of the playstyle's strongest
+ * build-defining stat, so a pick always matters: a stat the playstyle ignores becomes a main stat,
+ * and a main stat stays one.
  */
-export function applyBuildFocus(weights: StatWeights, focus: readonly (keyof StatWeights)[] = []): StatWeights {
+export function applyBuildFocus(weights: StatWeights, focus: readonly FocusKey[] = []): StatWeights {
   const picks = focus.filter((k) => FOCUS_STATS.includes(k));
   if (picks.length === 0) return weights;
   const main = Math.max(
     ...(Object.entries(weights) as [keyof StatWeights, number][]).filter(([k]) => !UNIVERSAL_STATS.includes(k)).map(([, v]) => v)
   );
   const lifted = { ...weights };
-  for (const k of picks) lifted[k] = Math.max(lifted[k], main);
+  for (const k of picks) {
+    const members = Object.hasOwn(FOCUS_GROUPS, k) ? FOCUS_GROUPS[k as keyof typeof FOCUS_GROUPS] : [k as keyof StatWeights];
+    for (const m of members) lifted[m] = Math.max(lifted[m], main);
+  }
   return lifted;
 }
 
@@ -62,14 +84,17 @@ export function applyBuildFocus(weights: StatWeights, focus: readonly (keyof Sta
  * universal ones it leans on (Life, Res, Movement Speed). Stats in `omit` (the build focus, shown
  * beside it) are left out.
  */
-export function describePlaystyleValues(weights: StatWeights, omit: readonly (keyof StatWeights)[] = []): string {
+export function describePlaystyleValues(weights: StatWeights, omit: readonly FocusKey[] = []): string {
+  const omitted = new Set<keyof StatWeights>(
+    omit.flatMap((k) => (Object.hasOwn(FOCUS_GROUPS, k) ? FOCUS_GROUPS[k as keyof typeof FOCUS_GROUPS] : [k as keyof StatWeights]))
+  );
   const leading = (Object.entries(weights) as [keyof StatWeights, number][])
-    .filter(([k, v]) => !UNIVERSAL_STATS.includes(k) && !omit.includes(k) && v >= 0.7)
+    .filter(([k, v]) => !UNIVERSAL_STATS.includes(k) && !omitted.has(k) && v >= 0.7)
     .sort((a, b) => b[1] - a[1])
     .slice(0, 4)
     .map(([k]) => statLabel(k));
   const universal = [
-    ...(weights.life >= 0.8 && !omit.includes('life') ? ['Life'] : []),
+    ...(weights.life >= 0.8 && !omitted.has('life') ? ['Life'] : []),
     ...(weights.elementalRes >= 0.8 ? ['Res'] : []),
     ...(weights.movementSpeed >= 0.8 ? ['Movement Speed'] : []),
   ];
@@ -124,7 +149,7 @@ export const ASCENDANCY_MODIFIERS: Record<string, AscendancyModifier> = {
       { key: 'life', delta: 0.2, label: 'Life +20%' },
       { key: 'crit', delta: 0.2, label: 'Crit +20%' },
       { key: 'energyShield', delta: 0.1, label: 'Energy Shield +10%' },
-      { key: 'leechAndSustain', delta: 0.15, label: 'Sustain +15%' },
+      { key: 'lifeRecovery', delta: 0.15, label: 'Life Recovery +15%' },
     ],
     specialMechanics: ['Body Armour Energy Shield adds bonus Life value (Crimson Power)'],
     bodyEsAsLife: true,
@@ -158,7 +183,7 @@ export const ASCENDANCY_MODIFIERS: Record<string, AscendancyModifier> = {
     weightDeltas: [
       { key: 'mana', delta: 0.3, label: 'Mana +30%' },
       { key: 'energyShield', delta: 0.15, label: 'Energy Shield +15%' },
-      { key: 'leechAndSustain', delta: 0.2, label: 'Mana Regen / Sustain +20%' },
+      { key: 'manaRecovery', delta: 0.2, label: 'Mana Recovery +20%' },
     ],
     specialMechanics: ['Highlights strong Mana & Mana Regeneration rolls'],
     highlightMana: true,
@@ -167,7 +192,9 @@ export const ASCENDANCY_MODIFIERS: Record<string, AscendancyModifier> = {
     ascendancy: 'Gemling Legionnaire',
     summary: 'Scales off Attributes and Gem Levels; Adaptive Capability relaxes single-stat reqs.',
     weightDeltas: [
-      { key: 'attributes', delta: 0.45, label: 'Attributes +45%' },
+      { key: 'strength', delta: 0.45, label: 'Strength +45%' },
+      { key: 'dexterity', delta: 0.45, label: 'Dexterity +45%' },
+      { key: 'intelligence', delta: 0.45, label: 'Intelligence +45%' },
       { key: 'plusSkillLevels', delta: 0.15, label: '+Skill Levels +15%' },
     ],
     specialMechanics: ['Highlights high total Attribute rolls as high-value scaling stats'],
@@ -335,7 +362,7 @@ export function resolveEffectiveWeights(
   profile: BuildProfile,
   ascendancy?: string,
   customOverrides?: AscendancyOverrideMap,
-  buildFocus?: readonly (keyof StatWeights)[]
+  buildFocus?: readonly FocusKey[]
 ): ResolvedProfileWeights {
   const modifier = profile.disableAscendancyModifiers
     ? null

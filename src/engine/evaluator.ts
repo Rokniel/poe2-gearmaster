@@ -429,7 +429,10 @@ function scoreCasterWeapon(ctx: ScorerContext): ScorerResult {
     const critPts = Math.min(8, ((stats.critChancePct + relevantCritBonusPct(stats, profile)) / 60) * 8 * w.crit);
     const manaPts = Math.min(6, (stats.totalMana / (40 + level * 1.5)) * 6 * w.mana);
     // On-kill recovery applies to spells; attack leech and on-hit-with-attacks do not.
-    const sustainPts = Math.min(4, (stats.lifeOnKill * 0.15 + stats.manaOnKill * 0.15) * w.leechAndSustain);
+    const sustainPts = Math.min(
+      4,
+      stats.lifeOnKill * 0.15 * w.lifeRecovery + stats.manaOnKill * 0.15 * w.manaRecovery
+    );
     const spiritPts = stats.effectiveSpirit > 0 ? Math.min(10, (stats.effectiveSpirit / 100) * 10 * w.spirit) : 0;
     score = dmgPts + levelPts + castPts + critPts + manaPts + sustainPts + spiritPts;
     parts = {
@@ -486,12 +489,12 @@ function scoreAttackWeapon(ctx: ScorerContext): ScorerResult & { dpsRatio: numbe
     Math.min(10, Math.max(0, displayedCrit - 5) * 1.6 * w.crit) +
     Math.min(6, (stats.critChancePct + relevantCritBonusPct(stats, profile)) * 0.1 * w.crit);
   // Attack-weapon sustain: attack leech/on-hit only when the build scales attacks; on-kill always applies.
-  const attackSustain = scalesAttacks(profile)
-    ? stats.lifeLeechPct * 1.2 + stats.manaLeechPct * 0.9 + stats.lifeOnHit * 0.5 + stats.manaOnHit * 0.4
-    : 0;
+  const attackLifeSustain = scalesAttacks(profile) ? stats.lifeLeechPct * 1.2 + stats.lifeOnHit * 0.5 : 0;
+  const attackManaSustain = scalesAttacks(profile) ? stats.manaLeechPct * 0.9 + stats.manaOnHit * 0.4 : 0;
   const sustainBonus = Math.min(
     5,
-    (attackSustain + stats.lifeOnKill * 0.15 + stats.manaOnKill * 0.12) * w.leechAndSustain
+    (attackLifeSustain + stats.lifeOnKill * 0.15) * w.lifeRecovery +
+      (attackManaSustain + stats.manaOnKill * 0.12) * w.manaRecovery
   );
   // Same flat accuracy scaling used on non-weapon attack gear.
   const accuracyBonus = Math.min(6, (stats.accuracy / (80 + level * 6)) * 5);
@@ -764,23 +767,27 @@ function scoreDefensive(
   }
 
   const attrCap = ascMod?.highlightAttributes ? 15 : 8;
-  const attrScore = Math.min(attrCap, (stats.totalAttributes / 30) * (ascMod?.highlightAttributes ? 10 : 6) * w.attributes);
+  const attrMult = ascMod?.highlightAttributes ? 10 : 6;
+  // Equal attribute weights keep the pre-split order of operations, so no existing score moves by rounding.
+  const sameAttrWeight = w.strength === w.dexterity && w.dexterity === w.intelligence;
+  const attrScore = Math.min(
+    attrCap,
+    sameAttrWeight
+      ? (stats.totalAttributes / 30) * attrMult * w.strength
+      : ((stats.strength * w.strength + stats.dexterity * w.dexterity + stats.intelligence * w.intelligence) / 30) *
+          attrMult
+  );
   const manaScore = Math.min(
     ascMod?.highlightMana ? 12 : 6,
     ((stats.totalMana / (40 + level * 1.5)) * 6 + stats.manaRegenPct * 0.1) * w.mana
   );
   // Attack-only leech and on-hit recovery do not score for spell/minion builds.
-  const attackSustain = !isCasterProfile
-    ? stats.lifeLeechPct * 1.5 + stats.manaLeechPct * 1.0 + stats.lifeOnHit * 0.8 + stats.manaOnHit * 0.6
-    : 0;
+  const attackLifeSustain = !isCasterProfile ? stats.lifeLeechPct * 1.5 + stats.lifeOnHit * 0.8 : 0;
+  const attackManaSustain = !isCasterProfile ? stats.manaLeechPct * 1.0 + stats.manaOnHit * 0.6 : 0;
   const sustainScore = Math.min(
     8,
-    (stats.lifeRegen * 0.35 +
-      stats.lifeOnKill * 0.25 +
-      stats.manaOnKill * 0.2 +
-      stats.manaRegenPct * 0.12 +
-      attackSustain) *
-      w.leechAndSustain
+    (stats.lifeRegen * 0.35 + stats.lifeOnKill * 0.25 + attackLifeSustain) * w.lifeRecovery +
+      (stats.manaRegenPct * 0.12 + stats.manaOnKill * 0.2 + attackManaSustain) * w.manaRecovery
   );
 
   const score = lifeScore + resScore + defScore + slotBonus + offDmgScore + attrScore + manaScore + sustainScore;
@@ -898,8 +905,14 @@ function describeMod(
   }
   if (t.includes('movement speed')) return { impact: 'high', reason: 'Top-priority leveling stat', score: 20 };
   if (t.includes('to maximum life')) return { impact: 'high', reason: 'Core survivability pool', score: 16 };
+  const recoveryWeightFor = (line: string) =>
+    line.includes('mana') && !line.includes('life')
+      ? w.manaRecovery
+      : line.includes('life') && !line.includes('mana')
+        ? w.lifeRecovery
+        : Math.max(w.lifeRecovery, w.manaRecovery);
   if (/life regeneration per second|regenerate \d+(?:\.\d+)?%?(?: of maximum)? life per second/.test(t)) {
-    return w.leechAndSustain >= 0.4
+    return w.lifeRecovery >= 0.4
       ? { impact: 'medium', reason: 'Steady Life regeneration', score: 8 }
       : { impact: 'low', reason: 'Minor Life regeneration', score: 3 };
   }
@@ -908,7 +921,8 @@ function describeMod(
     if (item.isCasterWeapon || isCasterProfile) {
       return { impact: 'low', reason: 'Attack leech — not used by spell/minion builds', score: 0 };
     }
-    return w.leechAndSustain >= 0.4
+    const leechW = leech.resource === 'life' ? w.lifeRecovery : w.manaRecovery;
+    return leechW >= 0.4
       ? {
           impact: 'medium',
           reason: leech.resource === 'life' ? 'Life leech sustain from attacks' : 'Mana leech sustain from attacks',
@@ -923,12 +937,12 @@ function describeMod(
     if (item.isCasterWeapon || isCasterProfile) {
       return { impact: 'low', reason: 'Attack recovery on hit — not used by spell/minion builds', score: 0 };
     }
-    return w.leechAndSustain >= 0.4
+    return recoveryWeightFor(t) >= 0.4
       ? { impact: 'medium', reason: 'Recovery per enemy hit with attacks', score: 8 }
       : { impact: 'low', reason: 'Minor recovery on hit', score: 3 };
   }
   if (t.includes('per enemy killed')) {
-    return w.leechAndSustain >= 0.4
+    return recoveryWeightFor(t) >= 0.4
       ? { impact: 'medium', reason: 'Recovery on kill while clearing', score: 7 }
       : { impact: 'low', reason: 'Minor recovery on kill', score: 3 };
   }

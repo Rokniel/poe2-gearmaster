@@ -135,6 +135,23 @@ describe('Ascendancy Modifier Layer', () => {
     expect(customBlood.callouts.some((c) => c.title.includes('Body ES → Life'))).toBe(false);
     expect(customBlood.score).toBeLessThan(defaultBlood.score);
   });
+
+  it('applies split attribute and recovery deltas to Gemling Legionnaire, Blood Mage, and Stormweaver', () => {
+    const caster = getProfileById('playstyle_ele_caster');
+
+    const gemling = resolveEffectiveWeights(caster, 'Gemling Legionnaire').weights;
+    expect(gemling.strength).toBeCloseTo(caster.weights.strength + 0.45, 2);
+    expect(gemling.dexterity).toBeCloseTo(caster.weights.dexterity + 0.45, 2);
+    expect(gemling.intelligence).toBeCloseTo(caster.weights.intelligence + 0.45, 2);
+
+    const blood = resolveEffectiveWeights(caster, 'Blood Mage').weights;
+    expect(blood.lifeRecovery).toBeCloseTo(caster.weights.lifeRecovery + 0.15, 2);
+    expect(blood.manaRecovery).toBe(caster.weights.manaRecovery);
+
+    const storm = resolveEffectiveWeights(caster, 'Stormweaver').weights;
+    expect(storm.manaRecovery).toBeCloseTo(caster.weights.manaRecovery + 0.2, 2);
+    expect(storm.lifeRecovery).toBe(caster.weights.lifeRecovery);
+  });
 });
 
 describe('Build focus', () => {
@@ -176,5 +193,16 @@ Item Level: 26
     expect(values).not.toContain('Spirit');
     expect(values).not.toMatch(/\bLife\b/);
     expect(describePlaystyleValues(minion.weights)).toContain('Spirit');
+  });
+
+  it('lifts all members when focusing a group (All Attributes / All Recovery)', () => {
+    const { weights } = resolveEffectiveWeights(minion, undefined, undefined, ['attributes', 'leechAndSustain']);
+    expect(weights).toMatchObject({
+      strength: main,
+      dexterity: main,
+      intelligence: main,
+      lifeRecovery: main,
+      manaRecovery: main,
+    });
   });
 });

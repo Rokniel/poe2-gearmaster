@@ -12,7 +12,8 @@ import {
   serializeBackup,
 } from '../src/lib/backup';
 import { DEFAULT_HOTKEY_BINDINGS, DEFAULT_SETTINGS, hotkeyBindingsToMap } from '../src/lib/bridge';
-import { DEFAULT_PRIORITIES } from '../src/engine/profiles';
+import { DEFAULT_PRIORITIES, getProfileById } from '../src/engine/profiles';
+import { exportProfileToString, importProfileFromString, PROFILE_CODE_PREFIX } from '../src/engine/profileCodec';
 import { SAMPLE_ITEMS } from './fixtures';
 
 const WAND_TEXT = SAMPLE_ITEMS[0].rawText;
@@ -380,4 +381,77 @@ describe('Backup export and import', () => {
     expect(stripEphemeral(fromBackup.backup.state)).toEqual(stripEphemeral(fromStorage));
     expect(fromBackup.backup.hotkeys).toEqual({ inspectItem: 'Alt+Q' });
   });
+});
+
+// Covers pre-split saves and POE2GM1 v1 codes; can go once POE2GM1 v1 codes and pre-split saves no longer need to load.
+describe('Pre-split stat weight compatibility', () => {
+  const splitWeights = { strength: 0.75, dexterity: 0.75, intelligence: 0.75, lifeRecovery: 0.85, manaRecovery: 0.85 };
+  const encodeCode = (payload: unknown) =>
+    PROFILE_CODE_PREFIX + Buffer.from(JSON.stringify(payload), 'utf8').toString('base64url');
+
+  it.each<[string, () => void]>([
+    ['pre-split custom profile weights expand attributes and leechAndSustain', () => {
+      const { customProfiles } = loadPersistedState(storageWith({
+        [STORAGE_KEYS.customProfiles]: [{ id: 'old-1', weights: { attributes: 0.75, leechAndSustain: 0.85 } }],
+      }));
+      expect(customProfiles[0].weights).toMatchObject(splitWeights);
+    }],
+    ['pre-split override nudges expand and yield to explicit split keys', () => {
+      const { ascendancyOverrides } = loadPersistedState(storageWith({
+        [STORAGE_KEYS.ascendancyOverrides]: {
+          'Gemling Legionnaire': {
+            weightDeltas: [{ key: 'attributes', delta: 0.45 }, { key: 'strength', delta: 0.6 }, { key: 'leechAndSustain', delta: 0.15 }],
+          },
+        },
+      }));
+      expect(ascendancyOverrides['Gemling Legionnaire']?.weightDeltas).toEqual([
+        { key: 'strength', delta: 0.6 }, { key: 'dexterity', delta: 0.45 }, { key: 'intelligence', delta: 0.45 },
+        { key: 'lifeRecovery', delta: 0.15 }, { key: 'manaRecovery', delta: 0.15 },
+      ]);
+    }],
+    ['an explicit zero split nudge beats its group in codes as in storage; unknown keys are ignored', () => {
+      const weightDeltas = [{ key: 'attributes', delta: 0.45 }, { key: 'strength', delta: 0 }, { key: 'toString', delta: 0.2 }];
+      const expected = [{ key: 'dexterity', delta: 0.45 }, { key: 'intelligence', delta: 0.45 }];
+      const nonZero = (nudges?: { key: string; delta: number }[]) => nudges?.filter((n) => n.delta !== 0);
+      const code = encodeCode({
+        v: 1, n: 'Old V1', d: '', ds: 'physical_attack', df: 'armour', pw: [], st: [], w: {},
+        sa: 'Gemling Legionnaire', ao: { weightDeltas },
+      });
+      const decoded = importProfileFromString(code);
+      expect(decoded.ok && nonZero(decoded.ascendancyOverride?.weightDeltas)).toEqual(expected);
+      const { ascendancyOverrides } = loadPersistedState(storageWith({
+        [STORAGE_KEYS.ascendancyOverrides]: { 'Gemling Legionnaire': { weightDeltas } },
+      }));
+      expect(nonZero(ascendancyOverrides['Gemling Legionnaire']?.weightDeltas)).toEqual(expected);
+    }],
+    ['POE2GM1 v1 share code decodes pre-split weights and override nudges', () => {
+      const v1 = encodeCode({
+        v: 1, n: 'Old V1', d: '', ds: 'physical_attack', df: 'armour', pw: [], st: [],
+        w: { attributes: 0.75, leechAndSustain: 0.85 },
+        sa: 'Gemling Legionnaire',
+        ao: { weightDeltas: [{ key: 'attributes', delta: 0.45 }, { key: 'leechAndSustain', delta: 0.15 }] },
+      });
+      const decoded = importProfileFromString(v1);
+      expect(decoded.ok && decoded.profile.weights).toMatchObject(splitWeights);
+      expect(decoded.ok && decoded.ascendancyOverride?.weightDeltas).toEqual([
+        { key: 'strength', delta: 0.45 }, { key: 'dexterity', delta: 0.45 }, { key: 'intelligence', delta: 0.45 },
+        { key: 'lifeRecovery', delta: 0.15 }, { key: 'manaRecovery', delta: 0.15 },
+      ]);
+    }],
+    ['POE2GM1 v2 export encodes split keys and round-trips cleanly', () => {
+      const base = getProfileById('playstyle_phys_melee');
+      const profile = {
+        ...base, suggestedAscendancy: 'Blood Mage',
+        weights: { ...base.weights, strength: 0.9, dexterity: 0.2, intelligence: 0.1, lifeRecovery: 0.8, manaRecovery: 0.3 },
+      };
+      const override = { weightDeltas: [{ key: 'lifeRecovery' as const, delta: 0.15 }] };
+      const code = exportProfileToString(profile, override);
+      const raw = JSON.parse(Buffer.from(code.slice(PROFILE_CODE_PREFIX.length), 'base64url').toString('utf8'));
+      expect(raw.v).toBe(2);
+      expect('attributes' in raw.w || 'leechAndSustain' in raw.w).toBe(false);
+      const decoded = importProfileFromString(code);
+      expect(decoded.ok && decoded.profile.weights).toEqual(profile.weights);
+      expect(decoded.ok && decoded.ascendancyOverride).toEqual(override);
+    }],
+  ])('%s', (_name, check) => check());
 });
