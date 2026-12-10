@@ -125,7 +125,7 @@ export const OverlayView: React.FC<OverlayViewProps> = ({
     if (reason === 'escape') buildButtonRef.current?.focus();
   });
   useEffect(() => {
-    if (buildOpen) buildRef.current?.querySelector<HTMLElement>('[role="dialog"] select')?.focus();
+    if (buildOpen) buildRef.current?.querySelector<HTMLElement>('[role="dialog"] [aria-haspopup="listbox"]')?.focus();
   }, [buildOpen]);
   const buildChanged = isBuildSetupChanged(activeCharacter.buildSetup);
 

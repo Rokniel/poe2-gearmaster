@@ -13,6 +13,7 @@ import {
   sameWeapons,
 } from '../engine/buildSetup';
 import { useDismiss } from '../lib/useDismiss';
+import { SetupMenu, SetupMenuItem } from './SetupMenu';
 
 interface BuildSetupControlsProps {
   /** The playstyle as saved, before the character's changes. */
@@ -33,7 +34,7 @@ export function isBuildSetupChanged(setup: BuildSetup | undefined): boolean {
 }
 
 /**
- * The Weapon, Delivery and Damage type selects that fit a playstyle to the character's real build.
+ * The Weapon, Delivery and Damage type menus that fit a playstyle to the character's real build.
  * A changed setting shows amber; picking the playstyle's own value, or Reset, clears it.
  */
 export const BuildSetupControls: React.FC<BuildSetupControlsProps> = ({
@@ -57,16 +58,28 @@ export const BuildSetupControls: React.FC<BuildSetupControlsProps> = ({
       .filter((it): it is ParsedItem => Boolean(it?.isWeapon))
       .map((it) => it.itemClass)
   );
-  // A playstyle with several weapons is summed up as "Playstyle"; its weapons are listed as rows in the
-  // dropdown, which keeps the button and the open list narrow.
+  // A playstyle with several weapons is summed up as "Playstyle" on the button, which keeps it narrow;
+  // the open menu names them.
   const ownWeapons = profile.preferredWeapons;
-  const weaponSummary = ownWeapons.length === 0 ? 'Any weapon' : ownWeapons.length === 1 ? ownWeapons[0] : 'Playstyle';
-  const weaponOption = (w: string) => (
-    <option key={w} value={w}>
-      {w}
-      {equippedWeaponClasses.has(w) ? ' (equipped)' : ''}
-    </option>
-  );
+  const weaponItems: SetupMenuItem[] = [
+    ownWeapons.length > 1
+      ? {
+          value: '',
+          label: "Playstyle's weapons",
+          buttonLabel: 'Playstyle',
+          hint: 'default',
+          detail: ownWeapons.join(' \u00b7 '),
+        }
+      : { value: '', label: ownWeapons[0] ?? 'Any weapon', hint: 'default' },
+    { heading: 'Use only one weapon' },
+    // Imported profiles may name weapons in an older spelling; keep those choosable too.
+    ...[...new Set([...ALL_WEAPON_CLASSES, ...ownWeapons])].map((w) => ({
+      value: w,
+      label: w,
+      hint: equippedWeaponClasses.has(w) ? 'equipped' : undefined,
+    })),
+    ...(ownWeapons.length > 0 ? [{ value: 'any', label: 'Any weapon' }] : []),
+  ];
 
   const updateSetup = (patch: BuildSetup) => {
     const next: BuildSetup = { ...setup, ...patch };
@@ -77,8 +90,8 @@ export const BuildSetupControls: React.FC<BuildSetupControlsProps> = ({
     onChange(next);
   };
 
-  // Each setting is one chip: a short caption, then the select.
-  const field = (caption: string, changed: boolean, select: (className: string) => React.ReactNode) => (
+  // Each setting is one chip: a short caption, then the menu button.
+  const field = (caption: string, changed: boolean, menu: (className: string) => React.ReactNode) => (
     <label
       className={`relative flex items-center rounded-md border transition focus-within:border-amber-500/60 ${
         stacked ? 'gap-1.5 pl-2' : 'shrink-0 gap-1 pl-1.5'
@@ -91,9 +104,9 @@ export const BuildSetupControls: React.FC<BuildSetupControlsProps> = ({
       <span className={`text-[10px] ${stacked ? 'w-[72px] shrink-0' : ''} ${changed ? 'text-amber-300/70' : 'text-stone-500'}`}>
         {caption}
       </span>
-      {select(
-        `cursor-pointer appearance-none bg-transparent py-1.5 text-[11px] font-medium focus:outline-none [&_option]:bg-stone-900 [&_option]:text-stone-200 [&_optgroup]:bg-stone-900 [&_optgroup]:text-stone-500 ${
-          stacked ? 'min-w-0 flex-1 pr-5' : 'pr-4 [field-sizing:content]'
+      {menu(
+        `cursor-pointer py-1.5 text-[11px] font-medium focus:outline-none ${
+          stacked ? 'min-w-0 flex-1 truncate pr-5 text-left' : 'whitespace-nowrap pr-4'
         } ${changed ? 'text-amber-200' : 'text-stone-300'}`
       )}
       <ChevronDown className="pointer-events-none absolute right-1 h-3 w-3 text-stone-500" />
@@ -156,58 +169,45 @@ export const BuildSetupControls: React.FC<BuildSetupControlsProps> = ({
       )}
 
       {field('Weapon', setup.weapons !== undefined, (className) => (
-        <select
-          aria-label="Weapon"
+        <SetupMenu
+          label="Weapon"
           value={setup.weapons === undefined ? '' : setup.weapons.length === 0 ? 'any' : setup.weapons[0]}
-          onChange={(e) => {
-            const v = e.target.value;
-            updateSetup({ weapons: v === '' ? undefined : v === 'any' ? [] : [v] });
-          }}
+          items={weaponItems}
+          onChoose={(v) => updateSetup({ weapons: v === '' ? undefined : v === 'any' ? [] : [v] })}
           title={`Weapons that fit this build: ${weapons.length === 0 ? 'any' : weapons.join(', ')}. Other weapon types score much lower.`}
           className={className}
-        >
-          <optgroup label="Playstyle's weapons">
-            <option value="">{weaponSummary}</option>
-            {ownWeapons.length > 1 && ownWeapons.map(weaponOption)}
-          </optgroup>
-          <optgroup label={ownWeapons.length > 1 ? 'Other weapons' : 'Use only'}>
-            {ALL_WEAPON_CLASSES.filter((w) => ownWeapons.length > 1 ? !ownWeapons.includes(w) : true).map(weaponOption)}
-            {ownWeapons.length > 0 && <option value="any">Any weapon</option>}
-          </optgroup>
-        </select>
+        />
       ))}
 
       {field('Delivery', setup.delivery !== undefined, (className) => (
-        <select
-          aria-label="Delivery"
+        <SetupMenu
+          label="Delivery"
           value={delivery}
-          onChange={(e) => updateSetup({ delivery: e.target.value as BuildSetup['delivery'] })}
+          items={DELIVERIES.map((d) => ({
+            value: d,
+            label: DELIVERY_LABELS[d],
+            hint: d === ownDelivery ? 'default' : undefined,
+          }))}
+          onChoose={(v) => updateSetup({ delivery: v as BuildSetup['delivery'] })}
           title={`How the build deals damage. ${profile.name} uses ${DELIVERY_LABELS[ownDelivery]}.`}
           className={className}
-        >
-          {DELIVERIES.map((d) => (
-            <option key={d} value={d}>
-              {DELIVERY_LABELS[d]}
-            </option>
-          ))}
-        </select>
+        />
       ))}
 
       {delivery !== 'minion' &&
         field('Damage', setup.damageType !== undefined, (className) => (
-          <select
-            aria-label="Damage type"
+          <SetupMenu
+            label="Damage type"
             value={setup.damageType ?? ownDamageType}
-            onChange={(e) => updateSetup({ damageType: e.target.value as BuildSetup['damageType'] })}
+            items={DAMAGE_TYPES.map((t) => ({
+              value: t,
+              label: DAMAGE_TYPE_LABELS[t],
+              hint: t === ownDamageType ? 'default' : undefined,
+            }))}
+            onChoose={(v) => updateSetup({ damageType: v as BuildSetup['damageType'] })}
             title={`The build's damage type. ${profile.name} uses ${DAMAGE_TYPE_LABELS[ownDamageType]}.`}
             className={className}
-          >
-            {DAMAGE_TYPES.map((t) => (
-              <option key={t} value={t}>
-                {DAMAGE_TYPE_LABELS[t]}
-              </option>
-            ))}
-          </select>
+          />
         ))}
 
       {isBuildSetupChanged(setup) && (
