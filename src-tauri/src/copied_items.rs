@@ -5,17 +5,31 @@
 use std::fs::{self, OpenOptions};
 use std::io::Write;
 use std::path::Path;
+use std::sync::Mutex;
 use std::time::{SystemTime, UNIX_EPOCH};
 
 pub(crate) const COPIED_ITEMS_FILE_NAME: &str = "copied-items.txt";
 
-/// Appending stops once the log reaches this size, so it never grows without bound.
+/// Appending stops before the log would pass this size, so it never grows without bound.
 pub(crate) const MAX_LOG_BYTES: u64 = 5 * 1024 * 1024;
+
+/// Even the longest real item copy is a few kilobytes; anything far larger is not one.
+pub(crate) const MAX_ENTRY_BYTES: usize = 64 * 1024;
+
+/// Rapid copies append one at a time, so the size check and the write stay together.
+static APPEND_LOCK: Mutex<()> = Mutex::new(());
 
 /// Appends one entry: a separator line with `stamp`, the text exactly as copied, then a blank line.
 pub(crate) fn append_entry(path: &Path, text: &str, stamp: &str) -> Result<(), String> {
+    let entry = format!("===== {stamp} =====\n{text}\n\n");
+    if text.len() > MAX_ENTRY_BYTES {
+        return Err("Too long to be an item copy.".to_string());
+    }
+    let _guard = APPEND_LOCK
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner());
     let size = fs::metadata(path).map(|m| m.len()).unwrap_or(0);
-    if size >= MAX_LOG_BYTES {
+    if size + entry.len() as u64 > MAX_LOG_BYTES {
         return Err("The copied item log is full.".to_string());
     }
     if let Some(dir) = path.parent() {
@@ -26,7 +40,7 @@ pub(crate) fn append_entry(path: &Path, text: &str, stamp: &str) -> Result<(), S
         .append(true)
         .open(path)
         .map_err(|e| format!("Failed to open copied item log: {e}"))?;
-    file.write_all(format!("===== {stamp} =====\n{text}\n\n").as_bytes())
+    file.write_all(entry.as_bytes())
         .map_err(|e| format!("Failed to write copied item log: {e}"))
 }
 
@@ -90,9 +104,16 @@ mod tests {
              ===== 2026-12-11T09:00:01Z =====\nsecond\n\n"
         );
 
-        fs::write(&path, vec![b'x'; MAX_LOG_BYTES as usize]).unwrap();
+        // An entry that would carry the log past the cap is refused whole.
+        fs::write(&path, vec![b'x'; MAX_LOG_BYTES as usize - 10]).unwrap();
         assert!(append_entry(&path, "too late", "2026-12-11T09:00:02Z").is_err());
-        assert_eq!(fs::metadata(&path).unwrap().len(), MAX_LOG_BYTES);
+        assert_eq!(fs::metadata(&path).unwrap().len(), MAX_LOG_BYTES - 10);
+        assert!(append_entry(
+            &dir.join("other.txt"),
+            &"x".repeat(MAX_ENTRY_BYTES + 1),
+            "t"
+        )
+        .is_err());
 
         let _ = fs::remove_dir_all(&dir);
     }
