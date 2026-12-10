@@ -57,12 +57,16 @@ export const BuildSetupControls: React.FC<BuildSetupControlsProps> = ({
       .filter((it): it is ParsedItem => Boolean(it?.isWeapon))
       .map((it) => it.itemClass)
   );
-  const weaponSummary =
-    profile.preferredWeapons.length === 0
-      ? 'Any weapon'
-      : profile.preferredWeapons.length === 1
-        ? profile.preferredWeapons[0]
-        : `${profile.preferredWeapons[0]} +${profile.preferredWeapons.length - 1}`;
+  // A playstyle with several weapons is summed up as "Playstyle"; its weapons are listed as rows in the
+  // dropdown, which keeps the button and the open list narrow.
+  const ownWeapons = profile.preferredWeapons;
+  const weaponSummary = ownWeapons.length === 0 ? 'Any weapon' : ownWeapons.length === 1 ? ownWeapons[0] : 'Playstyle';
+  const weaponOption = (w: string) => (
+    <option key={w} value={w}>
+      {w}
+      {equippedWeaponClasses.has(w) ? ' (equipped)' : ''}
+    </option>
+  );
 
   const updateSetup = (patch: BuildSetup) => {
     const next: BuildSetup = { ...setup, ...patch };
@@ -164,15 +168,11 @@ export const BuildSetupControls: React.FC<BuildSetupControlsProps> = ({
         >
           <optgroup label="Playstyle's weapons">
             <option value="">{weaponSummary}</option>
+            {ownWeapons.length > 1 && ownWeapons.map(weaponOption)}
           </optgroup>
-          <optgroup label="Use only">
-            {ALL_WEAPON_CLASSES.map((w) => (
-              <option key={w} value={w}>
-                {w}
-                {equippedWeaponClasses.has(w) ? ' (equipped)' : ''}
-              </option>
-            ))}
-            {profile.preferredWeapons.length > 0 && <option value="any">Any weapon</option>}
+          <optgroup label={ownWeapons.length > 1 ? 'Other weapons' : 'Use only'}>
+            {ALL_WEAPON_CLASSES.filter((w) => ownWeapons.length > 1 ? !ownWeapons.includes(w) : true).map(weaponOption)}
+            {ownWeapons.length > 0 && <option value="any">Any weapon</option>}
           </optgroup>
         </select>
       ))}
