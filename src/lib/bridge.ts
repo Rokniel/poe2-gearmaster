@@ -112,7 +112,7 @@ export async function hideNativeWindow(): Promise<void> {
   }
 }
 
-/** Global hotkeys (e.g. "Alt+D") that could not be registered, usually because another app holds them. */
+/** Hotkeys (e.g. "Alt+D") that could not be registered, usually because another app holds them. */
 export async function getHotkeyFailures(): Promise<string[]> {
   if (!isTauriRuntime()) return [];
   try {
@@ -120,6 +120,19 @@ export async function getHotkeyFailures(): Promise<string[]> {
   } catch {
     return [];
   }
+}
+
+export async function listenHotkeyFailures(
+  handler: (combos: string[]) => void
+): Promise<() => void> {
+  if (!isTauriRuntime()) return () => {};
+  const { listen } = await import('@tauri-apps/api/event');
+  const unlisten = await listen<string[]>('hotkey-failures', (evt) => {
+    if (Array.isArray(evt.payload) && evt.payload.length > 0) {
+      handler(evt.payload);
+    }
+  });
+  return unlisten;
 }
 
 export async function openReferenceUrl(url: string): Promise<void> {
