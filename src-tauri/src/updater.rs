@@ -461,6 +461,12 @@ mod tests {
 
     /// Public half of a throwaway key that signed the fixtures below. Never the release key.
     const TEST_PUBLIC_KEY_B64: &str = "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IEM4QzBEQzU1RjVGRUMxNjMKUldSandmNzFWZHpBeUkrKzU2RDBFUit5QzVzTmhVU0d3NVcweVJoeDNwalF2QytsU3Fza0Z4TkUK";
+    #[test]
+    fn embedded_release_key_is_a_valid_public_key() {
+        decode_public_key(UPDATER_PUBLIC_KEY_B64)
+            .expect("updater-public.key must hold the release public key");
+    }
+
     /// Run by the release workflow on the signed release exe: proves the signing key
     /// in CI pairs with the public key embedded in the app, so shipped updates verify.
     #[test]
