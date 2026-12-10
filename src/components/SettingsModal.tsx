@@ -435,12 +435,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
             </div>
 
             <label className="flex items-center justify-between rounded-lg border border-stone-800 bg-stone-950/60 px-3 py-2 text-xs">
-              <div>
-                <div className="font-medium">Check for updates on start</div>
-                <div className="text-[10px] text-stone-400">
-                  Contacts github.com on launch; off by default
-                </div>
-              </div>
+              <span className="font-medium">Check for updates on start</span>
               <input
                 type="checkbox"
                 checked={settings.checkUpdatesOnStart}
