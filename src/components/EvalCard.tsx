@@ -75,6 +75,7 @@ export const EvalCard: React.FC<EvalCardProps> = ({ evaluation, compact = false 
     craftingAdvice,
     keepForOthers,
   } = evaluation;
+  const unreadLines = modContributions.filter((m) => m.unread).map((m) => m.text);
 
   const lookupTerm = item.rarity === 'Unique' ? item.name : item.baseType;
   const wikiUrl = `https://www.poe2wiki.net/wiki/${encodeURIComponent(lookupTerm.replace(/\s+/g, '_'))}`;
@@ -322,6 +323,17 @@ export const EvalCard: React.FC<EvalCardProps> = ({ evaluation, compact = false 
         </div>
       )}
 
+      {/* Lines no scoring rule reads: after a game patch, usually a wording the app doesn't know yet. */}
+      {unreadLines.length > 0 && (
+        <p
+          className="rounded border border-stone-700/70 bg-stone-900/60 px-2 py-1 text-[10px] leading-snug text-stone-400"
+          title={unreadLines.join('\n')}
+        >
+          {unreadLines.length === 1 ? '1 line' : `${unreadLines.length} lines`} not recognised, so not counted in the
+          score{compact ? '' : ': marked below'}. If it's a real stat, please report the item.
+        </p>
+      )}
+
       {/* Detailed Mod Impact Breakdown (shown in Companion Mode or full view) */}
       {!compact && modContributions.length > 0 && (
         <div className="rounded-lg border border-stone-800 bg-stone-950/60 p-2.5 space-y-1.5">
@@ -336,11 +348,13 @@ export const EvalCard: React.FC<EvalCardProps> = ({ evaluation, compact = false 
               >
                 <span
                   className={
-                    m.impact === 'high'
-                      ? 'text-amber-200 font-medium'
-                      : m.impact === 'medium'
-                        ? 'text-stone-200'
-                        : 'text-stone-500'
+                    m.unread
+                      ? 'text-stone-400 italic'
+                      : m.impact === 'high'
+                        ? 'text-amber-200 font-medium'
+                        : m.impact === 'medium'
+                          ? 'text-stone-200'
+                          : 'text-stone-500'
                   }
                 >
                   {m.text}

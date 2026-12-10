@@ -292,6 +292,9 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
               Offline Data: PoE2 v{patchMeta.gameVersion} ({patchMeta.league}) • Synced{' '}
               {patchMeta.lastSyncedAt}
             </p>
+            <p className="text-[10px] text-stone-500">
+              This product isn't affiliated with or endorsed by Grinding Gear Games in any way.
+            </p>
           </div>
           <button
             type="button"

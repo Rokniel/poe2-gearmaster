@@ -243,6 +243,8 @@ export interface ModContribution {
   impact: 'high' | 'medium' | 'low' | 'neutral';
   reason: string;
   score: number;
+  /** No scoring rule reads this line, so it counts for nothing (often a wording the app doesn't know yet). */
+  unread?: boolean;
 }
 
 export interface AltMatch {

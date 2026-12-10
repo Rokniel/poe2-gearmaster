@@ -90,3 +90,5 @@ End users running the portable `PoE2-GearMaster.exe` do **not** need Rust, Node,
 
 ## License
 MIT
+
+This product isn't affiliated with or endorsed by Grinding Gear Games in any way.
