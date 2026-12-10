@@ -3,7 +3,7 @@ import { AlertCircle, CheckCircle2, ClipboardPaste, Download, X } from 'lucide-r
 import { AscendancyOverride, BuildProfile } from '../types/profile';
 import { importProfileFromString } from '../engine/profileCodec';
 import { formatNudgeLabel } from '../engine/ascendancies';
-import { readClipboardText } from '../lib/bridge';
+import { readClipboardProfileCode } from '../lib/bridge';
 import { useModalFocus } from '../lib/useModalFocus';
 
 interface ProfileImportModalProps {
@@ -21,6 +21,7 @@ export const ProfileImportModal: React.FC<ProfileImportModalProps> = ({
 }) => {
   const dialogRef = useModalFocus<HTMLDivElement>();
   const [rawCode, setRawCode] = useState('');
+  const [pasteNotice, setPasteNotice] = useState<string | null>(null);
   const [applyClass, setApplyClass] = useState(true);
   const [applyAscOverride, setApplyAscOverride] = useState(true);
 
@@ -30,8 +31,13 @@ export const ProfileImportModal: React.FC<ProfileImportModalProps> = ({
   }, [rawCode]);
 
   const handlePaste = async () => {
-    const txt = await readClipboardText();
-    if (txt) setRawCode(txt.trim());
+    const txt = await readClipboardProfileCode();
+    if (txt) {
+      setPasteNotice(null);
+      setRawCode(txt.trim());
+    } else {
+      setPasteNotice('No POE2GM1:... profile string on the clipboard.');
+    }
   };
 
   const handleConfirm = () => {
@@ -92,10 +98,20 @@ export const ProfileImportModal: React.FC<ProfileImportModalProps> = ({
             rows={4}
             data-autofocus
             value={rawCode}
-            onChange={(e) => setRawCode(e.target.value)}
+            onChange={(e) => {
+              setPasteNotice(null);
+              setRawCode(e.target.value);
+            }}
             placeholder="POE2GM1:eyJ2IjoxLC..."
             className="w-full rounded-lg border border-stone-700 bg-stone-900 p-2.5 font-mono text-[11px] text-stone-100 placeholder:text-stone-600 focus:border-amber-500/60 focus:outline-none"
           />
+
+          {pasteNotice && (
+            <div className="flex items-start gap-2 rounded-lg border border-rose-500/40 bg-rose-950/30 p-2.5 text-xs text-rose-200">
+              <AlertCircle className="w-4 h-4 text-rose-400 shrink-0 mt-0.5" />
+              <span>{pasteNotice}</span>
+            </div>
+          )}
 
           {decoded && !decoded.ok && (
             <div className="flex items-start gap-2 rounded-lg border border-rose-500/40 bg-rose-950/30 p-2.5 text-xs text-rose-200">
