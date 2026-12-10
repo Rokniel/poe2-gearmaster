@@ -33,6 +33,7 @@ import {
 import { BUILTIN_PROFILES } from '../engine/profiles';
 import { exportProfileToString } from '../engine/profileCodec';
 import { useModalFocus } from '../lib/useModalFocus';
+import { Dropdown } from './Dropdown';
 
 const DAMAGE_STYLES: { id: DamageStyle; label: string }[] = [
   { id: 'physical_attack', label: 'Physical Attack' },
@@ -415,83 +416,66 @@ export const ProfileEditorModal: React.FC<ProfileEditorModalProps> = ({
                 <label className="block text-[10px] uppercase tracking-wider text-stone-400 mb-1">
                   Damage Style
                 </label>
-                <select
+                <Dropdown
+                  label="Damage Style"
                   value={draft.damageStyle}
-                  onChange={(e) =>
-                    setDraft({ ...draft, damageStyle: e.target.value as DamageStyle })
-                  }
+                  items={DAMAGE_STYLES.map((d) => ({ value: d.id, label: d.label }))}
+                  onChoose={(v) => setDraft({ ...draft, damageStyle: v as DamageStyle })}
                   className="w-full rounded border border-stone-700 bg-stone-900 px-2.5 py-1.5 text-xs text-stone-100"
-                >
-                  {DAMAGE_STYLES.map((d) => (
-                    <option key={d.id} value={d.id}>
-                      {d.label}
-                    </option>
-                  ))}
-                </select>
+                />
               </div>
               <div>
                 <label className="block text-[10px] uppercase tracking-wider text-stone-400 mb-1">
                   Primary Defense Style
                 </label>
-                <select
+                <Dropdown
+                  label="Primary Defense Style"
                   value={draft.defenseStyle}
-                  onChange={(e) =>
-                    setDraft({ ...draft, defenseStyle: e.target.value as DefenseStyle })
-                  }
+                  items={DEFENSE_STYLES.map((d) => ({ value: d.id, label: d.label }))}
+                  onChoose={(v) => setDraft({ ...draft, defenseStyle: v as DefenseStyle })}
                   className="w-full rounded border border-stone-700 bg-stone-900 px-2.5 py-1.5 text-xs text-stone-100"
-                >
-                  {DEFENSE_STYLES.map((d) => (
-                    <option key={d.id} value={d.id}>
-                      {d.label}
-                    </option>
-                  ))}
-                </select>
+                />
               </div>
               <div>
                 <label className="block text-[10px] uppercase tracking-wider text-stone-400 mb-1">
                   Class (Optional)
                 </label>
-                <select
+                <Dropdown
+                  label="Class (Optional)"
                   value={draft.suggestedClass ?? 'Any'}
-                  onChange={(e) => {
+                  items={POE2_CLASSES.map((c) => ({ value: c.id, label: c.label }))}
+                  onChoose={(v) => {
                     setEditingAscendancy(false);
                     setDraft({
                       ...draft,
-                      suggestedClass: e.target.value as PoE2Class,
+                      suggestedClass: v as PoE2Class,
                       suggestedAscendancy: '',
                     });
                   }}
                   className="w-full rounded border border-stone-700 bg-stone-900 px-2.5 py-1.5 text-xs text-stone-100"
-                >
-                  {POE2_CLASSES.map((c) => (
-                    <option key={c.id} value={c.id}>
-                      {c.label}
-                    </option>
-                  ))}
-                </select>
+                />
               </div>
               <div>
                 <label className="block text-[10px] uppercase tracking-wider text-stone-400 mb-1">
                   Ascendancy (Optional)
                 </label>
-                <select
+                <Dropdown
+                  label="Ascendancy (Optional)"
                   value={draft.suggestedAscendancy ?? ''}
                   disabled={ascendancies.length === 0}
-                  onChange={(e) => {
-                    const nextAsc = e.target.value;
+                  items={[
+                    { value: '', label: 'None / Pre-Ascendancy' },
+                    ...ascendancies.map((a) => ({
+                      value: a,
+                      label: `${a}${overridesDraft[a] ? ' ★' : ''}`,
+                    })),
+                  ]}
+                  onChoose={(nextAsc) => {
                     if (!nextAsc) setEditingAscendancy(false);
                     setDraft({ ...draft, suggestedAscendancy: nextAsc });
                   }}
                   className="w-full rounded border border-stone-700 bg-stone-900 px-2.5 py-1.5 text-xs text-stone-100 disabled:opacity-40"
-                >
-                  <option value="">None / Pre-Ascendancy</option>
-                  {ascendancies.map((a) => (
-                    <option key={a} value={a}>
-                      {a}
-                      {overridesDraft[a] ? ' ★' : ''}
-                    </option>
-                  ))}
-                </select>
+                />
               </div>
             </div>
 
@@ -719,10 +703,15 @@ export const ProfileEditorModal: React.FC<ProfileEditorModalProps> = ({
                                 key={`${nudge.key}-${idx}`}
                                 className="flex items-center gap-2 rounded border border-stone-800 bg-stone-900/70 px-2 py-1"
                               >
-                                <select
+                                <Dropdown
+                                  label="Stat to nudge"
                                   value={nudge.key}
-                                  onChange={(e) => {
-                                    const nextKey = e.target.value as keyof StatWeights;
+                                  items={ALL_STAT_KEYS.filter((k) => k === nudge.key || !usedOther.has(k)).map((k) => ({
+                                    value: k,
+                                    label: STAT_WEIGHT_LABELS[k],
+                                  }))}
+                                  onChoose={(v) => {
+                                    const nextKey = v as keyof StatWeights;
                                     const nextDeltas = activeAscOverride.weightDeltas.map((d, i) =>
                                       i === idx ? { ...d, key: nextKey } : d
                                     );
@@ -732,15 +721,7 @@ export const ProfileEditorModal: React.FC<ProfileEditorModalProps> = ({
                                     });
                                   }}
                                   className="w-36 rounded border border-stone-700 bg-stone-950 px-1.5 py-0.5 text-[11px] text-stone-200"
-                                >
-                                  {ALL_STAT_KEYS.filter(
-                                    (k) => k === nudge.key || !usedOther.has(k)
-                                  ).map((k) => (
-                                    <option key={k} value={k}>
-                                      {STAT_WEIGHT_LABELS[k]}
-                                    </option>
-                                  ))}
-                                </select>
+                                />
                                 <input
                                   type="range"
                                   min={NUDGE_RANGE.min}

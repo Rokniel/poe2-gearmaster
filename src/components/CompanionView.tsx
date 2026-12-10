@@ -38,6 +38,9 @@ import { ComparePanel } from './ComparePanel';
 import { GearScanBanner } from './GearScanBanner';
 import { CraftingPanel } from './CraftingPanel';
 import { BuildSetupControls } from './BuildSetupControls';
+import { Dropdown, DropdownItem } from './Dropdown';
+
+const CLASS_ITEMS = POE2_CLASSES.map((c) => ({ value: c.id, label: c.label }));
 
 interface CompanionViewProps {
   settings: AppSettings;
@@ -173,6 +176,17 @@ export const CompanionView: React.FC<CompanionViewProps> = ({
   const groupCaption = 'text-[9px] font-semibold uppercase tracking-wider text-stone-500';
   const headerSelect =
     'rounded-md border border-stone-700 bg-stone-950 px-2 py-1.5 text-xs font-medium text-stone-200 focus:border-amber-500/60 focus:outline-none';
+
+  const profileItems: DropdownItem[] = [
+    ...(customProfiles.length > 0
+      ? [
+          { heading: 'Custom Profiles' },
+          ...customProfiles.map((p) => ({ value: p.id, label: `★ ${p.name}` })),
+        ]
+      : []),
+    { heading: 'Built-in Playstyles' },
+    ...builtinProfiles.map((p) => ({ value: p.id, label: p.name })),
+  ];
 
   const setBuildFocus = (slot: number, value: string) => {
     const picks = [...priorities.buildFocus];
@@ -401,18 +415,16 @@ export const CompanionView: React.FC<CompanionViewProps> = ({
                   />
                 </form>
               ) : (
-                <select
+                <Dropdown
+                  label="Character loadout"
                   value={activeCharacter.id}
-                  onChange={(e) => onSelectCharacter(e.target.value)}
-                  aria-label="Character loadout"
-                  className="bg-transparent text-xs font-semibold text-stone-100 focus:outline-none max-w-[160px] truncate"
-                >
-                  {characters.map((c) => (
-                    <option key={c.id} value={c.id} className="bg-stone-900">
-                      {c.name} (Lv.{c.priorities.characterLevel})
-                    </option>
-                  ))}
-                </select>
+                  items={characters.map((c) => ({
+                    value: c.id,
+                    label: `${c.name} (Lv.${c.priorities.characterLevel})`,
+                  }))}
+                  onChoose={onSelectCharacter}
+                  className="max-w-[160px] bg-transparent text-xs font-semibold text-stone-100 focus:outline-none"
+                />
               )}
               <button
                 type="button"
@@ -450,33 +462,27 @@ export const CompanionView: React.FC<CompanionViewProps> = ({
 
             {/* Class -> optional ascendancy -> level */}
             <div className="flex min-w-0 items-center gap-1.5">
-              <select
-                value={activeCharacter.poeClass}
-                onChange={(e) => onSelectClass(e.target.value as PoE2Class)}
+              <Dropdown
+                label="Character Class (optional)"
                 title="Character Class (optional)"
+                value={activeCharacter.poeClass}
+                items={CLASS_ITEMS}
+                onChoose={(v) => onSelectClass(v as PoE2Class)}
                 className={`${headerSelect} min-w-0 max-w-[150px]`}
-              >
-                {POE2_CLASSES.map((c) => (
-                  <option key={c.id} value={c.id}>
-                    {c.label}
-                  </option>
-                ))}
-              </select>
+              />
 
               {availableAscendancies.length > 0 && (
-                <select
-                  value={activeCharacter.ascendancy}
-                  onChange={(e) => onSelectAscendancy(e.target.value)}
+                <Dropdown
+                  label="Ascendancy (optional)"
                   title="Ascendancy (optional)"
+                  value={activeCharacter.ascendancy}
+                  items={[
+                    { value: '', label: 'No Ascendancy' },
+                    ...availableAscendancies.map((a) => ({ value: a, label: a })),
+                  ]}
+                  onChoose={onSelectAscendancy}
                   className={`${headerSelect} min-w-0 max-w-[160px]`}
-                >
-                  <option value="">No Ascendancy</option>
-                  {availableAscendancies.map((a) => (
-                    <option key={a} value={a}>
-                      {a}
-                    </option>
-                  ))}
-                </select>
+                />
               )}
 
               <label
@@ -509,29 +515,14 @@ export const CompanionView: React.FC<CompanionViewProps> = ({
           >
             <span className={groupCaption}>Build</span>
             <div className="flex min-w-0 max-w-full items-center gap-1">
-              <select
-                value={profile.id}
-                onChange={(e) => onSelectProfile(e.target.value)}
+              <Dropdown
+                label="Playstyle Scoring Profile"
                 title="Playstyle Scoring Profile"
-                className={`${headerSelect} min-w-0 max-w-[210px] sm:max-w-[250px] truncate text-stone-100`}
-              >
-                {customProfiles.length > 0 && (
-                  <optgroup label="Custom Profiles">
-                    {customProfiles.map((p) => (
-                      <option key={p.id} value={p.id}>
-                        ★ {p.name}
-                      </option>
-                    ))}
-                  </optgroup>
-                )}
-                <optgroup label="Built-in Playstyles">
-                  {builtinProfiles.map((p) => (
-                    <option key={p.id} value={p.id}>
-                      {p.name}
-                    </option>
-                  ))}
-                </optgroup>
-              </select>
+                value={profile.id}
+                items={profileItems}
+                onChoose={onSelectProfile}
+                className={`${headerSelect} min-w-0 max-w-[210px] sm:max-w-[250px] text-stone-100`}
+              />
 
               <button
                 type="button"
@@ -583,17 +574,13 @@ export const CompanionView: React.FC<CompanionViewProps> = ({
             placeholder="e.g. Frost Monk or Act 2 Witch"
             className="rounded border border-stone-700 bg-stone-950 px-2.5 py-1 text-xs text-stone-100 focus:border-amber-500/60 focus:outline-none w-52"
           />
-          <select
+          <Dropdown
+            label="Class"
             value={newCharClass}
-            onChange={(e) => setNewCharClass(e.target.value as PoE2Class)}
+            items={CLASS_ITEMS}
+            onChoose={(v) => setNewCharClass(v as PoE2Class)}
             className="rounded border border-stone-700 bg-stone-950 px-2 py-1 text-xs text-stone-200"
-          >
-            {POE2_CLASSES.map((c) => (
-              <option key={c.id} value={c.id}>
-                {c.label}
-              </option>
-            ))}
-          </select>
+          />
           <button
             type="submit"
             className="rounded bg-emerald-500/25 hover:bg-emerald-500/35 border border-emerald-400/40 px-3 py-1 text-xs font-semibold text-emerald-100"
@@ -660,32 +647,32 @@ ${profile.description}`}
             const pick = priorities.buildFocus[slot];
             const others = priorities.buildFocus.filter((_, i) => i !== slot);
             return (
-              <select
+              <Dropdown
                 key={slot}
-                aria-label={`Build focus ${slot + 1}`}
-                value={pick ?? ''}
-                onChange={(e) => setBuildFocus(slot, e.target.value)}
+                label={`Build focus ${slot + 1}`}
                 title={
                   pick
                     ? `Your build likes ${statLabel(pick)}: it scores like a main stat. Pick None to clear.`
                     : 'Add a stat your build likes: it scores like a main stat.'
                 }
-                className={`shrink-0 cursor-pointer appearance-none rounded-full border px-2 py-0.5 text-center text-[11px] [field-sizing:content] transition [&>option]:bg-stone-900 [&>option]:text-stone-200 ${
+                value={pick ?? ''}
+                placeholder="+"
+                chevron={false}
+                items={[
+                  { value: 'none', label: 'None' },
+                  // A stat picked in another slot isn't offered again.
+                  ...FOCUS_STATS.filter((k) => !others.includes(k)).map((k) => ({
+                    value: k,
+                    label: statLabel(k),
+                  })),
+                ]}
+                onChoose={(v) => setBuildFocus(slot, v)}
+                className={`shrink-0 cursor-pointer rounded-full border px-2 py-0.5 text-center text-[11px] transition ${
                   pick
                     ? 'border-amber-400/40 bg-amber-400/10 text-amber-200'
                     : 'border-dashed border-stone-700 bg-stone-900 text-stone-500 hover:border-stone-500 hover:text-stone-300'
                 }`}
-              >
-                <option value="" hidden>
-                  +
-                </option>
-                <option value="none">None</option>
-                {FOCUS_STATS.map((k) => (
-                  <option key={k} value={k} disabled={others.includes(k)}>
-                    {statLabel(k)}
-                  </option>
-                ))}
-              </select>
+              />
             );
           })}
         </div>

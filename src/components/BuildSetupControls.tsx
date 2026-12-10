@@ -13,7 +13,7 @@ import {
   sameWeapons,
 } from '../engine/buildSetup';
 import { useDismiss } from '../lib/useDismiss';
-import { SetupMenu, SetupMenuItem } from './SetupMenu';
+import { Dropdown, DropdownItem } from './Dropdown';
 
 interface BuildSetupControlsProps {
   /** The playstyle as saved, before the character's changes. */
@@ -61,7 +61,7 @@ export const BuildSetupControls: React.FC<BuildSetupControlsProps> = ({
   // A playstyle with several weapons is summed up as "Playstyle" on the button, which keeps it narrow;
   // the open menu names them.
   const ownWeapons = profile.preferredWeapons;
-  const weaponItems: SetupMenuItem[] = [
+  const weaponItems: DropdownItem[] = [
     ownWeapons.length > 1
       ? {
           value: '',
@@ -169,18 +169,19 @@ export const BuildSetupControls: React.FC<BuildSetupControlsProps> = ({
       )}
 
       {field('Weapon', setup.weapons !== undefined, (className) => (
-        <SetupMenu
+        <Dropdown
           label="Weapon"
           value={setup.weapons === undefined ? '' : setup.weapons.length === 0 ? 'any' : setup.weapons[0]}
           items={weaponItems}
           onChoose={(v) => updateSetup({ weapons: v === '' ? undefined : v === 'any' ? [] : [v] })}
           title={`Weapons that fit this build: ${weapons.length === 0 ? 'any' : weapons.join(', ')}. Other weapon types score much lower.`}
           className={className}
+          chevron={false}
         />
       ))}
 
       {field('Delivery', setup.delivery !== undefined, (className) => (
-        <SetupMenu
+        <Dropdown
           label="Delivery"
           value={delivery}
           items={DELIVERIES.map((d) => ({
@@ -191,12 +192,13 @@ export const BuildSetupControls: React.FC<BuildSetupControlsProps> = ({
           onChoose={(v) => updateSetup({ delivery: v as BuildSetup['delivery'] })}
           title={`How the build deals damage. ${profile.name} uses ${DELIVERY_LABELS[ownDelivery]}.`}
           className={className}
+          chevron={false}
         />
       ))}
 
       {delivery !== 'minion' &&
         field('Damage', setup.damageType !== undefined, (className) => (
-          <SetupMenu
+          <Dropdown
             label="Damage type"
             value={setup.damageType ?? ownDamageType}
             items={DAMAGE_TYPES.map((t) => ({
@@ -207,6 +209,7 @@ export const BuildSetupControls: React.FC<BuildSetupControlsProps> = ({
             onChoose={(v) => updateSetup({ damageType: v as BuildSetup['damageType'] })}
             title={`The build's damage type. ${profile.name} uses ${DAMAGE_TYPE_LABELS[ownDamageType]}.`}
             className={className}
+            chevron={false}
           />
         ))}
 

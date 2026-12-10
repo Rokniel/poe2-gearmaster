@@ -1,8 +1,8 @@
 import React, { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { Check } from 'lucide-react';
+import { Check, ChevronDown } from 'lucide-react';
 
-export interface SetupMenuOption {
+export interface DropdownOption {
   value: string;
   label: string;
   /** Shown on the closed button in place of `label`. */
@@ -14,43 +14,72 @@ export interface SetupMenuOption {
 }
 
 /** A choice, or a divider with a section label. */
-export type SetupMenuItem = SetupMenuOption | { heading: string };
+export type DropdownItem = DropdownOption | { heading: string };
 
-interface SetupMenuProps {
+interface DropdownProps {
   /** Accessible name of the button and its list. */
   label: string;
-  title: string;
+  title?: string;
   value: string;
-  items: SetupMenuItem[];
+  items: DropdownItem[];
   onChoose: (value: string) => void;
   /** Classes for the button. */
   className: string;
+  disabled?: boolean;
+  /** Shown on the button when `value` matches no option. */
+  placeholder?: string;
+  /** Draw the arrow inside the button. Turn off where the surrounding chip draws its own, or wants none. */
+  chevron?: boolean;
 }
 
 const MAX_HEIGHT = 320;
+const MIN_WIDTH = 240;
 /** Space kept between the menu and its button, and between the menu and the window edge. */
 const GAP = 4;
+/** A pause this long starts a new typed search. */
+const TYPING_PAUSE_MS = 500;
 
-const isOption = (item: SetupMenuItem | undefined): item is SetupMenuOption =>
+const isOption = (item: DropdownItem | undefined): item is DropdownOption =>
   item !== undefined && 'value' in item;
 
+/** What typing matches: the label without a leading marker such as a star. */
+const searchText = (option: DropdownOption) =>
+  option.label.replace(/^[^\p{L}\p{N}]+/u, '').toLowerCase();
+
 /**
- * A select whose open list can say more than its button: hints, wrapped detail text and section
- * labels. The list has a fixed width, is drawn on top of the page and stays inside the window.
- * Keyboard focus stays on the button while the list is open.
+ * The app's select. Its open list can say more than its button: hints, wrapped detail text and
+ * section labels. The list is at least as wide as the button, is drawn on top of the page and
+ * stays inside the window. Keyboard focus stays on the button while the list is open.
  */
-export const SetupMenu: React.FC<SetupMenuProps> = ({ label, title, value, items, onChoose, className }) => {
+export const Dropdown: React.FC<DropdownProps> = ({
+  label,
+  title,
+  value,
+  items,
+  onChoose,
+  className,
+  disabled,
+  placeholder = '',
+  chevron = true,
+}) => {
   const [open, setOpen] = useState(false);
   /** Index in `items` of the highlighted option. */
   const [active, setActive] = useState(-1);
-  const [place, setPlace] = useState<{ left: number; top: number; maxHeight: number } | null>(null);
+  const [place, setPlace] = useState<{
+    left: number;
+    top: number;
+    width: number;
+    maxHeight: number;
+  } | null>(null);
   const buttonRef = useRef<HTMLButtonElement>(null);
   const menuRef = useRef<HTMLDivElement>(null);
+  const typed = useRef({ text: '', at: 0 });
   const id = useId();
 
   const options = items.flatMap((item, i) => (isOption(item) ? [i] : []));
   const selected = items.findIndex((item) => isOption(item) && item.value === value);
   const current = items[selected];
+  const text = isOption(current) ? (current.buttonLabel ?? current.label) : placeholder;
 
   const openMenu = () => {
     setActive(selected >= 0 ? selected : (options[0] ?? -1));
@@ -64,8 +93,29 @@ export const SetupMenu: React.FC<SetupMenuProps> = ({ label, title, value, items
   };
   const choose = (index: number) => {
     const item = items[index];
-    if (isOption(item)) onChoose(item.value);
+    // Like a native select, confirming the current choice changes nothing.
+    if (isOption(item) && item.value !== value) onChoose(item.value);
     closeMenu();
+  };
+
+  const isTyping = () => Date.now() - typed.current.at <= TYPING_PAUSE_MS;
+  // Typing jumps to the next option that starts with the typed text, like a native select: the
+  // highlight when the list is open, the choice itself when it is closed.
+  const typeAhead = (key: string) => {
+    const typedText = (isTyping() ? typed.current.text : '') + key.toLowerCase();
+    typed.current = { text: typedText, at: Date.now() };
+    // The same letter again steps through the options that start with it.
+    const stepping = [...typedText].every((c) => c === typedText[0]);
+    const query = stepping ? typedText[0] : typedText;
+    const start = options.indexOf(open ? active : selected) + (stepping ? 1 : 0);
+    for (let n = 0; n < options.length; n++) {
+      const index = options[Math.max(0, start + n) % options.length];
+      const item = items[index];
+      if (!isOption(item) || !searchText(item).startsWith(query)) continue;
+      if (open) setActive(index);
+      else if (index !== selected) onChoose(item.value);
+      return;
+    }
   };
 
   // Place the list under the chip, or above it when there is more room there, and inside the window.
@@ -74,6 +124,9 @@ export const SetupMenu: React.FC<SetupMenuProps> = ({ label, title, value, items
     const menu = menuRef.current;
     if (!open || !button || !menu) return;
     const anchor = (button.closest('label') ?? button).getBoundingClientRect();
+    // Set before measuring: the list's height depends on how its text wraps.
+    const width = Math.max(MIN_WIDTH, anchor.width);
+    menu.style.width = `${width}px`;
     const below = window.innerHeight - anchor.bottom - GAP * 2;
     const above = anchor.top - GAP * 2;
     const up = menu.offsetHeight > below && above > below;
@@ -81,6 +134,7 @@ export const SetupMenu: React.FC<SetupMenuProps> = ({ label, title, value, items
     setPlace({
       left: Math.max(GAP, Math.min(anchor.left, window.innerWidth - menu.offsetWidth - GAP)),
       top: up ? anchor.top - GAP - Math.min(menu.offsetHeight, maxHeight) : anchor.bottom + GAP,
+      width,
       maxHeight,
     });
   }, [open]);
@@ -90,7 +144,7 @@ export const SetupMenu: React.FC<SetupMenuProps> = ({ label, title, value, items
   }, [place, active, id]);
 
   // These listen on the window so they run first: an Escape or a click that belongs to the list
-  // stops here and doesn't also close the panel the menu sits in, or hide the overlay.
+  // stops here and doesn't also close the panel or dialog the menu sits in, or hide the overlay.
   useEffect(() => {
     if (!open) return;
     const close = () => setOpen(false);
@@ -123,6 +177,19 @@ export const SetupMenu: React.FC<SetupMenuProps> = ({ label, title, value, items
   }, [open]);
 
   const onKeyDown = (e: React.KeyboardEvent) => {
+    // Shortcuts with Ctrl, Alt or Meta belong to the app, not the menu.
+    if (e.ctrlKey || e.metaKey || e.altKey) {
+      // Still stop a modified Enter from clicking the button; the event goes on to the app.
+      if (e.key === 'Enter') e.preventDefault();
+      return;
+    }
+    const printable = e.key.length === 1;
+    // A space is part of the typed text only in the middle of it; otherwise it opens or chooses.
+    if (printable && (e.key !== ' ' || isTyping())) {
+      e.preventDefault();
+      typeAhead(e.key);
+      return;
+    }
     const opens = e.key === 'Enter' || e.key === ' ' || e.key === 'ArrowDown' || e.key === 'ArrowUp';
     if (!open) {
       if (!opens) return;
@@ -157,13 +224,21 @@ export const SetupMenu: React.FC<SetupMenuProps> = ({ label, title, value, items
         aria-controls={open ? id : undefined}
         aria-activedescendant={open && active >= 0 ? `${id}-${active}` : undefined}
         title={title}
+        disabled={disabled}
         onClick={() => (open ? closeMenu() : openMenu())}
         onKeyDown={onKeyDown}
         // Space clicks a button on key up; the key down above already handled it.
         onKeyUp={(e) => e.key === ' ' && e.preventDefault()}
-        className={className}
+        className={chevron ? `inline-flex items-center gap-1 ${className}` : className}
       >
-        {isOption(current) ? (current.buttonLabel ?? current.label) : ''}
+        {chevron ? (
+          <>
+            <span className="min-w-0 flex-1 truncate text-left">{text}</span>
+            <ChevronDown aria-hidden className="h-3 w-3 shrink-0 text-stone-500" />
+          </>
+        ) : (
+          text
+        )}
       </button>
       {open &&
         createPortal(
@@ -175,7 +250,7 @@ export const SetupMenu: React.FC<SetupMenuProps> = ({ label, title, value, items
             // Keeps keyboard focus on the button.
             onMouseDown={(e) => e.preventDefault()}
             style={place ?? { left: 0, top: 0, maxHeight: MAX_HEIGHT, visibility: 'hidden' }}
-            className="fixed z-50 w-60 max-w-[calc(100vw-8px)] select-none overflow-y-auto rounded-lg border border-stone-700 bg-stone-900 py-1 text-[11px] leading-snug text-stone-300 shadow-xl shadow-black/60"
+            className="fixed z-50 max-w-[calc(100vw-8px)] select-none overflow-y-auto rounded-lg border border-stone-700 bg-stone-900 py-1 text-[11px] leading-snug text-stone-300 shadow-xl shadow-black/60"
           >
             {items.map((item, i) =>
               isOption(item) ? (
@@ -206,7 +281,7 @@ export const SetupMenu: React.FC<SetupMenuProps> = ({ label, title, value, items
                 <div
                   key={item.heading}
                   role="presentation"
-                  className="mt-1 border-t border-stone-700/70 px-2 pb-0.5 pt-1.5 text-[10px] text-stone-500"
+                  className="mt-1 border-t border-stone-700/70 px-2 pb-0.5 pt-1.5 text-[10px] text-stone-500 first:mt-0 first:border-t-0"
                 >
                   {item.heading}
                 </div>
