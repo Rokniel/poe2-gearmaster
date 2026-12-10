@@ -80,6 +80,16 @@ export function applyBuildFocus(weights: StatWeights, focus: readonly FocusKey[]
 }
 
 /**
+ * Whether adding `pick` to the other build focus picks would change no weight: every stat it
+ * covers is already a main stat, or already lifted by another pick. `weights` are before any focus.
+ */
+export function focusAddsNothing(weights: StatWeights, others: readonly FocusKey[], pick: FocusKey): boolean {
+  const without = applyBuildFocus(weights, others);
+  const withPick = applyBuildFocus(weights, [...others, pick]);
+  return (Object.keys(withPick) as (keyof StatWeights)[]).every((k) => withPick[k] === without[k]);
+}
+
+/**
  * What a playstyle values most, strongest first: up to four build-defining stats, then the
  * universal ones it leans on (Life, Res, Movement Speed). Stats in `omit` (the build focus, shown
  * beside it) are left out.
