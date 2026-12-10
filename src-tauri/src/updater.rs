@@ -79,15 +79,29 @@ pub fn old_exe_path(exe_path: &Path) -> PathBuf {
     PathBuf::from(os)
 }
 
-/// Best-effort cleanup of a leftover `<exe>.old` from a previous in-app update.
+/// Best-effort cleanup of a leftover `<exe>.old` from a previous in-app update. Right after an
+/// update the previous process may still be exiting and holding the file, so keep retrying for a
+/// few seconds on a background thread.
 pub fn cleanup_old_executable() {
     if let Ok(current_exe) = std::env::current_exe() {
-        cleanup_old_executable_for(&current_exe);
+        std::thread::spawn(move || {
+            remove_old_executable(&current_exe, 40, Duration::from_millis(250));
+        });
     }
 }
 
-fn cleanup_old_executable_for(exe_path: &Path) {
-    let _ = fs::remove_file(old_exe_path(exe_path));
+/// Deletes `<exe>.old`, trying up to `attempts` times. Returns true once the file is gone.
+fn remove_old_executable(exe_path: &Path, attempts: u32, delay: Duration) -> bool {
+    let old_path = old_exe_path(exe_path);
+    for attempt in 1..=attempts {
+        if fs::remove_file(&old_path).is_ok() || !old_path.exists() {
+            return true;
+        }
+        if attempt < attempts {
+            std::thread::sleep(delay);
+        }
+    }
+    false
 }
 
 /// Swaps `new_exe` into `target_exe` within the same folder.
@@ -718,9 +732,43 @@ mod tests {
         assert_eq!(fs::read(&old).unwrap(), b"old-binary-v0.2.0");
         assert!(!staged.exists());
 
-        cleanup_old_executable_for(&target);
+        assert!(remove_old_executable(&target, 1, Duration::ZERO));
         assert!(!old.exists(), "startup cleanup should remove .old file");
 
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    /// After an update the new process starts while the old one is still exiting and holds
+    /// `<exe>.old`; the cleanup must keep trying until the file is released.
+    #[cfg(windows)]
+    #[test]
+    fn removes_old_executable_once_the_exiting_process_releases_it() {
+        use std::os::windows::fs::OpenOptionsExt;
+
+        let dir = unique_test_dir("cleanup-retry");
+        let target = dir.join("PoE2-GearMaster.exe");
+        let old = old_exe_path(&target);
+        fs::write(&old, b"old-binary").unwrap();
+
+        // Share mode 0: nobody else may delete the file while this handle is open.
+        let held = OpenOptions::new()
+            .read(true)
+            .share_mode(0)
+            .open(&old)
+            .unwrap();
+        assert!(!remove_old_executable(&target, 1, Duration::ZERO));
+
+        let cleanup = {
+            let target = target.clone();
+            std::thread::spawn(move || {
+                remove_old_executable(&target, 40, Duration::from_millis(25))
+            })
+        };
+        std::thread::sleep(Duration::from_millis(100));
+        drop(held);
+
+        assert!(cleanup.join().unwrap());
+        assert!(!old.exists());
         let _ = fs::remove_dir_all(&dir);
     }
 
