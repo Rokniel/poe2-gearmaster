@@ -24,6 +24,7 @@ import { ComparePanel } from './ComparePanel';
 import { GearScanBanner } from './GearScanBanner';
 import { CraftingPanel } from './CraftingPanel';
 import { BuildSetupControls, isBuildSetupChanged } from './BuildSetupControls';
+import { Dropdown, DropdownItem } from './Dropdown';
 import { useDismiss } from '../lib/useDismiss';
 
 interface OverlayViewProps {
@@ -119,6 +120,16 @@ export const OverlayView: React.FC<OverlayViewProps> = ({
   const [buildOpen, setBuildOpen] = useState(false);
   const buildRef = useRef<HTMLDivElement>(null);
   const buildButtonRef = useRef<HTMLButtonElement>(null);
+  const profileItems: DropdownItem[] = [
+    ...(customProfiles.length > 0
+      ? [
+          { heading: 'Custom Profiles' },
+          ...customProfiles.map((p) => ({ value: p.id, label: `★ ${p.name}` })),
+        ]
+      : []),
+    { heading: 'Built-in Playstyles' },
+    ...builtinProfiles.map((p) => ({ value: p.id, label: p.name })),
+  ];
   useDismiss(buildRef, buildOpen, (reason) => {
     setBuildOpen(false);
     // Escape leaves keyboard focus where it started; an outside click keeps the clicked target's.
@@ -155,17 +166,13 @@ export const OverlayView: React.FC<OverlayViewProps> = ({
             PoE2 GearMaster
           </span>
           {characters.length > 1 && (
-            <select
+            <Dropdown
+              label="Character loadout"
               value={activeCharacter.id}
-              onChange={(e) => onSelectCharacter(e.target.value)}
+              items={characters.map((c) => ({ value: c.id, label: c.name }))}
+              onChoose={onSelectCharacter}
               className="ml-1 rounded border border-stone-800 bg-stone-900 px-1.5 py-0.5 text-[10px] font-medium text-stone-200 focus:outline-none"
-            >
-              {characters.map((c) => (
-                <option key={c.id} value={c.id}>
-                  {c.name}
-                </option>
-              ))}
-            </select>
+            />
           )}
         </div>
 
@@ -236,29 +243,14 @@ export const OverlayView: React.FC<OverlayViewProps> = ({
       {/* Compact Playstyle + Level + Weapon Set Strip */}
       <div className="relative border-b border-stone-800/70 bg-stone-900/40 px-3 py-1.5 space-y-1">
         <div className="flex items-center justify-between gap-1">
-          <select
-            value={profile.id}
-            onChange={(e) => onSelectProfile(e.target.value)}
+          <Dropdown
+            label="Playstyle Profile"
             title="Playstyle Profile"
+            value={profile.id}
+            items={profileItems}
+            onChoose={onSelectProfile}
             className="flex-1 min-w-0 rounded border border-stone-800 bg-stone-950/90 px-2 py-1 text-[11px] font-medium text-stone-200 focus:border-amber-500/50 focus:outline-none"
-          >
-            {customProfiles.length > 0 && (
-              <optgroup label="Custom Profiles">
-                {customProfiles.map((p) => (
-                  <option key={p.id} value={p.id}>
-                    ★ {p.name}
-                  </option>
-                ))}
-              </optgroup>
-            )}
-            <optgroup label="Built-in Playstyles">
-              {builtinProfiles.map((p) => (
-                <option key={p.id} value={p.id}>
-                  {p.name}
-                </option>
-              ))}
-            </optgroup>
-          </select>
+          />
           <button
             type="button"
             onClick={onOpenProfileEditor}
