@@ -15,6 +15,7 @@ import {
   resetHotkeys,
   resumeHotkeys,
   revealBackupFile,
+  revealCopiedItemsLog,
   saveBackupFile,
   setClientLogPath,
   setHotkey,
@@ -651,6 +652,40 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                 onChange={handleFileSelected}
                 className="hidden"
               />
+            </div>
+
+            <div className="rounded-lg border border-stone-800 bg-stone-950/60 px-3 py-2 space-y-1.5">
+              <label className="flex items-center justify-between gap-3">
+                <div>
+                  <div className="font-medium">Save copied items to a file</div>
+                  <div className="text-[10px] text-stone-400 leading-snug">
+                    Keeps the text of each item you copy, for reporting items GearMaster reads
+                    wrong. Nothing leaves your PC.
+                  </div>
+                </div>
+                <input
+                  type="checkbox"
+                  disabled={!inDesktop}
+                  checked={settings.saveCopiedItems}
+                  onChange={(e) =>
+                    onUpdate((latest) => ({ ...latest, saveCopiedItems: e.target.checked }))
+                  }
+                  className="accent-amber-500 h-4 w-4 shrink-0"
+                />
+              </label>
+              {settings.saveCopiedItems && inDesktop && (
+                <button
+                  type="button"
+                  onClick={() =>
+                    revealCopiedItemsLog().catch((err) =>
+                      setDataPanel({ kind: 'error', message: errorMessage(err) })
+                    )
+                  }
+                  className="rounded bg-stone-800 hover:bg-stone-700 border border-stone-700 px-2 py-0.5 text-[11px] font-medium text-stone-200 transition"
+                >
+                  Show in folder
+                </button>
+              )}
             </div>
 
             {dataPanel.kind === 'confirm' && (

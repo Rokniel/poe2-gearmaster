@@ -1,5 +1,6 @@
 mod backup;
 mod client_log;
+mod copied_items;
 mod hotkeys;
 mod updater;
 
@@ -348,6 +349,36 @@ fn reveal_backup_file(app: AppHandle, path: String) -> Result<(), String> {
         .map_err(|e| format!("Failed to open folder: {e}"))
 }
 
+fn copied_items_log_path(app: &AppHandle) -> Result<PathBuf, String> {
+    app.path()
+        .app_local_data_dir()
+        .map(|dir| dir.join(copied_items::COPIED_ITEMS_FILE_NAME))
+        .map_err(|e| format!("Could not locate data folder: {e}"))
+}
+
+/// Appends a copied item's raw text to the opt-in copied item log. Text that does not look like a
+/// PoE2 item is refused, so nothing else from the clipboard is ever written.
+#[tauri::command]
+fn append_copied_item(app: AppHandle, text: String) -> Result<(), String> {
+    if !looks_like_poe2_item(&text) {
+        return Err("Not a Path of Exile 2 item.".to_string());
+    }
+    let path = copied_items_log_path(&app)?;
+    copied_items::append_entry(&path, &text, &copied_items::utc_timestamp_now())
+}
+
+/// Reveals the copied item log in Explorer. Takes no path, so it can reveal only that file.
+#[tauri::command]
+fn reveal_copied_items_log(app: AppHandle) -> Result<(), String> {
+    let path = copied_items_log_path(&app)?;
+    if !path.is_file() {
+        return Err("No copied items have been saved yet.".to_string());
+    }
+    app.opener()
+        .reveal_item_in_dir(path)
+        .map_err(|e| format!("Failed to open folder: {e}"))
+}
+
 #[tauri::command]
 fn suspend_hotkeys(app: AppHandle, manager: State<HotkeyManager>) {
     manager.suspend_all(&app);
@@ -593,6 +624,8 @@ pub fn run() {
             replace_hotkeys,
             save_backup_file,
             reveal_backup_file,
+            append_copied_item,
+            reveal_copied_items_log,
             suspend_hotkeys,
             resume_hotkeys,
             open_reference_url,

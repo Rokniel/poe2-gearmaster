@@ -33,6 +33,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
   activeProfileId: 'playstyle_general',
   clientLogPath: '',
   checkUpdatesOnStart: false,
+  saveCopiedItems: false,
 };
 
 export function isTauriRuntime(): boolean {
@@ -172,6 +173,19 @@ export async function saveBackupFile(
 export async function revealBackupFile(path: string): Promise<void> {
   if (isTauriRuntime()) {
     await tauriInvoke<void>('reveal_backup_file', { path });
+  }
+}
+
+/** Appends a copied item's raw text to the copied item log; failures are left to the caller. */
+export async function appendCopiedItem(text: string): Promise<void> {
+  if (isTauriRuntime()) {
+    await tauriInvoke<void>('append_copied_item', { text });
+  }
+}
+
+export async function revealCopiedItemsLog(): Promise<void> {
+  if (isTauriRuntime()) {
+    await tauriInvoke<void>('reveal_copied_items_log');
   }
 }
 

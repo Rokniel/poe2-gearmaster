@@ -40,6 +40,7 @@ export interface AppSettings {
   activeProfileId: string;
   clientLogPath: string; // empty = auto-detect Steam/Standalone/Epic Client.txt
   checkUpdatesOnStart: boolean;
+  saveCopiedItems: boolean; // append each copied item's raw text to copied-items.txt
 }
 
 export interface AvailableUpdate {
