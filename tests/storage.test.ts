@@ -87,18 +87,24 @@ describe('Loading saved state', () => {
       expect(settings).toEqual(DEFAULT_SETTINGS);
     });
 
-    it('defaults checkUpdatesOnStart to false and preserves a saved value', () => {
-      expect(DEFAULT_SETTINGS.checkUpdatesOnStart).toBe(false);
+    it.each(['checkUpdatesOnStart', 'saveCopiedItems'] as const)(
+      'defaults %s to off, also for saved settings without it, and preserves a saved value',
+      (key) => {
+        expect(DEFAULT_SETTINGS[key]).toBe(false);
 
-      const saved = JSON.stringify({ ...DEFAULT_SETTINGS, checkUpdatesOnStart: true });
-      const loaded = loadPersistedState(storageWith({ [STORAGE_KEYS.settings]: saved }));
-      expect(loaded.settings.checkUpdatesOnStart).toBe(true);
+        const older: Record<string, unknown> = { ...DEFAULT_SETTINGS };
+        delete older[key];
+        const old = loadPersistedState(storageWith({ [STORAGE_KEYS.settings]: older }));
+        expect(old.settings[key]).toBe(false);
 
-      const bad = loadPersistedState(
-        storageWith({ [STORAGE_KEYS.settings]: { checkUpdatesOnStart: 'yes' } })
-      );
-      expect(bad.settings.checkUpdatesOnStart).toBe(false);
-    });
+        const saved = JSON.stringify({ ...DEFAULT_SETTINGS, [key]: true });
+        const loaded = loadPersistedState(storageWith({ [STORAGE_KEYS.settings]: saved }));
+        expect(loaded.settings[key]).toBe(true);
+
+        const bad = loadPersistedState(storageWith({ [STORAGE_KEYS.settings]: { [key]: 'yes' } }));
+        expect(bad.settings[key]).toBe(false);
+      }
+    );
   });
 
   describe('characters', () => {

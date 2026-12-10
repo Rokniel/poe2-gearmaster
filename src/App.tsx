@@ -31,6 +31,7 @@ import {
   resolvePinTargetSlot,
 } from './engine/slots';
 import {
+  appendCopiedItem,
   checkForUpdate,
   DEFAULT_HOTKEY_BINDINGS,
   getHotkeyFailures,
@@ -579,14 +580,26 @@ export default function App() {
     [parseItemText, showInspectedItem]
   );
 
+  // Opt-in (Settings > Your data): keep the raw text of each item copied from the clipboard, parsed
+  // or not, for parser bug reports. Only clipboard text already recognised as a PoE2 item gets here.
+  const saveCopiedItemsRef = useRef(settings.saveCopiedItems);
+  saveCopiedItemsRef.current = settings.saveCopiedItems;
+  const lastSavedCopyRef = useRef<string | null>(null);
+  const saveCopiedItem = useCallback((text: string) => {
+    if (!saveCopiedItemsRef.current || text === lastSavedCopyRef.current) return;
+    lastSavedCopyRef.current = text;
+    appendCopiedItem(text).catch(() => {});
+  }, []);
+
   const handleInspectClipboard = useCallback(async () => {
     const text = await readClipboardText();
     if (!text) {
       showToast(NO_CLIPBOARD_ITEM_MESSAGE);
       return;
     }
+    saveCopiedItem(text);
     handleParseRawText(text, false);
-  }, [handleParseRawText, showToast]);
+  }, [handleParseRawText, saveCopiedItem, showToast]);
 
   const handlePinCurrentItem = useCallback(
     (forcedSlot?: EquippedSlotKey | null) => {
@@ -814,10 +827,14 @@ export default function App() {
 
     async function wire() {
       const u1 = await listenDesktopEvent('poe2-clipboard-item', (txt) => {
-        if (txt) handleParseRawTextRef.current(txt, false);
+        if (txt) {
+          saveCopiedItem(txt);
+          handleParseRawTextRef.current(txt, false);
+        }
       });
       const u2 = await listenDesktopEvent('hotkey-inspect', (txt) => {
         if (txt) {
+          saveCopiedItem(txt);
           handleParseRawTextRef.current(txt, false);
         } else {
           showToastRef.current(NO_CLIPBOARD_ITEM_MESSAGE);
@@ -825,6 +842,7 @@ export default function App() {
       });
       const u3 = await listenDesktopEvent('hotkey-pin-equipped', (txt) => {
         if (txt) {
+          saveCopiedItem(txt);
           handleParseRawTextRef.current(txt, true);
         } else {
           showToastRef.current(NO_CLIPBOARD_ITEM_MESSAGE);
@@ -846,7 +864,7 @@ export default function App() {
       cancelled = true;
       unlisteners.forEach((fn) => fn());
     };
-  }, []);
+  }, [saveCopiedItem]);
 
   // Escape closes modals -> exits Scan/Craft Mode -> hides Overlay;
   // Ctrl+C / Ctrl+Alt+C while app is focused with no text selected reminds user to focus PoE 2 first.
