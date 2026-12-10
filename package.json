@@ -1,6 +1,6 @@
 {
   "name": "poe2-gearmaster",
-  "version": "0.4.0",
+  "version": "0.4.1",
   "private": true,
   "license": "MIT",
   "description": "Lightweight, offline-first, ToS-safe Path of Exile 2 leveling & gear evaluator with single-screen transparent overlay, dual-monitor companion mode, and A/B comparison.",
