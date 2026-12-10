@@ -359,12 +359,25 @@ fn copied_items_log_path(app: &AppHandle) -> Result<PathBuf, String> {
 /// Appends a copied item's raw text to the opt-in copied item log. Text that does not look like a
 /// PoE2 item is refused, so nothing else from the clipboard is ever written.
 #[tauri::command]
-fn append_copied_item(app: AppHandle, text: String) -> Result<(), String> {
-    if !looks_like_poe2_item(&text) {
+async fn append_copied_item(app: AppHandle, text: String) -> Result<(), String> {
+    if !is_item_copy(&text) {
         return Err("Not a Path of Exile 2 item.".to_string());
     }
     let path = copied_items_log_path(&app)?;
-    copied_items::append_entry(&path, &text, &copied_items::utc_timestamp_now())
+    // File work runs off the main thread, so a slow disk never holds up the window.
+    tauri::async_runtime::spawn_blocking(move || {
+        copied_items::append_entry(&path, &text, &copied_items::utc_timestamp_now())
+    })
+    .await
+    .map_err(|e| format!("Failed to save copied item: {e}"))?
+}
+
+/// Stricter than `looks_like_poe2_item`, because this text is written to disk: a game copy starts
+/// with its item class line (or a non-English client's header) and has a section separator line.
+fn is_item_copy(text: &str) -> bool {
+    let starts_like_item =
+        text.trim_start().starts_with("Item Class: ") || looks_like_other_language_header(text);
+    starts_like_item && text.lines().any(|line| line.trim_end() == "--------")
 }
 
 /// Reveals the copied item log in Explorer. Takes no path, so it can reveal only that file.
@@ -675,6 +688,17 @@ mod tests {
         let german_prose =
             "Keine Seltenheit: Serverausfälle\n--------\nBitte später erneut versuchen.";
         assert!(!looks_like_poe2_item(german_prose));
+    }
+
+    #[test]
+    fn saves_only_text_shaped_like_an_item_copy() {
+        assert!(is_item_copy("Item Class: Rings\r\nRarity: Rare\r\nGloom Loop\r\nIron Ring\r\n--------\r\nItem Level: 40"));
+        // Notes or code that merely mention the labels are never written to disk.
+        assert!(!is_item_copy(
+            "let header = \"Rarity: Rare\";\n// --------\nItem Class: Rings"
+        ));
+        assert!(!is_item_copy("Some notes\nItem Class: Rings\n--------"));
+        assert!(!is_item_copy("Item Class: Rings\nno separator here"));
     }
 
     #[test]
