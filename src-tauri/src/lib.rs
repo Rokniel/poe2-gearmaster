@@ -1,7 +1,9 @@
 mod client_log;
+mod hotkeys;
 mod updater;
 
 use client_log::{detect_poe2_client_log, poll_log_updates, read_initial_context, GameContext};
+use hotkeys::{HotkeyFailures, HotkeyManager};
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
@@ -10,7 +12,6 @@ use tauri::{
     tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent},
     AppHandle, Emitter, LogicalSize, Manager, State,
 };
-use tauri_plugin_global_shortcut::{GlobalShortcutExt, ShortcutState};
 use tauri_plugin_opener::OpenerExt;
 use updater::{
     check_for_update_blocking, cleanup_old_executable, download_verify_and_replace,
@@ -22,9 +23,6 @@ struct AppRuntimeState {
     game_context: Arc<Mutex<GameContext>>,
     custom_log_path: Arc<Mutex<Option<PathBuf>>>,
 }
-
-/// Default hotkeys that failed to register at startup, usually because another app holds them.
-struct HotkeyFailures(Vec<String>);
 
 /// Latest update manifest fetched by `check_for_update`, kept in Rust so the webview cannot
 /// supply arbitrary download URLs or signatures to `install_update`.
@@ -71,7 +69,7 @@ fn looks_like_poe2_item(text: &str) -> bool {
 
 /// A non-English client starts its copy with the item class or rarity line, so only the first two
 /// lines are checked: a label in ordinary prose must not count.
-fn looks_like_other_language_header(text: &str) -> bool {
+pub(crate) fn looks_like_other_language_header(text: &str) -> bool {
     text.trim_start().lines().take(2).any(|line| {
         OTHER_LANGUAGE_ITEM_HEADER_LABELS
             .iter()
@@ -147,7 +145,7 @@ fn read_system_clipboard() -> Option<String> {
     Some(text)
 }
 
-fn read_poe2_item_from_clipboard() -> Option<String> {
+pub(crate) fn read_poe2_item_from_clipboard() -> Option<String> {
     filter_poe2_item_text(read_system_clipboard())
 }
 
@@ -258,7 +256,7 @@ fn hide_window(app: AppHandle) -> Result<(), String> {
 
 #[tauri::command]
 fn get_hotkey_failures(failures: State<HotkeyFailures>) -> Vec<String> {
-    failures.0.clone()
+    failures.snapshot()
 }
 
 #[tauri::command]
@@ -308,60 +306,6 @@ async fn install_update(app: AppHandle, pending: State<'_, PendingUpdate>) -> Re
     }
 
     app.restart();
-}
-
-/// Registers the default global hotkeys and returns the combinations that failed to register.
-fn register_default_hotkeys(app: &AppHandle) -> Vec<String> {
-    let shortcuts = [
-        ("Alt+D", "hotkey-inspect"),
-        ("Alt+E", "hotkey-pin-equipped"),
-        ("Alt+Shift+M", "hotkey-toggle-mode"),
-        ("Alt+G", "hotkey-toggle-visibility"),
-    ];
-
-    let mut failures = Vec::new();
-    for (combo, event_name) in shortcuts {
-        let evt = event_name.to_string();
-        let registered =
-            app.global_shortcut()
-                .on_shortcut(combo, move |app_handle, _shortcut, event| {
-                    if event.state == ShortcutState::Pressed {
-                        if evt == "hotkey-toggle-visibility" {
-                            if let Some(win) = app_handle.get_webview_window("main") {
-                                if win.is_visible().unwrap_or(false) {
-                                    let _ = win.hide();
-                                } else {
-                                    let _ = win.show();
-                                }
-                            }
-                            return;
-                        }
-
-                        if evt == "hotkey-toggle-mode" {
-                            let _ = app_handle.emit(&evt, Option::<String>::None);
-                            return;
-                        }
-
-                        let clipboard_item = read_poe2_item_from_clipboard();
-                        // A pin request for an item from another client language is refused with a
-                        // message, so the window must be visible to show it.
-                        let refused_pin = evt == "hotkey-pin-equipped"
-                            && clipboard_item
-                                .as_deref()
-                                .is_some_and(looks_like_other_language_header);
-                        if evt == "hotkey-inspect" || refused_pin {
-                            if let Some(win) = app_handle.get_webview_window("main") {
-                                let _ = win.show();
-                            }
-                        }
-                        let _ = app_handle.emit(&evt, clipboard_item);
-                    }
-                });
-        if registered.is_err() {
-            failures.push(combo.to_string());
-        }
-    }
-    failures
 }
 
 fn start_passive_clipboard_watcher(app: AppHandle, auto_watch: Arc<AtomicBool>) {
@@ -457,10 +401,16 @@ pub fn run() {
     };
 
     tauri::Builder::default()
-        .plugin(tauri_plugin_global_shortcut::Builder::new().build())
+        .plugin(
+            tauri_plugin_global_shortcut::Builder::new()
+                .with_handler(hotkeys::handle_shortcut_event)
+                .build(),
+        )
         .plugin(tauri_plugin_opener::init())
         .manage(runtime_state)
         .manage(PendingUpdate(Mutex::new(None)))
+        .manage(HotkeyManager::new())
+        .manage(HotkeyFailures::default())
         .setup(move |app| {
             let show_item = MenuItem::with_id(
                 app,
@@ -525,7 +475,7 @@ pub fn run() {
             }
             let _tray = tray_builder.build(app)?;
 
-            app.manage(HotkeyFailures(register_default_hotkeys(app.handle())));
+            hotkeys::initialize(app.handle());
             start_passive_clipboard_watcher(app.handle().clone(), Arc::clone(&auto_watch));
             start_client_log_watcher(
                 app.handle().clone(),

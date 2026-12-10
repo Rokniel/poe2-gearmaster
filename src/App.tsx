@@ -39,6 +39,7 @@ import {
   isTauriRuntime,
   listenDesktopEvent,
   listenGameContext,
+  listenHotkeyFailures,
   readClipboardText,
   setClientLogPath,
   setNativeAutoWatch,
@@ -167,14 +168,32 @@ export default function App() {
 
   useEffect(() => {
     let cancelled = false;
-    getHotkeyFailures().then((failed) => {
-      if (cancelled || failed.length === 0) return;
+    let unlisten = () => {};
+    const shown = new Set<string>();
+
+    const reportFailures = (failed: string[]) => {
+      if (cancelled) return;
+      const fresh = failed.filter((combo) => !shown.has(combo));
+      if (fresh.length === 0) return;
+      fresh.forEach((combo) => shown.add(combo));
       showToast(
-        `Hotkeys unavailable: ${failed.join(', ')}. Another app may be using them.`
+        `Hotkeys unavailable: ${fresh.join(', ')}. Another app may be using them.`
       );
-    });
+    };
+
+    // Listen first, then fetch what already failed, so a failure between the two isn't lost.
+    listenHotkeyFailures(reportFailures)
+      .then((fn) => {
+        if (cancelled) fn();
+        else unlisten = fn;
+      })
+      .catch(() => {})
+      .then(() => getHotkeyFailures())
+      .then(reportFailures);
+
     return () => {
       cancelled = true;
+      unlisten();
     };
   }, [showToast]);
 
