@@ -142,7 +142,8 @@ describe('Ascendancy Modifier Layer', () => {
     const gemling = resolveEffectiveWeights(caster, 'Gemling Legionnaire').weights;
     expect(gemling.strength).toBeCloseTo(caster.weights.strength + 0.45, 2);
     expect(gemling.dexterity).toBeCloseTo(caster.weights.dexterity + 0.45, 2);
-    expect(gemling.intelligence).toBeCloseTo(caster.weights.intelligence + 0.45, 2);
+    // 0.6 + 0.45 clamps at the 1.0 weight ceiling.
+    expect(gemling.intelligence).toBe(1);
 
     const blood = resolveEffectiveWeights(caster, 'Blood Mage').weights;
     expect(blood.lifeRecovery).toBeCloseTo(caster.weights.lifeRecovery + 0.15, 2);

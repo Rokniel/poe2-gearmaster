@@ -420,8 +420,9 @@ describe('Ordinary gear scoring coverage', () => {
     }],
     ['equal attribute weights score exactly as the single pre-split weight did', () => {
       // 4 + 4 + 4 + 6 attributes land on a rounding boundary that a reordered formula flips from 4 to 3.
+      const equalAttr = { ...melee, weights: { ...melee.weights, strength: 0.4, dexterity: 0.4, intelligence: 0.4 } };
       const ring = itemWith('Rings', 'Iron Ring', ['+4 to all Attributes', '+6 to Dexterity']);
-      expect(evaluateItem(ring, melee, { ...prio, characterLevel: 80 }).score).toBe(4);
+      expect(evaluateItem(ring, equalAttr, { ...prio, characterLevel: 80 }).score).toBe(4);
     }],
     ['unequal attribute and recovery weights score favoured stats higher', () => {
       const strFavored = { ...melee, weights: { ...melee.weights, life: 0.5, mana: 0.5, strength: 1, dexterity: 0, intelligence: 0 } };

@@ -167,6 +167,50 @@ function offenceWeights(delivery: Delivery, damageType: DamageType, wasMinion: b
   }
 }
 
+/**
+ * Raise-only attribute weight floors for a character's explicitly picked weapon class(es), keyed by
+ * the weapon class names in classes.ts. Primary >= 0.6, secondary >= 0.45, symmetric two-attribute
+ * weapons >= 0.55 on both; Talismans carry no floor.
+ */
+const WEAPON_WEIGHT_FLOORS: Record<string, Partial<StatWeights>> = {
+  'One Hand Maces': { strength: 0.6 },
+  'Two Hand Maces': { strength: 0.6 },
+  'One Hand Swords': { strength: 0.55, dexterity: 0.55 },
+  'Two Hand Swords': { strength: 0.55, dexterity: 0.55 },
+  'One Hand Axes': { strength: 0.6, dexterity: 0.45 },
+  'Two Hand Axes': { strength: 0.6, dexterity: 0.45 },
+  Flails: { strength: 0.6, intelligence: 0.45 },
+  Spears: { dexterity: 0.6, strength: 0.45 },
+  Quarterstaves: { dexterity: 0.6, intelligence: 0.45 },
+  Warstaves: { dexterity: 0.6, intelligence: 0.45 },
+  Claws: { dexterity: 0.6 },
+  Daggers: { dexterity: 0.55, intelligence: 0.55 },
+  Bows: { dexterity: 0.6 },
+  Crossbows: { strength: 0.55, dexterity: 0.55 },
+  Wands: { intelligence: 0.6 },
+  Staves: { intelligence: 0.6 },
+  Sceptres: { intelligence: 0.6, strength: 0.45 },
+  Traps: { dexterity: 0.55, intelligence: 0.55 },
+  Talismans: {},
+};
+
+/** Raise-only floors applied when the character changes delivery away from the playstyle's own. */
+const DELIVERY_WEIGHT_FLOORS: Partial<Record<Delivery, Partial<StatWeights>>> = {
+  spell: { intelligence: 0.55, mana: 0.6, manaRecovery: 0.6 },
+  minion: { intelligence: 0.55 },
+};
+
+function applyFloors(weights: StatWeights, floors: Partial<StatWeights>): StatWeights {
+  let next = weights;
+  for (const [k, floor] of Object.entries(floors) as [keyof StatWeights, number][]) {
+    if (floor > next[k]) {
+      if (next === weights) next = { ...weights };
+      next[k] = floor;
+    }
+  }
+  return next;
+}
+
 export function sameWeapons(a: readonly string[], b: readonly string[]): boolean {
   return a.length === b.length && a.every((w) => b.includes(w));
 }
@@ -186,17 +230,31 @@ export function applyBuildSetup(profile: BuildProfile, setup: BuildSetup = {}): 
   const delivery = setup.delivery ?? ownDelivery;
   const damageType = setup.damageType ?? ownDamageType;
   const weapons = setup.weapons ?? profile.preferredWeapons;
-  const offenceChanged = delivery !== ownDelivery || damageType !== ownDamageType;
+  const deliveryChanged = delivery !== ownDelivery;
+  const offenceChanged = deliveryChanged || damageType !== ownDamageType;
   const weaponsChanged = setup.weapons !== undefined && !sameWeapons(setup.weapons, profile.preferredWeapons);
   if (!offenceChanged && !weaponsChanged) return profile;
+
+  let weights: StatWeights = offenceChanged
+    ? { ...profile.weights, ...offenceWeights(delivery, damageType, ownDelivery === 'minion') }
+    : profile.weights;
+  if (weaponsChanged) {
+    for (const w of weapons) {
+      const floors = WEAPON_WEIGHT_FLOORS[w];
+      if (floors) weights = applyFloors(weights, floors);
+    }
+  }
+  if (deliveryChanged) {
+    const floors = DELIVERY_WEIGHT_FLOORS[delivery];
+    if (floors) weights = applyFloors(weights, floors);
+  }
+
   return {
     ...profile,
     delivery,
     damageType,
     preferredWeapons: [...weapons],
-    skillTags: delivery !== ownDelivery || weaponsChanged ? skillTagsFor(delivery, weapons) : profile.skillTags,
-    weights: offenceChanged
-      ? { ...profile.weights, ...offenceWeights(delivery, damageType, ownDelivery === 'minion') }
-      : profile.weights,
+    skillTags: deliveryChanged || weaponsChanged ? skillTagsFor(delivery, weapons) : profile.skillTags,
+    weights,
   };
 }
