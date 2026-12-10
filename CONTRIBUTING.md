@@ -20,6 +20,8 @@ cargo clippy --all-targets -- -D warnings
 cargo test
 ```
 
+To test the in-app updater against a pre-release, set `POE2GM_TEST_MANIFEST_URL` to that release's `latest.json` URL when building (compile-time only; signature verification still applies).
+
 ## Syncing With New PoE 2 Patches (Humans & AI Agents)
 This repository includes a standard Agent Skill at [`.agents/skills/poe2-patch-sync/SKILL.md`](.agents/skills/poe2-patch-sync/SKILL.md) (compatible with Antigravity, Claude Code, Codex, Cursor, and Gemini CLI).
 

@@ -8,8 +8,11 @@ use std::io::{self, Read, Write};
 use std::path::{Path, PathBuf};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
-pub const MANIFEST_URL: &str =
-    "https://github.com/Rokniel/poe2-gearmaster/releases/latest/download/latest.json";
+/// Compile-time override for testing against a pre-release manifest; release builds never set it and the signature check still applies.
+pub const MANIFEST_URL: &str = match option_env!("POE2GM_TEST_MANIFEST_URL") {
+    Some(url) => url,
+    None => "https://github.com/Rokniel/poe2-gearmaster/releases/latest/download/latest.json",
+};
 
 const UPDATER_PUBLIC_KEY_B64: &str = include_str!("../updater-public.key");
 const CHECK_TIMEOUT: Duration = Duration::from_secs(15);
