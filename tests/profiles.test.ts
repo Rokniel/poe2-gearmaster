@@ -201,4 +201,90 @@ describe('Build setup', () => {
     expect(withPlaystyle(character, character.profileId)).toBe(character);
     expect(withPlaystyle(character, 'playstyle_ele_caster')).toMatchObject({ profileId: 'playstyle_ele_caster', buildSetup: {} });
   });
+
+  it.each<
+    [
+      string,
+      string,
+      Parameters<typeof applyBuildSetup>[1],
+      Partial<BuildProfile['weights']>,
+    ]
+  >([
+    [
+      'weapon pick raises its attribute floor without lowering others (caster + Bow)',
+      'playstyle_ele_caster',
+      { weapons: ['Bows'] },
+      { strength: 0.25, dexterity: 0.6, intelligence: 0.6 },
+    ],
+    [
+      'asymmetric weapon pick raises primary to 0.6 and secondary to 0.45 (caster + Spear)',
+      'playstyle_ele_caster',
+      { weapons: ['Spears'] },
+      { strength: 0.45, dexterity: 0.6, intelligence: 0.6 },
+    ],
+    [
+      'symmetric weapon pick raises both attributes to 0.55 without lowering higher ones (caster + Sword)',
+      'playstyle_ele_caster',
+      { weapons: ['One Hand Swords'] },
+      { strength: 0.55, dexterity: 0.55, intelligence: 0.6 },
+    ],
+    [
+      'symmetric weapon pick on melee raises Dex and Int to 0.55 while keeping Str 0.6 (melee + Traps)',
+      'playstyle_phys_melee',
+      { weapons: ['Traps'] },
+      { strength: 0.6, dexterity: 0.55, intelligence: 0.55 },
+    ],
+    [
+      'multi-weapon pick applies the max floor across picked weapons (bow + Mace & Wand)',
+      'playstyle_ele_bow',
+      { weapons: ['One Hand Maces', 'Wands'] },
+      { strength: 0.6, dexterity: 0.6, intelligence: 0.6 },
+    ],
+    [
+      'Talisman applies no weapon floors',
+      'playstyle_ele_caster',
+      { weapons: ['Talismans'] },
+      { strength: 0.25, dexterity: 0.2, intelligence: 0.6 },
+    ],
+    [
+      'Any weapon ([]) applies no weapon floors',
+      'playstyle_ele_caster',
+      { weapons: [] },
+      { strength: 0.25, dexterity: 0.2, intelligence: 0.6 },
+    ],
+    [
+      'delivery changed to spell raises Int, Mana and Mana Recovery floors without lowering Str or Life Recovery',
+      'playstyle_phys_melee',
+      { delivery: 'spell' },
+      { strength: 0.6, intelligence: 0.55, mana: 0.6, lifeRecovery: 0.6, manaRecovery: 0.6 },
+    ],
+    [
+      'delivery changed to minion raises Int floor only',
+      'playstyle_phys_melee',
+      { delivery: 'minion' },
+      { strength: 0.6, intelligence: 0.55, mana: 0.2, manaRecovery: 0.5 },
+    ],
+    [
+      'delivery left at spell (only damageType changed) does not apply spell floors to chaos caster',
+      'playstyle_chaos_dot',
+      { damageType: 'elemental' },
+      { intelligence: 0.6, mana: 0.5, manaRecovery: 0.5 },
+    ],
+    [
+      'delivery changed to attack/hybrid applies no floors and never lowers caster weights',
+      'playstyle_ele_caster',
+      { delivery: 'attack' },
+      { intelligence: 0.6, mana: 0.7, manaRecovery: 0.65 },
+    ],
+    [
+      'preset left at its own delivery and weapons keeps its exact table values',
+      'playstyle_phys_melee',
+      { delivery: 'attack', weapons: getProfileById('playstyle_phys_melee').preferredWeapons },
+      { strength: 0.6, dexterity: 0.35, intelligence: 0.2, lifeRecovery: 0.6, manaRecovery: 0.5 },
+    ],
+  ])('raise-only floors: %s', (_label, profileId, setup, expected) => {
+    const base = getProfileById(profileId);
+    const resolved = applyBuildSetup(base, setup);
+    expect(resolved.weights).toMatchObject(expected);
+  });
 });

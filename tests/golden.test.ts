@@ -65,7 +65,7 @@ const CASES: GoldenCase[] = [
   { file: 'offhand_focus_rare_act3', profile: 'playstyle_ele_caster', level: 26, itemClass: 'Foci', slot: 'offhand', grade: 'B' },
   { file: 'offhand_shield_rare_act4', profile: 'playstyle_phys_melee', level: 35, itemClass: 'Shields', slot: 'offhand', grade: 'S' },
   // Armour
-  { file: 'armour_helmet_rare_act3', profile: 'playstyle_phys_melee', level: 29, itemClass: 'Helmets', slot: 'helmet', grade: 'A' },
+  { file: 'armour_helmet_rare_act3', profile: 'playstyle_phys_melee', level: 29, itemClass: 'Helmets', slot: 'helmet', grade: 'S' },
   { file: 'armour_boots_speed_rare_act4', profile: 'playstyle_ele_bow', level: 38, itemClass: 'Boots', slot: 'boots', grade: 'S' },
   { file: 'armour_boots_no_speed_rare_act4', profile: 'playstyle_phys_melee', level: 38, itemClass: 'Boots', slot: 'boots', grade: 'B' },
   { file: 'armour_gloves_rare_act5', profile: 'playstyle_phys_melee', level: 45, itemClass: 'Gloves', slot: 'gloves', grade: 'B' },
