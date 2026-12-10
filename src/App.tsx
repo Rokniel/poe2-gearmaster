@@ -8,7 +8,7 @@ import {
   PoE2Class,
 } from './types/profile';
 import { AppSettings, GameContext, UpdateState } from './types/settings';
-import { parsePoE2Item } from './engine/parser';
+import { looksLikeOtherLanguagePoE2Item, parsePoE2Item } from './engine/parser';
 import { POE2_CLASSES } from './engine/classes';
 import { BUILTIN_PROFILES, DEFAULT_PRIORITIES, getProfileById } from './engine/profiles';
 import { comparisonLevel, evaluateItem } from './engine/evaluator';
@@ -150,17 +150,17 @@ export default function App() {
     setNativeDisplayMode(settings.displayMode).catch(() => {});
   }, [settings.displayMode]);
 
-  const showToast = useCallback((msg: string) => {
+  const showToast = useCallback((msg: string, durationMs = 2400) => {
     if (toastTimersRef.current.fade) window.clearTimeout(toastTimersRef.current.fade);
     if (toastTimersRef.current.clear) window.clearTimeout(toastTimersRef.current.clear);
     setToast(msg);
     requestAnimationFrame(() => setToastVisible(true));
     toastTimersRef.current.fade = window.setTimeout(() => {
       setToastVisible(false);
-    }, 2400);
+    }, durationMs);
     toastTimersRef.current.clear = window.setTimeout(() => {
       setToast(null);
-    }, 2600);
+    }, durationMs + 200);
   }, []);
 
   useEffect(() => {
@@ -431,7 +431,16 @@ export default function App() {
   const parseItemText = useCallback(
     (rawText: string) => {
       const parsed = parsePoE2Item(rawText);
-      if (!parsed) showToast('Clipboard text does not look like a Path of Exile 2 item.');
+      if (!parsed) {
+        if (looksLikeOtherLanguagePoE2Item(rawText)) {
+          showToast(
+            'This item was copied from a non-English game client. GearMaster only supports the English client for now.',
+            5000
+          );
+        } else {
+          showToast('Clipboard text does not look like a Path of Exile 2 item.');
+        }
+      }
       return parsed;
     },
     [showToast]

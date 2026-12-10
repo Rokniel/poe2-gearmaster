@@ -1,5 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import { parsePoE2Item } from '../src/engine/parser';
+import {
+  looksLikeOtherLanguagePoE2Item,
+  looksLikePoE2Item,
+  parsePoE2Item,
+} from '../src/engine/parser';
 
 describe('Clipboard parser edge cases', () => {
   it('keeps requirement values marked (augmented) or (unmet) on the single-line Requires', () => {
@@ -172,5 +176,120 @@ Something new in 1.0`)!;
     const unknown = wand.mods.find((m) => m.text === 'Something new in 1.0')!;
     expect(unknown.affixType).toBe('unknown');
     expect(unknown.groupId).not.toBe(desecrated.groupId);
+  });
+
+  it('recognises localized non-English items without parsing them, and ignores unrelated text', () => {
+    const english = `Item Class: Rings
+Rarity: Rare
+Doom Loop
+Ruby Ring
+--------
+Item Level: 24
+--------
++30 to maximum Life`;
+    expect(looksLikePoE2Item(english)).toBe(true);
+    expect(looksLikeOtherLanguagePoE2Item(english)).toBe(false);
+    expect(parsePoE2Item(english)).not.toBeNull();
+
+    const localizedSamples: [string, string][] = [
+      [
+        'German',
+        `Gegenstandsklasse: Körperrüstungen
+Seltenheit: Selten
+Zornesschleier
+Geölte Weste
+--------
+Gegenstandsstufe: 30`,
+      ],
+      [
+        'French',
+        `Classe d'objet: Armures
+Rareté: Unique
+Torsesprit
+Maillot en soie
+--------
+Niveau: 11`,
+      ],
+      [
+        'Spanish',
+        `Clase de objeto: Cascos
+Rareza: Único
+Máscara
+--------
+Nivel de objeto: 40`,
+      ],
+      [
+        'Portuguese',
+        `Classe do Item: Anéis
+Raridade: Raro
+Anel de Rubi
+--------
+Nível do Item: 24`,
+      ],
+      [
+        'Russian',
+        `Класс предмета: Кольца
+Редкость: Редкий
+Кольцо с рубином
+--------
+Уровень предмета: 24`,
+      ],
+      [
+        'Korean',
+        `아이템 종류: 반지
+아이템 희귀도: 희귀
+루비 반지
+--------
+아이템 레벨: 24`,
+      ],
+      [
+        'Japanese',
+        `アイテムクラス: 片手メイス
+レアリティ: レア
+メイス
+--------
+アイテムレベル: 24`,
+      ],
+      [
+        'Traditional Chinese',
+        `物品種類: 戒指
+稀有度: 傳奇
+紅玉戒指
+--------
+物品等級: 24`,
+      ],
+      [
+        'Simplified Chinese',
+        `物品类别: 胸甲
+稀有度: 稀有
+链甲
+--------
+物品等级: 24`,
+      ],
+    ];
+
+    for (const [lang, sample] of localizedSamples) {
+      expect(looksLikePoE2Item(sample), lang).toBe(false);
+      expect(looksLikeOtherLanguagePoE2Item(sample), lang).toBe(true);
+      expect(parsePoE2Item(sample), lang).toBeNull();
+    }
+
+    const unrelated = `Meeting notes for Friday
+--------
+Follow up on release checklist`;
+    expect(looksLikePoE2Item(unrelated)).toBe(false);
+    expect(looksLikeOtherLanguagePoE2Item(unrelated)).toBe(false);
+    expect(parsePoE2Item(unrelated)).toBeNull();
+
+    const noSeparator = `Gegenstandsklasse: Ringe
+Seltenheit: Selten
+Rubinring`;
+    expect(looksLikeOtherLanguagePoE2Item(noSeparator)).toBe(false);
+
+    // A label inside ordinary prose is not an item header.
+    const germanProse = `Keine Seltenheit: Serverausfälle
+--------
+Bitte später erneut versuchen.`;
+    expect(looksLikeOtherLanguagePoE2Item(germanProse)).toBe(false);
   });
 });

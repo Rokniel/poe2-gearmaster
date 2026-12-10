@@ -105,12 +105,64 @@ function isGradableItem(slot: EquipSlot, isWeapon: boolean, rarity: ItemRarity):
   return isWeapon || slot !== 'other';
 }
 
+/**
+ * Localized equivalents of the English "Item Class:" / "Rarity:" clipboard headers
+ * used by official non-English Path of Exile 2 clients. Kept in sync with
+ * `OTHER_LANGUAGE_ITEM_HEADER_LABELS` in `src-tauri/src/lib.rs`.
+ */
+export const OTHER_LANGUAGE_ITEM_HEADER_LABELS: readonly string[] = [
+  // German
+  'Gegenstandsklasse:',
+  'Seltenheit:',
+  // French
+  "Classe d'objet:",
+  'Rareté:',
+  // Spanish
+  'Clase de objeto:',
+  'Rareza:',
+  // Portuguese (BR)
+  'Classe do Item:',
+  'Raridade:',
+  // Russian
+  'Класс предмета:',
+  'Редкость:',
+  // Korean
+  '아이템 종류:',
+  '아이템 희귀도:',
+  // Japanese
+  'アイテムクラス:',
+  'レアリティ:',
+  // Traditional Chinese
+  '物品種類:',
+  // Simplified Chinese
+  '物品类别:',
+  // Traditional & Simplified Chinese
+  '稀有度:',
+];
+
 export function looksLikePoE2Item(text: string): boolean {
   if (!text || text.length < 20) return false;
   const trimmed = text.trim();
   return (
     (trimmed.includes('Item Class:') || trimmed.includes('Rarity:')) &&
     trimmed.includes('--------')
+  );
+}
+
+/**
+ * True when clipboard text looks like a PoE 2 item copied from a non-English game client
+ * (and not an English item).
+ */
+export function looksLikeOtherLanguagePoE2Item(text: string): boolean {
+  if (!text || text.length < 20) return false;
+  if (looksLikePoE2Item(text)) return false;
+  const trimmed = text.trim();
+  if (!trimmed.includes('--------')) return false;
+  // A non-English client starts its copy with the item class or rarity line, so a label in
+  // ordinary prose must not count.
+  const firstLines = trimmed.split('\n').slice(0, 2);
+  return firstLines.some((line) =>
+    OTHER_LANGUAGE_ITEM_HEADER_LABELS.some((label) => line.startsWith(label))
   );
 }
 

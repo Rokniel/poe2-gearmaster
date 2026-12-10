@@ -30,10 +30,53 @@ struct HotkeyFailures(Vec<String>);
 /// supply arbitrary download URLs or signatures to `install_update`.
 struct PendingUpdate(Mutex<Option<UpdateManifest>>);
 
+/// Localized "Item Class:" / "Rarity:" header labels of the official non-English PoE 2 clients.
+/// Kept in sync with `OTHER_LANGUAGE_ITEM_HEADER_LABELS` in `src/engine/parser.ts`.
+const OTHER_LANGUAGE_ITEM_HEADER_LABELS: &[&str] = &[
+    // German
+    "Gegenstandsklasse:",
+    "Seltenheit:",
+    // French
+    "Classe d'objet:",
+    "Rareté:",
+    // Spanish
+    "Clase de objeto:",
+    "Rareza:",
+    // Portuguese (BR)
+    "Classe do Item:",
+    "Raridade:",
+    // Russian
+    "Класс предмета:",
+    "Редкость:",
+    // Korean
+    "아이템 종류:",
+    "아이템 희귀도:",
+    // Japanese
+    "アイテムクラス:",
+    "レアリティ:",
+    // Traditional Chinese
+    "物品種類:",
+    // Simplified Chinese
+    "物品类别:",
+    // Traditional & Simplified Chinese
+    "稀有度:",
+];
+
 fn looks_like_poe2_item(text: &str) -> bool {
     text.len() >= 20
-        && (text.contains("Item Class:") || text.contains("Rarity:"))
         && text.contains("--------")
+        && ((text.contains("Item Class:") || text.contains("Rarity:"))
+            || looks_like_other_language_header(text))
+}
+
+/// A non-English client starts its copy with the item class or rarity line, so only the first two
+/// lines are checked: a label in ordinary prose must not count.
+fn looks_like_other_language_header(text: &str) -> bool {
+    text.trim_start().lines().take(2).any(|line| {
+        OTHER_LANGUAGE_ITEM_HEADER_LABELS
+            .iter()
+            .any(|label| line.starts_with(label))
+    })
 }
 
 fn read_system_clipboard() -> Option<String> {
@@ -229,7 +272,13 @@ fn register_default_hotkeys(app: &AppHandle) -> Vec<String> {
                         }
 
                         let clipboard_text = read_system_clipboard();
-                        if evt == "hotkey-inspect" {
+                        // A pin request for an item from another client language is refused with a
+                        // message, so the window must be visible to show it.
+                        let refused_pin = evt == "hotkey-pin-equipped"
+                            && clipboard_text.as_deref().is_some_and(|text| {
+                                looks_like_poe2_item(text) && looks_like_other_language_header(text)
+                            });
+                        if evt == "hotkey-inspect" || refused_pin {
                             if let Some(win) = app_handle.get_webview_window("main") {
                                 let _ = win.show();
                             }
@@ -431,4 +480,46 @@ pub fn run() {
         ])
         .run(tauri::generate_context!())
         .expect("error while running PoE2 GearMaster");
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn recognises_english_and_localized_poe2_items() {
+        let english =
+            "Item Class: Rings\nRarity: Rare\nDoom Loop\nRuby Ring\n--------\nItem Level: 24";
+        assert!(looks_like_poe2_item(english));
+
+        let localized_samples = [
+            "Gegenstandsklasse: Körperrüstungen\nSeltenheit: Selten\nZornesschleier\n--------\nGegenstandsstufe: 30",
+            "Classe d'objet: Armures\nRareté: Unique\nTorsesprit\n--------\nNiveau: 11",
+            "Clase de objeto: Cascos\nRareza: Único\nMáscara\n--------\nNivel de objeto: 40",
+            "Classe do Item: Anéis\nRaridade: Raro\nAnel de Rubi\n--------\nNível do Item: 24",
+            "Класс предмета: Кольца\nРедкость: Редкий\nКольцо с рубином\n--------\nУровень предмета: 24",
+            "아이템 종류: 반지\n아이템 희귀도: 희귀\n루비 반지\n--------\n아이템 레벨: 24",
+            "アイテムクラス: 片手メイス\nレアリティ: レア\nメイス\n--------\nアイテムレベル: 24",
+            "物品種類: 戒指\n稀有度: 傳奇\n紅玉戒指\n--------\n物品等級: 24",
+            "物品类别: 胸甲\n稀有度: 稀有\n链甲\n--------\n物品等级: 24",
+        ];
+        for sample in localized_samples {
+            assert!(looks_like_poe2_item(sample), "should match: {sample}");
+        }
+    }
+
+    #[test]
+    fn ignores_unrelated_clipboard_text_even_with_separator() {
+        let unrelated = "Meeting notes for Friday\n--------\nFollow up on release checklist";
+        assert!(!looks_like_poe2_item(unrelated));
+
+        let missing_separator = "Gegenstandsklasse: Ringe\nSeltenheit: Selten\nRubinring";
+        assert!(!looks_like_poe2_item(missing_separator));
+
+        assert!(!looks_like_poe2_item("Rarity:\n--------"));
+
+        let german_prose =
+            "Keine Seltenheit: Serverausfälle\n--------\nBitte später erneut versuchen.";
+        assert!(!looks_like_poe2_item(german_prose));
+    }
 }
