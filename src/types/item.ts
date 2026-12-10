@@ -163,6 +163,14 @@ export interface DerivedStats {
   flatMana: number;
   totalMana: number; // flat mana + mana from intelligence (2 per int in PoE 2)
   flatSpirit: number;
+  spiritPct: number; // global % increased Spirit (only when item has no displayed Spirit property)
+  effectiveSpirit: number; // flatSpirit + spiritPct * 1.2 (shared by scoring and comparison checks)
+  flatArmour: number; // global flat defences on non-armour items (armour pieces already include local defences in properties)
+  flatEvasion: number;
+  flatEnergyShield: number;
+  armourPct: number; // global % defences on non-armour items
+  evasionPct: number;
+  energyShieldPct: number;
   fireRes: number;
   coldRes: number;
   lightningRes: number;
@@ -174,6 +182,8 @@ export interface DerivedStats {
   spellDamagePct: number;
   elementalDamagePct: number;
   chaosDamagePct: number;
+  physicalDamagePct: number; // global non-local % Physical Damage and Gain as Extra Physical
+  spellPhysicalDamagePct: number; // "% increased Spell Physical Damage"
   minionDamagePct: number; // minions and "Allies in your Presence"
   minionLifePct: number;
   minionSpeedPct: number; // minion/ally attack and cast speed
@@ -181,6 +191,8 @@ export interface DerivedStats {
   moreSpellDamagePct: number; // 1.0 caster prefixes on staves/wands/foci ("% more ... Damage")
   critChancePct: number; // global crit only (weapon-local crit is already in the displayed value)
   critBonusPct: number;
+  spellCritBonusPct: number; // spell-only Critical Damage Bonus ("Critical Spell Damage Bonus" / "for Spells")
+  attackCritBonusPct: number; // attack-only Critical Damage Bonus ("for Attack Damage")
   /** Best single-skill level gain from this item (restrictions do not stack across elements). */
   plusSkillLevels: number;
   skillLevelMods: SkillLevelMod[];
@@ -194,8 +206,12 @@ export interface DerivedStats {
   intelligence: number;
   lifeRegen: number;
   lifeOnKill: number;
+  manaOnKill: number;
+  lifeOnHit: number;
+  manaOnHit: number;
   manaRegenPct: number;
-  leechPct: number;
+  lifeLeechPct: number;
+  manaLeechPct: number;
   flatAddedAttackDmg: number; // average flat added attack dmg on Quivers, Rings, Gloves, Amulets
   bowAndProjDamagePct: number;
   ailmentDamagePct: number;

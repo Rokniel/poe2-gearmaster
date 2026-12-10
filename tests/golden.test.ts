@@ -45,7 +45,7 @@ const CASES: GoldenCase[] = [
   { file: 'weapon_crossbow_rare_act4', profile: 'playstyle_phys_poison_ranged', level: 38, itemClass: 'Crossbows', slot: 'weapon', twoHanded: true, grade: 'C' },
   // Chaos damage on a chaos caster's wand counts like elemental damage on an elemental one.
   { file: 'weapon_wand_chaos_rare_act4', profile: 'playstyle_chaos_dot', level: 40, itemClass: 'Wands', slot: 'weapon', grade: 'A' },
-  { file: 'weapon_flail_rare_act5', profile: 'playstyle_ele_melee', level: 43, itemClass: 'Flails', slot: 'weapon', grade: 'D' },
+  { file: 'weapon_flail_rare_act5', profile: 'playstyle_ele_melee', level: 43, itemClass: 'Flails', slot: 'weapon', grade: 'C' },
   { file: 'weapon_bow_rare_act5', profile: 'playstyle_ele_bow', level: 46, itemClass: 'Bows', slot: 'weapon', twoHanded: true, grade: 'B' },
   { file: 'weapon_wand_rare_act6', profile: 'playstyle_ele_caster', level: 54, itemClass: 'Wands', slot: 'weapon', grade: 'A' },
   { file: 'weapon_two_hand_sword_rare_maps', profile: 'playstyle_phys_melee', level: 68, itemClass: 'Two Hand Swords', slot: 'weapon', twoHanded: true, grade: 'B' },
@@ -71,9 +71,9 @@ const CASES: GoldenCase[] = [
   { file: 'armour_gloves_rare_act5', profile: 'playstyle_phys_melee', level: 45, itemClass: 'Gloves', slot: 'gloves', grade: 'B' },
   { file: 'armour_body_es_rare_maps', profile: 'playstyle_ele_caster', level: 70, itemClass: 'Body Armours', slot: 'body', grade: 'B' },
   // Jewellery
-  { file: 'jewellery_belt_rare_act3', profile: 'playstyle_phys_melee', level: 24, itemClass: 'Belts', slot: 'belt', grade: 'B' },
+  { file: 'jewellery_belt_rare_act3', profile: 'playstyle_phys_melee', level: 24, itemClass: 'Belts', slot: 'belt', grade: 'A' },
   { file: 'jewellery_ring_rare_act4', profile: 'playstyle_phys_melee', level: 34, itemClass: 'Rings', slot: 'ring', grade: 'A' },
-  { file: 'jewellery_amulet_rare_act5', profile: 'playstyle_ele_caster', level: 42, itemClass: 'Amulets', slot: 'amulet', grade: 'B' },
+  { file: 'jewellery_amulet_rare_act5', profile: 'playstyle_ele_caster', level: 42, itemClass: 'Amulets', slot: 'amulet', grade: 'A' },
   // Flasks, charms, jewels
   { file: 'flask_mana_normal_act2', profile: 'playstyle_ele_caster', level: 12, itemClass: 'Mana Flasks', slot: 'flask', grade: 'C' },
   { file: 'flask_life_magic_act4', profile: 'playstyle_general', level: 32, itemClass: 'Life Flasks', slot: 'flask', grade: 'A' },

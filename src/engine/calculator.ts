@@ -76,6 +76,15 @@ function isMinionOrAllyLine(text: string): boolean {
   return /^(?:Your\s+)?Minions?\b|^Allies in your Presence\b|^Companions?\b/i.test(text);
 }
 
+/** Parses real leech grants ("Leech(es) N% of ... Damage as Life/Mana", "N% of ... Damage Leeched as Life/Mana"). */
+export function parseLeechMod(text: string): { pct: number; resource: 'life' | 'mana' } | null {
+  const m =
+    text.match(/\bLeech(?:es)?\s+(\d+(?:\.\d+)?)%\s+of\s+(?:[\w\s]*?)Damage\s+as\s+(Life|Mana)\b/i) ??
+    text.match(/(\d+(?:\.\d+)?)%\s+of\s+(?:[\w\s]*?)Damage\s+Leeched\s+as\s+(Life|Mana)\b/i);
+  if (!m) return null;
+  return { pct: Number(m[1]), resource: m[2].toLowerCase() as 'life' | 'mana' };
+}
+
 function avgRange(min: number, max: number): number {
   return (min + max) / 2;
 }
@@ -109,6 +118,13 @@ export function calculateDerivedStats(item: ParsedItem): DerivedStats {
   let flatLife = 0;
   let flatMana = 0;
   let flatSpirit = props.spirit;
+  let spiritPct = 0;
+  let flatArmour = 0;
+  let flatEvasion = 0;
+  let flatEnergyShield = 0;
+  let armourPct = 0;
+  let evasionPct = 0;
+  let energyShieldPct = 0;
   let fireRes = 0;
   let coldRes = 0;
   let lightningRes = 0;
@@ -119,6 +135,8 @@ export function calculateDerivedStats(item: ParsedItem): DerivedStats {
   let spellDamagePct = 0;
   let elementalDamagePct = 0;
   let chaosDamagePct = 0;
+  let physicalDamagePct = 0;
+  let spellPhysicalDamagePct = 0;
   let minionDamagePct = 0;
   let minionLifePct = 0;
   let minionSpeedPct = 0;
@@ -126,14 +144,20 @@ export function calculateDerivedStats(item: ParsedItem): DerivedStats {
   let moreSpellDamagePct = 0;
   let critChancePct = 0;
   let critBonusPct = 0;
+  let spellCritBonusPct = 0;
+  let attackCritBonusPct = 0;
   const skillLevelMods: SkillLevelMod[] = [];
   let strength = 0;
   let dexterity = 0;
   let intelligence = 0;
   let lifeRegen = 0;
   let lifeOnKill = 0;
+  let manaOnKill = 0;
+  let lifeOnHit = 0;
+  let manaOnHit = 0;
   let manaRegenPct = 0;
-  let leechPct = 0;
+  let lifeLeechPct = 0;
+  let manaLeechPct = 0;
   let flatAddedAttackDmg = 0;
   let bowAndProjDamagePct = 0;
   let ailmentDamagePct = 0;
@@ -150,7 +174,6 @@ export function calculateDerivedStats(item: ParsedItem): DerivedStats {
 
   for (const mod of item.mods) {
     const t = mod.text;
-    const tl = t.toLowerCase();
     let m: RegExpMatchArray | null;
 
     if (mod.kind === 'rune') socketedLines++;
@@ -168,10 +191,35 @@ export function calculateDerivedStats(item: ParsedItem): DerivedStats {
       continue;
     }
 
-    // Flat Life / Mana / Spirit
+    // Flat Life / Mana / Spirit & global % Spirit (sceptres already include local % Spirit in props.spirit)
     if ((m = t.match(/\+(\d+)\s+to maximum Life/i))) flatLife += Number(m[1]);
     if ((m = t.match(/\+(\d+)\s+to maximum Mana/i))) flatMana += Number(m[1]);
     if ((m = t.match(/\+(\d+)\s+to Spirit/i))) flatSpirit += Number(m[1]);
+    if (props.spirit === 0 && (m = t.match(/(\d+)%\s+increased Spirit(?!\s+Reservation)\b/i))) {
+      spiritPct += Number(m[1]);
+    }
+
+    // Global flat and % defences outside armour items (armour pieces already fold local defences into properties)
+    if (!item.isArmour) {
+      if (props.armour === 0 && (m = t.match(/\+(\d+)\s+to Armour\b/i))) flatArmour += Number(m[1]);
+      if (props.evasion === 0 && (m = t.match(/\+(\d+)\s+to Evasion(?: Rating)?\b/i))) flatEvasion += Number(m[1]);
+      if (props.energyShield === 0 && (m = t.match(/\+(\d+)\s+to maximum Energy Shield\b/i))) {
+        flatEnergyShield += Number(m[1]);
+      }
+      if (
+        !/\b(?:recharge|recovery|delay|break)\b/i.test(t) &&
+        (m = t.match(
+          /(\d+)%\s+increased\s+(Global\s+Defences|(?:Global\s+)?(?:Armour|Evasion(?: Rating)?|(?:maximum )?Energy Shield)(?:(?:,\s*|\s+and\s+)(?:Armour|Evasion(?: Rating)?|(?:maximum )?Energy Shield))*)\b/i
+        ))
+      ) {
+        const v = Number(m[1]);
+        const target = m[2].toLowerCase();
+        const all = target.includes('global defences');
+        if (all || target.includes('armour')) armourPct += v;
+        if (all || target.includes('evasion')) evasionPct += v;
+        if (all || target.includes('energy shield')) energyShieldPct += v;
+      }
+    }
 
     // Resistances
     if ((m = t.match(/([+-]?\d+)%\s+to all Elemental Resistances/i))) {
@@ -200,12 +248,18 @@ export function calculateDerivedStats(item: ParsedItem): DerivedStats {
 
     // Movement / Attack / Cast Speed
     if ((m = t.match(/(\d+)%\s+increased Movement Speed/i))) movementSpeed += Number(m[1]);
-    if ((m = t.match(/^(\d+)%\s+increased Attack Speed$/i)) && isMartialWeapon) {
-      // local: already in the weapon's Attacks per Second
-    } else if ((m = t.match(/(\d+)%\s+increased Attack Speed/i))) {
-      attackSpeedPct += Number(m[1]);
+    if ((m = t.match(/(\d+)%\s+increased Attack and Cast Speed/i))) {
+      const v = Number(m[1]);
+      attackSpeedPct += v;
+      castSpeedPct += v;
+    } else {
+      if ((m = t.match(/^(\d+)%\s+increased Attack Speed$/i)) && isMartialWeapon) {
+        // local: already in the weapon's Attacks per Second
+      } else if ((m = t.match(/(\d+)%\s+increased Attack Speed/i))) {
+        attackSpeedPct += Number(m[1]);
+      }
+      if ((m = t.match(/(\d+)%\s+increased Cast Speed/i))) castSpeedPct += Number(m[1]);
     }
-    if ((m = t.match(/(\d+)%\s+increased Cast Speed/i))) castSpeedPct += Number(m[1]);
 
     // Spell & Elemental & Physical & Attack Damage %
     if ((m = t.match(/(\d+)%\s+increased Spell Damage/i))) spellDamagePct += Number(m[1]);
@@ -218,12 +272,20 @@ export function calculateDerivedStats(item: ParsedItem): DerivedStats {
       elementalDamagePct += Number(m[1]);
     } else if ((m = t.match(/(\d+)%\s+increased Chaos Damage/i))) {
       chaosDamagePct += Number(m[1]);
+    } else if ((m = t.match(/(\d+)%\s+increased Spell Physical Damage/i))) {
+      spellPhysicalDamagePct += Number(m[1]);
+    } else if ((m = t.match(/(\d+)%\s+increased Physical Damage(.*)/i))) {
+      const isLocal = isMartialWeapon && m[2].trim() === '';
+      if (!isLocal) physicalDamagePct += Number(m[1]);
     }
-    if ((m = t.match(/Gain (\d+)% of Damage as Extra (?:Fire|Cold|Lightning|Chaos|Physical) Damage/i))) {
-      // "Gain % as Extra" is roughly 1.8x as valuable as normal increased damage during leveling
+    if ((m = t.match(/Gain (\d+)% of (?:Physical )?Damage as Extra (Fire|Cold|Lightning|Chaos|Physical) Damage/i))) {
+      // "Gain % as Extra" is roughly 1.8x as valuable as normal increased damage during leveling;
+      // route to the destination type only so caster scoring never counts it twice.
       const gainVal = Number(m[1]) * 1.8;
-      spellDamagePct += gainVal;
-      elementalDamagePct += gainVal;
+      const dest = m[2].toLowerCase();
+      if (dest === 'chaos') chaosDamagePct += gainVal;
+      else if (dest === 'physical') physicalDamagePct += gainVal;
+      else elementalDamagePct += gainVal;
     }
 
     // Crit (weapon-local crit is already in the displayed Critical Hit Chance)
@@ -231,8 +293,15 @@ export function calculateDerivedStats(item: ParsedItem): DerivedStats {
       const isLocal = isMartialWeapon && m[2].trim() === '';
       if (!isLocal) critChancePct += Number(m[1]);
     }
-    if ((m = t.match(/\+?(\d+)%\s+to Critical (?:Damage Bonus|Strike Multiplier)/i))) {
-      critBonusPct += Number(m[1]);
+    if (
+      (m = t.match(
+        /(?:\+?(\d+)%\s+to|(\d+)%\s+increased)\s+Critical (Spell )?(?:Damage Bonus|Strike Multiplier)(.*)/i
+      ))
+    ) {
+      const v = Number(m[1] ?? m[2]);
+      if (m[3] || /\bfor Spells\b/i.test(m[4])) spellCritBonusPct += v;
+      else if (/\bfor Attack/i.test(m[4])) attackCritBonusPct += v;
+      else critBonusPct += v;
     }
 
     // +Level of Skills (huge leveling multiplier in PoE 2!)
@@ -264,10 +333,31 @@ export function calculateDerivedStats(item: ParsedItem): DerivedStats {
     }
 
     // Utility & Sustain
-    if ((m = t.match(/Regenerate (\d+(?:\.\d+)?)\s+Life per second/i))) lifeRegen += Number(m[1]);
-    if ((m = t.match(/Gain (\d+)\s+Life per Enemy Killed/i))) lifeOnKill += Number(m[1]);
+    if ((m = t.match(/Regenerate\s+(\d+(?:\.\d+)?)%\s+of\s+maximum\s+Life\s+per\s+second/i))) {
+      // 1% max Life/s ≈ 15 flat Life/s at a typical ~1500 mid-game Life pool.
+      lifeRegen += Number(m[1]) * 15;
+    } else if ((m = t.match(/Regenerate\s+(\d+(?:\.\d+)?)\s+Life\s+per\s+second/i))) {
+      lifeRegen += Number(m[1]);
+    } else if ((m = t.match(/(?:^|\s)\+?(\d+(?:\.\d+)?)\s+Life\s+Regeneration\s+per\s+second/i))) {
+      lifeRegen += Number(m[1]);
+    }
+    if ((m = t.match(/(?:Gain|Grants)\s+\+?(\d+)\s+(Life|Mana)\s+per\s+Enemy\s+(Killed|Hit)\b/i))) {
+      const v = Number(m[1]);
+      const isLife = m[2].toLowerCase() === 'life';
+      if (m[3].toLowerCase() === 'killed') {
+        if (isLife) lifeOnKill += v;
+        else manaOnKill += v;
+      } else {
+        if (isLife) lifeOnHit += v;
+        else manaOnHit += v;
+      }
+    }
     if ((m = t.match(/(\d+)%\s+increased Mana Regeneration Rate/i))) manaRegenPct += Number(m[1]);
-    if (tl.includes('leech') && (m = t.match(/(\d+(?:\.\d+)?)%/))) leechPct += Number(m[1]);
+    const leech = parseLeechMod(t);
+    if (leech) {
+      if (leech.resource === 'life') lifeLeechPct += leech.pct;
+      else manaLeechPct += leech.pct;
+    }
 
     // Flat Added Damage to Attacks (huge on Quivers, Rings, Gloves, Amulets!)
     if (
@@ -333,7 +423,9 @@ export function calculateDerivedStats(item: ParsedItem): DerivedStats {
   const totalMana = flatMana + intelligence * 2;
   const totalElementalRes = fireRes + coldRes + lightningRes;
   const totalAttributes = strength + dexterity + intelligence;
-  const totalDefense = props.armour + props.evasion + props.energyShield;
+  const totalDefense = props.armour + props.evasion + props.energyShield + flatArmour + flatEvasion + flatEnergyShield;
+  // 1% global Spirit ≈ 1.2 flat Spirit at ~120 base campaign+gear Spirit.
+  const effectiveSpirit = round1(flatSpirit + spiritPct * 1.2);
 
   // Skill levels: one value per kind of skill, restrictions resolved per element.
   const anyElement: SkillElement[] = SKILL_ELEMENTS;
@@ -412,6 +504,14 @@ export function calculateDerivedStats(item: ParsedItem): DerivedStats {
     flatMana,
     totalMana,
     flatSpirit,
+    spiritPct,
+    effectiveSpirit,
+    flatArmour,
+    flatEvasion,
+    flatEnergyShield,
+    armourPct,
+    evasionPct,
+    energyShieldPct,
     fireRes,
     coldRes,
     lightningRes,
@@ -421,8 +521,10 @@ export function calculateDerivedStats(item: ParsedItem): DerivedStats {
     attackSpeedPct,
     castSpeedPct,
     spellDamagePct,
-    elementalDamagePct,
-    chaosDamagePct,
+    elementalDamagePct: round1(elementalDamagePct),
+    chaosDamagePct: round1(chaosDamagePct),
+    physicalDamagePct: round1(physicalDamagePct),
+    spellPhysicalDamagePct,
     minionDamagePct,
     minionLifePct,
     minionSpeedPct,
@@ -430,6 +532,8 @@ export function calculateDerivedStats(item: ParsedItem): DerivedStats {
     moreSpellDamagePct,
     critChancePct,
     critBonusPct,
+    spellCritBonusPct,
+    attackCritBonusPct,
     plusSkillLevels,
     skillLevelMods,
     plusSpellLevels,
@@ -440,10 +544,14 @@ export function calculateDerivedStats(item: ParsedItem): DerivedStats {
     strength,
     dexterity,
     intelligence,
-    lifeRegen,
+    lifeRegen: round1(lifeRegen),
     lifeOnKill,
+    manaOnKill,
+    lifeOnHit,
+    manaOnHit,
     manaRegenPct,
-    leechPct,
+    lifeLeechPct: round1(lifeLeechPct),
+    manaLeechPct: round1(manaLeechPct),
     flatAddedAttackDmg: round1(flatAddedAttackDmg),
     bowAndProjDamagePct: round1(bowAndProjDamagePct),
     ailmentDamagePct: round1(ailmentDamagePct),

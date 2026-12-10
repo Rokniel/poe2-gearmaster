@@ -4,6 +4,7 @@ import { calculateDerivedStats } from '../src/engine/calculator';
 import { evaluateItem } from '../src/engine/evaluator';
 import { compareEvaluations } from '../src/engine/comparator';
 import { DEFAULT_PRIORITIES, getProfileById } from '../src/engine/profiles';
+import { applyBuildSetup } from '../src/engine/buildSetup';
 import { SAMPLE_ITEMS } from './fixtures';
 
 describe('PoE2 GearMaster Engine', () => {
@@ -289,4 +290,133 @@ Adds 7(6-9) to 12(11-16) Physical Damage
     expect(cmp.warnings.some((w) => w.includes('Bows'))).toBe(true);
     expect(cmp.warnings.some((w) => w.includes('60 Str'))).toBe(true);
   });
+});
+
+describe('Ordinary gear scoring coverage', () => {
+  const prio = { ...DEFAULT_PRIORITIES, characterLevel: 40 };
+  const melee = getProfileById('playstyle_phys_melee');
+  const eleCaster = getProfileById('playstyle_ele_caster');
+  const chaosCaster = getProfileById('playstyle_chaos_dot');
+  const physCaster = applyBuildSetup(eleCaster, { damageType: 'physical' });
+  const minion = getProfileById('playstyle_minion_army');
+  const itemWith = (itemClass: string, base: string, mods: string[], props: string[] = []) =>
+    parsePoE2Item(
+      [
+        `Item Class: ${itemClass}`, 'Rarity: Rare', 'Test Item', base, '--------',
+        ...(props.length ? [...props, '--------'] : []),
+        'Requires: Level 35', '--------', 'Item Level: 40', '--------', ...mods,
+      ].join('\n')
+    )!;
+  const evalMod = (itemClass: string, base: string, mods: string[], profile: typeof melee, props: string[] = []) =>
+    evaluateItem(itemWith(itemClass, base, mods, props), profile, prio);
+
+  it.each<[string, () => void]>([
+    ['attack leech scores on attacks, 0 on casters/caster weapons, non-grants 0', () => {
+      expect(evalMod('Rings', 'Iron Ring', ['Leech 5% of Physical Attack Damage as Life'], melee).score).toBeGreaterThan(0);
+      expect(evalMod('Rings', 'Iron Ring', ['Leech 5% of Physical Attack Damage as Mana'], melee).score).toBeGreaterThan(0);
+      expect(evalMod('Rings', 'Iron Ring', ['100% increased amount of Life Leeched', '20% increased Damage while Leeching'], melee).score).toBe(0);
+      expect(evalMod('Rings', 'Iron Ring', ['Leech 5% of Physical Attack Damage as Life'], eleCaster).score).toBe(0);
+      const wand = evalMod('Wands', 'Attuned Wand', ['Leeches 5% of Physical Damage as Life'], eleCaster);
+      expect(wand.score).toBe(0);
+      expect(wand.modContributions[0].reason).toMatch(/not used/i);
+    }],
+    ['standard and percent Life regeneration score sustain with matching breakdown', () => {
+      const ev = evalMod('Amulets', 'Crimson Amulet', ['10 Life Regeneration per second', 'Regenerate 0.6% of maximum Life per second'], melee);
+      expect(ev.scoreParts?.utility).toBeGreaterThan(0);
+      expect(ev.modContributions.every((m) => /regeneration/i.test(m.reason))).toBe(true);
+    }],
+    ['increased Critical Damage Bonus variants score crit and describe as crit', () => {
+      expect(evalMod('Wands', 'Attuned Wand', ['30% increased Critical Spell Damage Bonus'], eleCaster).scoreParts?.crit).toBeGreaterThan(0);
+      const gloves = evalMod('Gloves', 'Riveted Mitts', ['25% increased Critical Damage Bonus for Attack Damage'], melee);
+      expect(gloves.scoreParts?.crit).toBeGreaterThan(0);
+      expect(gloves.modContributions[0].reason).toMatch(/crit/i);
+    }],
+    ['on-kill scores on caster weapons; attack on-hit scores only on attack builds', () => {
+      const wand = evalMod('Wands', 'Attuned Wand', ['Gain 15 Mana per enemy killed'], eleCaster);
+      expect(wand.scoreParts?.utility).toBeGreaterThan(0);
+      expect(wand.modContributions[0].reason).toMatch(/on kill/i);
+      const onHit = ['Gain 4 Life per Enemy Hit with Attacks', 'Gain 2 Mana per Enemy Hit with Attacks'];
+      expect(evalMod('Gloves', 'Riveted Mitts', onHit, melee).scoreParts?.utility).toBeGreaterThan(0);
+      expect(evalMod('Gloves', 'Riveted Mitts', onHit, eleCaster).scoreParts?.utility).toBe(0);
+    }],
+    ['global flat/% defences score on jewellery without double-counting armour', () => {
+      expect(evalMod('Amulets', 'Lapis Amulet', ['+48 to maximum Energy Shield'], eleCaster).scoreParts?.defences).toBeGreaterThan(
+        evalMod('Amulets', 'Lapis Amulet', ['+48 to maximum Energy Shield'], melee).scoreParts?.defences ?? 0
+      );
+      expect(evalMod('Amulets', 'Lapis Amulet', ['40% increased maximum Energy Shield'], eleCaster).scoreParts?.defences).toBeGreaterThan(0);
+      const plain = evalMod('Body Armours', 'Arcane Robe', ['+20% to Fire Resistance'], eleCaster, ['Energy Shield: 200']);
+      const local = evalMod('Body Armours', 'Arcane Robe', ['+74 to maximum Energy Shield', '96% increased Energy Shield', '+20% to Fire Resistance'], eleCaster, ['Energy Shield: 200']);
+      expect(local.scoreParts?.defences).toBe(plain.scoreParts?.defences);
+    }],
+    ['Attack and Cast Speed scores speed on both attack and caster builds', () => {
+      const m = evalMod('Rings', 'Ruby Ring', ['12% increased Attack and Cast Speed'], melee);
+      const c = evalMod('Rings', 'Ruby Ring', ['12% increased Attack and Cast Speed'], eleCaster);
+      expect(m.scoreParts?.speed).toBeGreaterThan(0);
+      expect(c.scoreParts?.speed).toBeGreaterThan(0);
+      expect(m.modContributions[0].reason).not.toMatch(/not used/i);
+    }],
+    ['flat Accuracy scores on attack weapons', () => {
+      const props = ['Physical Damage: 50-90', 'Critical Hit Chance: 5.00%', 'Attacks per Second: 1.40'];
+      const base = evalMod('One Hand Swords', 'Arming Sword', ['+20 to Strength'], melee, props);
+      const acc = evalMod('One Hand Swords', 'Arming Sword', ['+20 to Strength', '+150 to Accuracy Rating'], melee, props);
+      expect(acc.scoreParts?.damage).toBeGreaterThan(base.scoreParts?.damage ?? 0);
+      expect(acc.modContributions[1].reason).toMatch(/hit chance/i);
+    }],
+    ['global increased Spirit scores through the Spirit weight', () => {
+      expect(evalMod('Amulets', 'Crimson Amulet', ['15% increased Spirit'], minion).scoreParts?.spirit).toBeGreaterThan(
+        evalMod('Amulets', 'Crimson Amulet', ['15% increased Spirit'], melee).scoreParts?.spirit ?? 0
+      );
+    }],
+    ['Gain as Extra counts once on caster weapons and respects destination type', () => {
+      expect(evalMod('Wands', 'Attuned Wand', ['Gain 20% of Damage as Extra Lightning Damage'], eleCaster).scoreParts?.damage).toBeCloseTo(
+        evalMod('Wands', 'Attuned Wand', ['36% increased Lightning Damage'], eleCaster).scoreParts?.damage ?? 0, 5
+      );
+      expect(evalMod('Rings', 'Iron Ring', ['Gain 15% of Physical Damage as Extra Chaos Damage'], chaosCaster).scoreParts?.damage).toBeGreaterThan(0);
+      expect(evalMod('Rings', 'Iron Ring', ['Gain 15% of Physical Damage as Extra Chaos Damage'], eleCaster).scoreParts?.damage).toBe(0);
+      expect(evalMod('Rings', 'Iron Ring', ['Gain 15% of Damage as Extra Physical Damage'], melee).scoreParts?.damage).toBeGreaterThan(0);
+    }],
+    ['global Physical Damage and Spell Physical Damage score for matching builds only', () => {
+      const wand = evalMod('Wands', 'Withered Wand', ['60% increased Spell Physical Damage'], physCaster);
+      expect(wand.scoreParts?.damage).toBeGreaterThan(0);
+      expect(wand.modContributions[0].reason).toMatch(/physical spell/i);
+      expect(evalMod('Wands', 'Withered Wand', ['60% increased Spell Physical Damage'], eleCaster).scoreParts?.damage).toBe(0);
+      expect(evalMod('Rings', 'Iron Ring', ['30% increased Physical Damage'], melee).scoreParts?.damage).toBeGreaterThan(0);
+      expect(evalMod('Rings', 'Iron Ring', ['30% increased Physical Damage'], eleCaster).scoreParts?.damage).toBe(0);
+    }],
+    ['reduced Attribute Requirements is described as utility, never Drawback', () => {
+      const ev = evalMod('Body Armours', 'Chain Mail', ['20% reduced Attribute Requirements'], melee, ['Armour: 150']);
+      expect(ev.modContributions[0].reason).not.toBe('Drawback');
+      expect(ev.modContributions[0].reason).toMatch(/utility|attribute requirements/i);
+    }],
+    ['spell-only build with Claws gets 0 from weapon attack leech/on-hit while keeping on-kill', () => {
+      const clawCaster = applyBuildSetup(eleCaster, { weapons: ['Claws'] });
+      const props = ['Physical Damage: 20-35', 'Critical Hit Chance: 5.00%', 'Attacks per Second: 1.60'];
+      const attackOnly = evalMod('Claws', 'Forked Claw', ['Grants 4 Life per Enemy Hit', 'Leeches 5% of Physical Damage as Life'], clawCaster, props);
+      expect(attackOnly.scoreParts?.utility).toBe(0);
+      expect(evalMod('Claws', 'Forked Claw', ['Gain 15 Mana per enemy killed'], clawCaster, props).scoreParts?.utility).toBeGreaterThan(0);
+    }],
+    ['delivery-restricted Critical Damage Bonus scores 0 for mismatched deliveries', () => {
+      const atkCritOnCaster = evalMod('Gloves', 'Riveted Mitts', ['25% increased Critical Damage Bonus for Attack Damage'], eleCaster);
+      const spellCritOnMelee = evalMod('Rings', 'Iron Ring', ['30% increased Critical Spell Damage Bonus'], melee);
+      expect(atkCritOnCaster.scoreParts?.crit).toBe(0);
+      expect(atkCritOnCaster.modContributions[0].reason).toMatch(/not used/i);
+      expect(spellCritOnMelee.scoreParts?.crit).toBe(0);
+      expect(spellCritOnMelee.modContributions[0].reason).toMatch(/not used/i);
+    }],
+    ['a flat-for-percentage Spirit trade is flagged, not treated as a sure loss or gain', () => {
+      const filler = ['+10 to Intelligence', '+10 to Dexterity', '+10 to Strength', '+12 to maximum Mana', '+20 to maximum Life'];
+      const flat = evalMod('Amulets', 'Jade Amulet', ['+20 to Spirit', ...filler], minion);
+      const pct = evalMod('Amulets', 'Jade Amulet', ['23% increased Spirit', ...filler], minion);
+      const both = evalMod('Amulets', 'Jade Amulet', ['+20 to Spirit', '23% increased Spirit', ...filler], minion);
+      const trade = compareEvaluations(flat, pct, minion, prio);
+      expect(trade.deltas.find((d) => d.key === 'spiritPct')).toMatchObject({ delta: 23 });
+      expect(trade.warnings).toContain(
+        'Trades 20 Spirit for other Spirit — whether you keep enough depends on your base Spirit; check your minions and auras still fit.'
+      );
+      expect(trade.warnings.some((w) => w.startsWith('Loses'))).toBe(false);
+      expect(compareEvaluations(both, flat, minion, prio).warnings).toContain(
+        'Loses 23% increased Spirit — check your minions and auras still fit.'
+      );
+    }],
+  ])('%s', (_name, check) => check());
 });

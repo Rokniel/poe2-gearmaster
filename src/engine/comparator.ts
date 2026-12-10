@@ -65,6 +65,7 @@ const DELTA_FACTOR: Record<string, ScoreFactor> = {
   minionDmg: 'minions',
   skillLvls: 'skillLevels',
   spirit: 'spirit',
+  spiritPct: 'spirit',
   life: 'life',
   eleRes: 'resistances',
   fireRes: 'resistances',
@@ -186,6 +187,7 @@ export function compareEvaluations(
     chaos: eq.chaosRes + offRes.chaos,
     eleRes: eq.totalElementalRes + (off?.totalElementalRes ?? 0),
     spirit: eq.flatSpirit + (off?.flatSpirit ?? 0),
+    spiritPct: eq.spiritPct + (off?.spiritPct ?? 0),
     defense: eq.totalDefense + (off?.totalDefense ?? 0),
   };
 
@@ -199,7 +201,12 @@ export function compareEvaluations(
   } else if (equipped.item.isCasterWeapon || candidate.item.isCasterWeapon) {
     // A displaced focus's spell stats belong to the equipped side too. Typed damage is the build's own.
     const spellDmg = (s: typeof eq) => s.spellDamagePct + typedSpellDamagePct(s, profile);
-    const label = damageTypeOf(profile) === 'chaos' ? 'Spell / Chaos Damage %' : 'Spell / Ele Damage %';
+    const label =
+      damageTypeOf(profile) === 'chaos'
+        ? 'Spell / Chaos Damage %'
+        : damageTypeOf(profile) === 'physical'
+          ? 'Spell / Phys Damage %'
+          : 'Spell / Ele Damage %';
     pushIf(makeDelta('spellDmg', label, spellDmg(eq) + (off ? spellDmg(off) : 0), spellDmg(ca), '%'));
     pushIf(makeDelta('castSpeed', 'Cast Speed', eq.castSpeedPct + (off?.castSpeedPct ?? 0), ca.castSpeedPct, '%'));
   }
@@ -213,6 +220,7 @@ export function compareEvaluations(
   const caRelevantLvls = candidate.relevantSkillLevels ?? getRelevantSkillLevels(ca, profile);
   pushIf(makeDelta('skillLvls', 'Skill Levels', eqRelevantLvls, caRelevantLvls));
   pushIf(makeDelta('spirit', 'Spirit', eqSide.spirit, ca.flatSpirit));
+  pushIf(makeDelta('spiritPct', 'Spirit', eqSide.spiritPct, ca.spiritPct, '%'));
   pushIf(makeDelta('life', 'Life', eqSide.life, ca.totalLife));
   pushIf(makeDelta('eleRes', 'Total Ele Res', eqSide.eleRes, ca.totalElementalRes, '%'));
   pushIf(makeDelta('fireRes', 'Fire Res', eqSide.fire, ca.fireRes, '%'));
@@ -239,9 +247,21 @@ export function compareEvaluations(
     warnings.push(`Significant resistance drop (−${resDrop}% total Ele Res). Make sure another slot covers it.`);
     majorLosses.push(`you lose ${resDrop}% total Elemental Resistance — cover it elsewhere first`);
   }
-  // Spirit pays for minions and auras in fixed amounts: any loss can switch one off.
-  if (weights.spirit >= 0.6 && ca.flatSpirit < eqSide.spirit) {
-    warnings.push(`Loses ${eqSide.spirit - ca.flatSpirit} Spirit — check your minions and auras still fit.`);
+  // Spirit pays for minions and auras in fixed amounts: any loss can switch one off. What % increased
+  // Spirit is worth depends on base Spirit the app doesn't know, so a flat-for-% trade is only flagged.
+  const flatSpiritChange = ca.flatSpirit - eqSide.spirit;
+  const spiritPctChange = ca.spiritPct - eqSide.spiritPct;
+  const spiritLost = [
+    flatSpiritChange < 0 ? `${-flatSpiritChange} Spirit` : '',
+    spiritPctChange < 0 ? `${-spiritPctChange}% increased Spirit` : '',
+  ]
+    .filter(Boolean)
+    .join(' and ');
+  const surelyLosesSpirit = weights.spirit >= 0.6 && spiritLost !== '' && flatSpiritChange <= 0 && spiritPctChange <= 0;
+  if (surelyLosesSpirit) {
+    warnings.push(`Loses ${spiritLost} — check your minions and auras still fit.`);
+  } else if (weights.spirit >= 0.6 && spiritLost) {
+    warnings.push(`Trades ${spiritLost} for other Spirit — whether you keep enough depends on your base Spirit; check your minions and auras still fit.`);
   }
   if (candidate.item.slot === 'boots' && ca.movementSpeed < eq.movementSpeed) {
     const msLoss = eq.movementSpeed - ca.movementSpeed;
@@ -388,7 +408,6 @@ export function compareEvaluations(
   let lean: ComparisonResult['lean'];
   if (verdict === 'Sidegrade / Situational') {
     const closeCall = `Close call with ${eqName}.`;
-    const spiritLoss = weights.spirit >= 0.6 ? eqSide.spirit - ca.flatSpirit : 0;
     const neededResLoss = (
       [
         ['Fire', priorities.needFireRes, eqSide.fire, ca.fireRes],
@@ -405,8 +424,8 @@ export function compareEvaluations(
     const lossText = loss ? describeFactor(loss[0], -1, deltas).replace(/^[−+]/, '') : undefined;
 
     lean = 'keep';
-    if (spiritLoss > 0) {
-      headline = `${closeCall} Lean keep: you'd lose ${spiritLoss} Spirit, which can switch off a minion or aura.`;
+    if (surelyLosesSpirit) {
+      headline = `${closeCall} Lean keep: you'd lose ${spiritLost}, which can switch off a minion or aura.`;
     } else if (neededResLoss) {
       const [label, , before, after] = neededResLoss;
       headline = `${closeCall} Lean keep: you'd lose ${before - after}% ${label} Resistance, which you marked as needed.`;
