@@ -1,4 +1,6 @@
 import { AppSettings, DisplayMode, GameContext, UpdateCheckResult } from '../types/settings';
+import { looksLikeOtherLanguagePoE2Item, looksLikePoE2Item } from '../engine/parser';
+import { PROFILE_CODE_PREFIX } from '../engine/profileCodec';
 
 export const DEFAULT_SETTINGS: AppSettings = {
   displayMode: 'overlay',
@@ -68,7 +70,23 @@ export async function readClipboardText(): Promise<string | null> {
   }
   try {
     if (navigator.clipboard?.readText) {
-      return await navigator.clipboard.readText();
+      const text = await navigator.clipboard.readText();
+      return looksLikePoE2Item(text) || looksLikeOtherLanguagePoE2Item(text) ? text : null;
+    }
+  } catch {
+    // Browser permission denied
+  }
+  return null;
+}
+
+export async function readClipboardProfileCode(): Promise<string | null> {
+  if (isTauriRuntime()) {
+    return tauriInvoke<string | null>('read_clipboard_profile_code');
+  }
+  try {
+    if (navigator.clipboard?.readText) {
+      const text = await navigator.clipboard.readText();
+      return text.trim().startsWith(PROFILE_CODE_PREFIX) ? text : null;
     }
   } catch {
     // Browser permission denied

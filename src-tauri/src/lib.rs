@@ -79,15 +79,76 @@ fn looks_like_other_language_header(text: &str) -> bool {
     })
 }
 
-fn read_system_clipboard() -> Option<String> {
-    let mut cb = arboard::Clipboard::new().ok()?;
-    cb.get_text().ok()
+fn filter_poe2_item_text(text: Option<String>) -> Option<String> {
+    text.filter(|t| looks_like_poe2_item(t))
+}
+
+/// Exported playstyle profile strings share this prefix (`PROFILE_CODE_PREFIX` in
+/// `src/engine/profileCodec.ts`).
+const PROFILE_CODE_PREFIX: &str = "POE2GM1:";
+
+fn filter_profile_code_text(text: Option<String>) -> Option<String> {
+    // Like JavaScript's trim(), also drop a leading byte-order mark.
+    text.filter(|t| {
+        t.trim_start_matches('\u{feff}')
+            .trim()
+            .starts_with(PROFILE_CODE_PREFIX)
+    })
 }
 
 #[cfg(target_os = "windows")]
 #[link(name = "user32")]
 extern "system" {
     fn GetClipboardSequenceNumber() -> u32;
+    fn RegisterClipboardFormatW(lpsz_format: *const u16) -> u32;
+    fn IsClipboardFormatAvailable(format: u32) -> i32;
+}
+
+/// True when the clipboard carries Windows' `ExcludeClipboardContentFromMonitorProcessing`
+/// marker (set by password managers to tell clipboard monitors not to read the content).
+/// If the format can't be registered, the content is treated as excluded.
+fn clipboard_is_excluded_from_monitoring() -> bool {
+    #[cfg(target_os = "windows")]
+    {
+        static EXCLUDE_FORMAT: std::sync::OnceLock<u32> = std::sync::OnceLock::new();
+        let format = match EXCLUDE_FORMAT.get() {
+            Some(format) => *format,
+            None => {
+                let wide: Vec<u16> = "ExcludeClipboardContentFromMonitorProcessing\0"
+                    .encode_utf16()
+                    .collect();
+                let format = unsafe { RegisterClipboardFormatW(wide.as_ptr()) };
+                if format == 0 {
+                    return true;
+                }
+                *EXCLUDE_FORMAT.get_or_init(|| format)
+            }
+        };
+        unsafe { IsClipboardFormatAvailable(format) != 0 }
+    }
+    #[cfg(not(target_os = "windows"))]
+    {
+        false
+    }
+}
+
+fn read_system_clipboard() -> Option<String> {
+    let sequence = current_clipboard_sequence();
+    if clipboard_is_excluded_from_monitoring() {
+        return None;
+    }
+    let mut cb = arboard::Clipboard::new().ok()?;
+    let text = cb.get_text().ok()?;
+    // If the clipboard changed while it was being read, the new content was never checked for
+    // the marker: drop it rather than risk keeping excluded text.
+    if current_clipboard_sequence() != sequence || clipboard_is_excluded_from_monitoring() {
+        return None;
+    }
+    Some(text)
+}
+
+fn read_poe2_item_from_clipboard() -> Option<String> {
+    filter_poe2_item_text(read_system_clipboard())
 }
 
 fn current_clipboard_sequence() -> Option<u32> {
@@ -103,7 +164,12 @@ fn current_clipboard_sequence() -> Option<u32> {
 
 #[tauri::command]
 fn read_clipboard_item() -> Option<String> {
-    read_system_clipboard()
+    read_poe2_item_from_clipboard()
+}
+
+#[tauri::command]
+fn read_clipboard_profile_code() -> Option<String> {
+    filter_profile_code_text(read_system_clipboard())
 }
 
 #[tauri::command]
@@ -271,19 +337,24 @@ fn register_default_hotkeys(app: &AppHandle) -> Vec<String> {
                             return;
                         }
 
-                        let clipboard_text = read_system_clipboard();
+                        if evt == "hotkey-toggle-mode" {
+                            let _ = app_handle.emit(&evt, Option::<String>::None);
+                            return;
+                        }
+
+                        let clipboard_item = read_poe2_item_from_clipboard();
                         // A pin request for an item from another client language is refused with a
                         // message, so the window must be visible to show it.
                         let refused_pin = evt == "hotkey-pin-equipped"
-                            && clipboard_text.as_deref().is_some_and(|text| {
-                                looks_like_poe2_item(text) && looks_like_other_language_header(text)
-                            });
+                            && clipboard_item
+                                .as_deref()
+                                .is_some_and(looks_like_other_language_header);
                         if evt == "hotkey-inspect" || refused_pin {
                             if let Some(win) = app_handle.get_webview_window("main") {
                                 let _ = win.show();
                             }
                         }
-                        let _ = app_handle.emit(&evt, clipboard_text);
+                        let _ = app_handle.emit(&evt, clipboard_item);
                     }
                 });
         if registered.is_err() {
@@ -310,17 +381,15 @@ fn start_passive_clipboard_watcher(app: AppHandle, auto_watch: Arc<AtomicBool>) 
                     continue;
                 }
                 last_seq = Some(seq);
-                if let Some(text) = read_system_clipboard() {
-                    if looks_like_poe2_item(&text) {
-                        last_seen = text.clone();
-                        if let Some(win) = app.get_webview_window("main") {
-                            let _ = win.show();
-                        }
-                        let _ = app.emit("poe2-clipboard-item", text);
+                if let Some(text) = read_poe2_item_from_clipboard() {
+                    last_seen = text.clone();
+                    if let Some(win) = app.get_webview_window("main") {
+                        let _ = win.show();
                     }
+                    let _ = app.emit("poe2-clipboard-item", text);
                 }
-            } else if let Some(text) = read_system_clipboard() {
-                if text != last_seen && looks_like_poe2_item(&text) {
+            } else if let Some(text) = read_poe2_item_from_clipboard() {
+                if text != last_seen {
                     last_seen = text.clone();
                     if let Some(win) = app.get_webview_window("main") {
                         let _ = win.show();
@@ -468,6 +537,7 @@ pub fn run() {
         })
         .invoke_handler(tauri::generate_handler![
             read_clipboard_item,
+            read_clipboard_profile_code,
             set_auto_watch_clipboard,
             get_game_context,
             set_client_log_path,
@@ -521,5 +591,61 @@ mod tests {
         let german_prose =
             "Keine Seltenheit: Serverausfälle\n--------\nBitte später erneut versuchen.";
         assert!(!looks_like_poe2_item(german_prose));
+    }
+
+    #[test]
+    fn filters_non_item_clipboard_text_to_none() {
+        let english =
+            "Item Class: Rings\nRarity: Rare\nDoom Loop\nRuby Ring\n--------\nItem Level: 24";
+        let localized =
+            "Gegenstandsklasse: Körperrüstungen\nSeltenheit: Selten\nZornesschleier\n--------\nGegenstandsstufe: 30";
+
+        assert_eq!(
+            filter_poe2_item_text(Some(english.to_string())),
+            Some(english.to_string())
+        );
+        assert_eq!(
+            filter_poe2_item_text(Some(localized.to_string())),
+            Some(localized.to_string())
+        );
+        assert_eq!(
+            filter_poe2_item_text(Some("correct-horse-battery-staple".to_string())),
+            None
+        );
+        assert_eq!(
+            filter_poe2_item_text(Some(
+                "Meeting notes\n--------\nFollow up on release checklist".to_string()
+            )),
+            None
+        );
+        assert_eq!(filter_poe2_item_text(None), None);
+    }
+
+    #[test]
+    fn filters_profile_code_clipboard_text() {
+        let code = "POE2GM1:eyJ2IjoxLCJuIjoiVGVzdCJ9";
+        let padded = format!("  {code}\n");
+
+        assert_eq!(
+            filter_profile_code_text(Some(code.to_string())),
+            Some(code.to_string())
+        );
+        assert_eq!(filter_profile_code_text(Some(padded.clone())), Some(padded));
+        let with_bom = format!("\u{feff}{code}");
+        assert_eq!(
+            filter_profile_code_text(Some(with_bom.clone())),
+            Some(with_bom)
+        );
+        assert_eq!(
+            filter_profile_code_text(Some("correct-horse-battery-staple".to_string())),
+            None
+        );
+        assert_eq!(
+            filter_profile_code_text(Some(
+                "Item Class: Rings\nRarity: Rare\nDoom Loop\n--------\nItem Level: 24".to_string()
+            )),
+            None
+        );
+        assert_eq!(filter_profile_code_text(None), None);
     }
 }

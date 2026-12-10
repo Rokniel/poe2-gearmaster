@@ -52,6 +52,8 @@ import { SettingsModal } from './components/SettingsModal';
 import { ProfileEditorModal } from './components/ProfileEditorModal';
 import { ProfileImportModal } from './components/ProfileImportModal';
 
+const NO_CLIPBOARD_ITEM_MESSAGE = 'No Path of Exile 2 item on the clipboard.';
+
 export default function App() {
   const [persisted] = useState(() => loadPersistedState(localStorage));
   const [settings, setSettings] = useState<AppSettings>(persisted.settings);
@@ -538,7 +540,7 @@ export default function App() {
   const handleInspectClipboard = useCallback(async () => {
     const text = await readClipboardText();
     if (!text) {
-      showToast('Clipboard is empty (or browser blocked clipboard access).');
+      showToast(NO_CLIPBOARD_ITEM_MESSAGE);
       return;
     }
     handleParseRawText(text, false);
@@ -746,6 +748,8 @@ export default function App() {
   handleParseRawTextRef.current = handleParseRawText;
   const handleToggleModeRef = useRef(handleToggleMode);
   handleToggleModeRef.current = handleToggleMode;
+  const showToastRef = useRef(showToast);
+  showToastRef.current = showToast;
 
   // Listen to native Tauri global shortcuts & passive clipboard watcher once on mount
   useEffect(() => {
@@ -757,10 +761,18 @@ export default function App() {
         if (txt) handleParseRawTextRef.current(txt, false);
       });
       const u2 = await listenDesktopEvent('hotkey-inspect', (txt) => {
-        if (txt) handleParseRawTextRef.current(txt, false);
+        if (txt) {
+          handleParseRawTextRef.current(txt, false);
+        } else {
+          showToastRef.current(NO_CLIPBOARD_ITEM_MESSAGE);
+        }
       });
       const u3 = await listenDesktopEvent('hotkey-pin-equipped', (txt) => {
-        if (txt) handleParseRawTextRef.current(txt, true);
+        if (txt) {
+          handleParseRawTextRef.current(txt, true);
+        } else {
+          showToastRef.current(NO_CLIPBOARD_ITEM_MESSAGE);
+        }
       });
       const u4 = await listenDesktopEvent('hotkey-toggle-mode', () => {
         handleToggleModeRef.current();
