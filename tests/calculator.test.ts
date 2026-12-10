@@ -87,9 +87,37 @@ Attacks per Second: 1.65
 Item Level: 20
 --------
 10% increased Attack Speed
-20% increased Critical Hit Chance`);
+20% increased Critical Hit Chance
+80% increased Physical Damage
+20% increased Physical Damage with One Handed Weapons`);
     expect(sword.attackSpeedPct).toBe(0);
     expect(sword.critChancePct).toBe(0);
+    expect(sword.physicalDamagePct).toBe(20);
+
+    const body = statsOf(`Item Class: Body Armours
+Rarity: Rare
+Soul Wrap
+Arcane Robe
+--------
+Energy Shield: 312 (augmented)
+--------
+Item Level: 70
+--------
+96% increased Energy Shield
++74 to maximum Energy Shield`);
+    expect(body).toMatchObject({ flatEnergyShield: 0, energyShieldPct: 0, totalDefense: 312 });
+
+    const sceptre = statsOf(`Item Class: Sceptres
+Rarity: Rare
+Dusk Call
+Rattling Sceptre
+--------
+Spirit: 193 (augmented)
+--------
+Item Level: 70
+--------
+58% increased Spirit`);
+    expect(sceptre).toMatchObject({ flatSpirit: 193, spiritPct: 0 });
 
     const shield = statsOf(`Item Class: Shields
 Rarity: Magic
@@ -185,5 +213,44 @@ Item Level: 40
     expect(statsOf(raw + 'Mirrored').estimatedOpenAffixes).toBe(0);
     expect(statsOf(raw + 'Sanctified').estimatedOpenAffixes).toBe(0);
     expect(statsOf(raw.replace(/\n--------\n$/, '')).estimatedOpenAffixes).toBe(5);
+  });
+
+  it.each<[string, Partial<ReturnType<typeof statsOf>>]>([
+    ['5% of Physical Attack Damage Leeched as Life', { lifeLeechPct: 5, manaLeechPct: 0 }],
+    ['Leech 5.4% of Physical Attack Damage as Life', { lifeLeechPct: 5.4, manaLeechPct: 0 }],
+    ['Leech 6% of Physical Attack Damage as Mana', { lifeLeechPct: 0, manaLeechPct: 6 }],
+    ['Leeches 5% of Physical Damage as Life', { lifeLeechPct: 5, manaLeechPct: 0 }],
+    ['Leeches 4% of Physical Damage as Mana', { lifeLeechPct: 0, manaLeechPct: 4 }],
+    ['100% increased amount of Life Leeched', { lifeLeechPct: 0, manaLeechPct: 0 }],
+    ['20% increased Damage while Leeching', { lifeLeechPct: 0, manaLeechPct: 0 }],
+    ['Regenerate 8.4 Life per second', { lifeRegen: 8.4 }],
+    ['6.5 Life Regeneration per second', { lifeRegen: 6.5 }],
+    ['Regenerate 0.4% of maximum Life per second', { lifeRegen: 6 }],
+    ['10% increased Life Regeneration rate', { lifeRegen: 0 }],
+    ['+24% to Critical Damage Bonus', { critBonusPct: 24, spellCritBonusPct: 0, attackCritBonusPct: 0 }],
+    ['50% increased Critical Damage Bonus', { critBonusPct: 50, spellCritBonusPct: 0, attackCritBonusPct: 0 }],
+    ['28% increased Critical Spell Damage Bonus', { critBonusPct: 0, spellCritBonusPct: 28, attackCritBonusPct: 0 }],
+    ['30% increased Critical Damage Bonus for Spells', { critBonusPct: 0, spellCritBonusPct: 30, attackCritBonusPct: 0 }],
+    ['25% increased Critical Damage Bonus for Attack Damage', { critBonusPct: 0, spellCritBonusPct: 0, attackCritBonusPct: 25 }],
+    ['Gain 12 Life per Enemy Killed', { lifeOnKill: 12, manaOnKill: 0 }],
+    ['Gain 15 Mana per enemy killed', { lifeOnKill: 0, manaOnKill: 15 }],
+    ['Gain 4 Life per Enemy Hit with Attacks', { lifeOnHit: 4, manaOnHit: 0 }],
+    ['Gain 2 Mana per Enemy Hit with Attacks', { lifeOnHit: 0, manaOnHit: 2 }],
+    ['Grants 4 Life per Enemy Hit', { lifeOnHit: 4 }],
+    ['+90 to Armour\n+65 to Evasion Rating\n+48 to maximum Energy Shield', { flatArmour: 90, flatEvasion: 65, flatEnergyShield: 48, totalDefense: 203 }],
+    ['30% increased Armour\n25% increased Evasion Rating\n35% increased maximum Energy Shield', { armourPct: 30, evasionPct: 25, energyShieldPct: 35 }],
+    ['20% increased Global Armour, Evasion and Energy Shield', { armourPct: 20, evasionPct: 20, energyShieldPct: 20 }],
+    ['15% increased Energy Shield Recharge Rate\n20% increased Armour Break', { armourPct: 0, energyShieldPct: 0 }],
+    ['12% increased Attack and Cast Speed', { attackSpeedPct: 12, castSpeedPct: 12 }],
+    ['15% increased Spirit\n5% increased Spirit Reservation Efficiency of Skills', { spiritPct: 15, flatSpirit: 0, effectiveSpirit: 18 }],
+    ['Gain 20% of Damage as Extra Fire Damage', { elementalDamagePct: 36, spellDamagePct: 0, chaosDamagePct: 0, physicalDamagePct: 0 }],
+    ['Gain 15% of Physical Damage as Extra Cold Damage', { elementalDamagePct: 27, spellDamagePct: 0 }],
+    ['Gain 10% of Damage as Extra Chaos Damage', { chaosDamagePct: 18, elementalDamagePct: 0, spellDamagePct: 0 }],
+    ['Gain 12% of Physical Damage as Extra Chaos Damage', { chaosDamagePct: 21.6, elementalDamagePct: 0 }],
+    ['Gain 10% of Damage as Extra Physical Damage', { physicalDamagePct: 18, elementalDamagePct: 0, spellDamagePct: 0 }],
+    ['25% increased Physical Damage\n20% increased Physical Damage with Attacks', { physicalDamagePct: 25, attackDamagePct: 20 }],
+    ['60% increased Spell Physical Damage', { spellPhysicalDamagePct: 60, physicalDamagePct: 0 }],
+  ])('extracts wording: %s', (mod, expected) => {
+    expect(statsOf(ring(mod))).toMatchObject(expected);
   });
 });

@@ -47,9 +47,19 @@ export function damageTypeOf(profile: BuildProfile): DamageType {
   return profile.damageType ?? STYLE_AXES[profile.damageStyle][1];
 }
 
-/** Increased spell damage of the build's own type: chaos for chaos builds, elemental otherwise. */
+/** Increased spell damage of the build's own type: chaos, physical, elemental, or phys+ele. */
 export function typedSpellDamagePct(stats: DerivedStats, profile: BuildProfile): number {
-  return damageTypeOf(profile) === 'chaos' ? stats.chaosDamagePct : stats.elementalDamagePct;
+  const phys = stats.physicalDamagePct + stats.spellPhysicalDamagePct;
+  switch (damageTypeOf(profile)) {
+    case 'chaos':
+      return stats.chaosDamagePct;
+    case 'physical':
+      return phys;
+    case 'physical_elemental':
+      return stats.elementalDamagePct + phys;
+    default:
+      return stats.elementalDamagePct;
+  }
 }
 
 /** Attack stats on gear count: attack and hybrid builds. */

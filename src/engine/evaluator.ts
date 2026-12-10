@@ -11,13 +11,14 @@ import {
 import { AscendancyOverrideMap, BuildProfile, LevelingPriorities, StatWeights } from '../types/profile';
 import {
   calculateDerivedStats,
+  parseLeechMod,
   parseSkillLevelMod,
   resolveSkillLevels,
   SkillCapability,
 } from './calculator';
 import { isShieldClass, isTwoHandedClass, offhandsKeptByTwoHand } from './parser';
 import { resolveEffectiveWeights } from './ascendancies';
-import { damageTypeOf, isMinionBuild, scalesAttacks, skillElementsOf, typedSpellDamagePct } from './buildSetup';
+import { damageTypeOf, isMinionBuild, scalesAttacks, scalesSpells, skillElementsOf, typedSpellDamagePct } from './buildSetup';
 import { scoreToGrade } from './grade';
 import { evaluateCharm, evaluateFlask, evaluateJewel } from './specialEvaluators';
 import { enhanceUniqueEvaluation } from './uniqueEvaluator';
@@ -374,6 +375,15 @@ interface ScorerResult {
   benchmarkLabel: string;
 }
 
+/** Critical Damage Bonus matching the build's skill deliveries (unrestricted plus matching attack/spell-only). */
+function relevantCritBonusPct(stats: DerivedStats, profile: BuildProfile): number {
+  return (
+    stats.critBonusPct +
+    (scalesSpells(profile) ? stats.spellCritBonusPct : 0) +
+    (scalesAttacks(profile) ? stats.attackCritBonusPct : 0)
+  );
+}
+
 /** Wands, staves and sceptres: skill levels, spell or minion damage, cast speed, Spirit. */
 function scoreCasterWeapon(ctx: ScorerContext): ScorerResult {
   const { item, stats, profile, w, relevantLevels } = ctx;
@@ -392,7 +402,9 @@ function scoreCasterWeapon(ctx: ScorerContext): ScorerResult {
     const spiritPts =
       stats.flatSpirit > 0
         ? (12 + Math.min(18, (12 * Math.max(0, stats.flatSpirit - 100)) / spiritBonusRef)) * w.spirit
-        : 0;
+        : stats.effectiveSpirit > 0
+          ? Math.min(12, (stats.effectiveSpirit / 35) * 10) * w.spirit
+          : 0;
     const levelPts = Math.min(32, (28 * relevantLevels) / levelRef) * w.plusSkillLevels;
     const minionRef = 40 + level * 0.9;
     const dmgPts = Math.min(24, (24 * stats.minionDamagePct) / minionRef) * w.minionDamage;
@@ -414,11 +426,20 @@ function scoreCasterWeapon(ctx: ScorerContext): ScorerResult {
     // so their cap leaves room for a +5 roll to score above a +4 at every level.
     const levelPts = Math.min(isStaff ? 48 : 32, (24 * relevantLevels) / levelRef) * (w.plusSkillLevels / norm);
     const castPts = Math.min(16, (12 * stats.castSpeedPct) / 22) * (w.castSpeed / norm);
-    const critPts = Math.min(8, ((stats.critChancePct + stats.critBonusPct) / 60) * 8 * w.crit);
+    const critPts = Math.min(8, ((stats.critChancePct + relevantCritBonusPct(stats, profile)) / 60) * 8 * w.crit);
     const manaPts = Math.min(6, (stats.totalMana / (40 + level * 1.5)) * 6 * w.mana);
-    const spiritPts = stats.flatSpirit > 0 ? Math.min(10, (stats.flatSpirit / 100) * 10 * w.spirit) : 0;
-    score = dmgPts + levelPts + castPts + critPts + manaPts + spiritPts;
-    parts = { damage: dmgPts, skillLevels: levelPts, speed: castPts, crit: critPts, utility: manaPts, spirit: spiritPts };
+    // On-kill recovery applies to spells; attack leech and on-hit-with-attacks do not.
+    const sustainPts = Math.min(4, (stats.lifeOnKill * 0.15 + stats.manaOnKill * 0.15) * w.leechAndSustain);
+    const spiritPts = stats.effectiveSpirit > 0 ? Math.min(10, (stats.effectiveSpirit / 100) * 10 * w.spirit) : 0;
+    score = dmgPts + levelPts + castPts + critPts + manaPts + sustainPts + spiritPts;
+    parts = {
+      damage: dmgPts,
+      skillLevels: levelPts,
+      speed: castPts,
+      crit: critPts,
+      utility: manaPts + sustainPts,
+      spirit: spiritPts,
+    };
   }
 
   return { score, parts, benchmarkLabel: `Caster/minion weapon at Lv.${level}` };
@@ -463,8 +484,22 @@ function scoreAttackWeapon(ctx: ScorerContext): ScorerResult & { dpsRatio: numbe
   const displayedCrit = item.properties.critChance ?? 0;
   const critBonus =
     Math.min(10, Math.max(0, displayedCrit - 5) * 1.6 * w.crit) +
-    Math.min(6, (stats.critChancePct + stats.critBonusPct) * 0.1 * w.crit);
-  const leechBonus = Math.min(5, stats.leechPct * 1.2 * w.leechAndSustain);
+    Math.min(6, (stats.critChancePct + relevantCritBonusPct(stats, profile)) * 0.1 * w.crit);
+  // Attack-weapon sustain: attack leech/on-hit only when the build scales attacks; on-kill always applies.
+  const attackSustain = scalesAttacks(profile)
+    ? stats.lifeLeechPct * 1.2 + stats.manaLeechPct * 0.9 + stats.lifeOnHit * 0.5 + stats.manaOnHit * 0.4
+    : 0;
+  const sustainBonus = Math.min(
+    5,
+    (attackSustain + stats.lifeOnKill * 0.15 + stats.manaOnKill * 0.12) * w.leechAndSustain
+  );
+  // Same flat accuracy scaling used on non-weapon attack gear.
+  const accuracyBonus = Math.min(6, (stats.accuracy / (80 + level * 6)) * 5);
+  // Non-local increased / gain-as-extra damage on attack weapons (local phys % is already in pDPS).
+  const globalDmgBonus = Math.min(
+    12,
+    (stats.physicalDamagePct * w.pDps + stats.elementalDamagePct * w.eDps + stats.chaosDamagePct * w.cDps) * 0.18
+  );
   const arrowBonus = family === 'bow' && usesProjectiles(profile) ? Math.min(14, stats.extraArrows * 11) : 0;
   const ailmentBonus = Math.min(10, stats.ailmentDamagePct * 0.18 * Math.max(w.pDps, w.cDps));
   const trapBonus = Math.min(14, stats.trapAndCooldownPct * 0.25);
@@ -472,14 +507,24 @@ function scoreAttackWeapon(ctx: ScorerContext): ScorerResult & { dpsRatio: numbe
   const minionBonus = Math.min(24, (24 * stats.minionDamagePct) / (40 + level * 0.9)) * w.minionDamage;
 
   const score =
-    dpsScore + lvlBonus + speedBonus + critBonus + arrowBonus + ailmentBonus + trapBonus + leechBonus + minionBonus;
+    dpsScore +
+    lvlBonus +
+    speedBonus +
+    critBonus +
+    arrowBonus +
+    ailmentBonus +
+    trapBonus +
+    accuracyBonus +
+    globalDmgBonus +
+    sustainBonus +
+    minionBonus;
   const parts: ScoreParts = {
-    damage: dpsScore + arrowBonus + ailmentBonus + trapBonus,
+    damage: dpsScore + arrowBonus + ailmentBonus + trapBonus + accuracyBonus + globalDmgBonus,
     skillLevels: lvlBonus,
     speed: speedBonus,
     crit: critBonus,
     minions: minionBonus,
-    utility: leechBonus,
+    utility: sustainBonus,
   };
 
   if (arrowBonus >= 10) {
@@ -548,16 +593,30 @@ function scoreDefensive(
   const lifeScore = Math.min(32, (29 * effectiveLife) / lifeBudget) * w.life * survMult * neutralMult;
   const resScore = Math.min(45, (20 * weightedRes) / resBudget) * w.elementalRes * survMult * neutralMult;
 
-  // Base defences: 12 points for a contemporary base of the slot (cap 16), plus shield block.
+  // Base defences on armour, or global flat/% defences on non-armour items (never double-counted).
   let defScore = 0;
+  const maxDefWeight = Math.max(w.armour, w.evasion, w.energyShield, 0.5);
   if (item.isArmour) {
     const weightedDef =
       item.properties.armour * w.armour +
       item.properties.evasion * w.evasion +
       item.properties.energyShield * 2.2 * w.energyShield;
-    const maxDefWeight = Math.max(w.armour, w.evasion, w.energyShield, 0.5);
     defScore = Math.min(16, (weightedDef / maxDefWeight / expectedDefenseForLevel(level, item.slot)) * 12);
     if (stats.blockChance >= 20) defScore += Math.min(12, (stats.blockChance / 35) * 10);
+  } else {
+    const weightedFlatDef =
+      stats.flatArmour * w.armour +
+      stats.flatEvasion * w.evasion +
+      stats.flatEnergyShield * 2.2 * w.energyShield;
+    const flatDefPts =
+      weightedFlatDef > 0
+        ? Math.min(12, (weightedFlatDef / maxDefWeight / expectedDefenseForLevel(level, item.slot)) * 12)
+        : 0;
+    // Global % defences on jewellery scale worn armour; modest cap of 8 (~50% T1 roll).
+    const weightedPctDef =
+      stats.armourPct * w.armour + stats.evasionPct * w.evasion + stats.energyShieldPct * w.energyShield;
+    const pctDefPts = weightedPctDef > 0 ? Math.min(8, (weightedPctDef / maxDefWeight) * 0.16) : 0;
+    defScore = Math.min(16, flatDefPts + pctDefPts);
   }
 
   let slotBonus = 0;
@@ -596,8 +655,8 @@ function scoreDefensive(
     }
   }
 
-  if (stats.flatSpirit > 0) {
-    spiritPts = Math.min(22, (stats.flatSpirit / 35) * 14 * w.spirit);
+  if (stats.effectiveSpirit > 0) {
+    spiritPts = Math.min(22, (stats.effectiveSpirit / 35) * 14 * w.spirit);
     slotBonus += spiritPts;
     if (stats.flatSpirit >= 30) {
       callouts.push({
@@ -619,13 +678,24 @@ function scoreDefensive(
   const isFocus = ['foci', 'focuses'].includes(normalizeClass(item.itemClass));
   const casterNorm = isFocus ? Math.max(w.spellDamage, w.castSpeed, w.plusSkillLevels, 0.01) : 1;
   const incSpellDmg = stats.spellDamagePct + (isFocus ? typedSpellDamagePct(stats, profile) * 0.75 : 0);
+  const dt = damageTypeOf(profile);
+  const spellEleW = dt === 'elemental' || dt === 'physical_elemental' ? w.spellDamage : 0;
+  const spellChaosW = dt === 'chaos' ? w.spellDamage : 0;
+  const spellPhysW = dt === 'physical' || dt === 'physical_elemental' ? w.spellDamage : 0;
   const spellDmgScore = isFocus
     ? Math.min(30, (26 * incSpellDmg) / (25 + level * 1.1)) * (w.spellDamage / casterNorm)
-    : Math.min(18, stats.spellDamagePct * 0.25 * w.spellDamage + stats.elementalDamagePct * 0.25 * Math.max(w.spellDamage, w.eDps * 0.5));
+    : Math.min(
+        18,
+        stats.spellDamagePct * 0.25 * w.spellDamage +
+          stats.elementalDamagePct * 0.25 * Math.max(spellEleW, w.eDps * 0.5) +
+          stats.chaosDamagePct * 0.25 * Math.max(spellChaosW, w.cDps * 0.5) +
+          stats.physicalDamagePct * 0.25 * Math.max(spellPhysW, w.pDps * 0.5) +
+          stats.spellPhysicalDamagePct * 0.25 * spellPhysW
+      );
   const castSpeedScore = Math.min(12, stats.castSpeedPct * 0.7 * (w.castSpeed / casterNorm));
   const casterScore = spellDmgScore + Math.min(14, stats.moreSpellDamagePct * 0.5 * w.spellDamage) + castSpeedScore;
   const minionScore = Math.min(10, (stats.minionDamagePct * 0.25 + stats.minionSpeedPct * 0.3) * w.minionDamage);
-  const critScore = Math.min(12, (stats.critChancePct + stats.critBonusPct) * 0.22 * w.crit);
+  const critScore = Math.min(12, (stats.critChancePct + relevantCritBonusPct(stats, profile)) * 0.22 * w.crit);
 
   let offDmgScore: number;
   // Offence split for comparisons: minions, crit and attack speed have their own factors.
@@ -699,9 +769,18 @@ function scoreDefensive(
     ascMod?.highlightMana ? 12 : 6,
     ((stats.totalMana / (40 + level * 1.5)) * 6 + stats.manaRegenPct * 0.1) * w.mana
   );
+  // Attack-only leech and on-hit recovery do not score for spell/minion builds.
+  const attackSustain = !isCasterProfile
+    ? stats.lifeLeechPct * 1.5 + stats.manaLeechPct * 1.0 + stats.lifeOnHit * 0.8 + stats.manaOnHit * 0.6
+    : 0;
   const sustainScore = Math.min(
     8,
-    (stats.lifeRegen * 0.35 + stats.lifeOnKill * 0.25 + stats.manaRegenPct * 0.12 + stats.leechPct * 1.5) * w.leechAndSustain
+    (stats.lifeRegen * 0.35 +
+      stats.lifeOnKill * 0.25 +
+      stats.manaOnKill * 0.2 +
+      stats.manaRegenPct * 0.12 +
+      attackSustain) *
+      w.leechAndSustain
   );
 
   const score = lifeScore + resScore + defScore + slotBonus + offDmgScore + attrScore + manaScore + sustainScore;
@@ -811,11 +890,48 @@ function describeMod(
       ? { impact: 'high', reason: 'Skill levels for your main skills', score: 25 }
       : { impact: 'low', reason: 'Levels skills your build does not use', score: 2 };
   }
+  if (t.includes('reduced attribute requirements')) {
+    return { impact: 'low', reason: 'Utility — lowers attribute requirements', score: 0 };
+  }
   if (/\breduced\b|^-\d|\bless\b/.test(t) && !t.includes('reduced charges used') && !t.includes('cooldown')) {
     return { impact: 'low', reason: 'Drawback', score: 0 };
   }
   if (t.includes('movement speed')) return { impact: 'high', reason: 'Top-priority leveling stat', score: 20 };
   if (t.includes('to maximum life')) return { impact: 'high', reason: 'Core survivability pool', score: 16 };
+  if (/life regeneration per second|regenerate \d+(?:\.\d+)?%?(?: of maximum)? life per second/.test(t)) {
+    return w.leechAndSustain >= 0.4
+      ? { impact: 'medium', reason: 'Steady Life regeneration', score: 8 }
+      : { impact: 'low', reason: 'Minor Life regeneration', score: 3 };
+  }
+  const leech = parseLeechMod(text);
+  if (leech) {
+    if (item.isCasterWeapon || isCasterProfile) {
+      return { impact: 'low', reason: 'Attack leech — not used by spell/minion builds', score: 0 };
+    }
+    return w.leechAndSustain >= 0.4
+      ? {
+          impact: 'medium',
+          reason: leech.resource === 'life' ? 'Life leech sustain from attacks' : 'Mana leech sustain from attacks',
+          score: 9,
+        }
+      : { impact: 'low', reason: 'Minor leech sustain', score: 3 };
+  }
+  if (t.includes('leech')) {
+    return { impact: 'neutral', reason: 'Leech utility (not directly scored)', score: 0 };
+  }
+  if (t.includes('per enemy hit')) {
+    if (item.isCasterWeapon || isCasterProfile) {
+      return { impact: 'low', reason: 'Attack recovery on hit — not used by spell/minion builds', score: 0 };
+    }
+    return w.leechAndSustain >= 0.4
+      ? { impact: 'medium', reason: 'Recovery per enemy hit with attacks', score: 8 }
+      : { impact: 'low', reason: 'Minor recovery on hit', score: 3 };
+  }
+  if (t.includes('per enemy killed')) {
+    return w.leechAndSustain >= 0.4
+      ? { impact: 'medium', reason: 'Recovery on kill while clearing', score: 7 }
+      : { impact: 'low', reason: 'Minor recovery on kill', score: 3 };
+  }
   if (t.includes('resistance')) return { impact: 'high', reason: 'Helps reach resistance caps', score: 15 };
   if (t.includes('spirit')) {
     return w.spirit >= 0.6
@@ -823,6 +939,22 @@ function describeMod(
       : { impact: 'medium', reason: 'Unlocks extra persistent buffs', score: 10 };
   }
   if (t.includes('gain') && t.includes('as extra')) {
+    const dt = damageTypeOf(profile);
+    if (t.includes('extra chaos')) {
+      return w.cDps >= 0.5 || (w.spellDamage >= 0.5 && dt === 'chaos')
+        ? { impact: 'high', reason: 'Extra chaos damage — very strong', score: 18 }
+        : { impact: 'low', reason: 'Extra chaos damage your build barely scales', score: 2 };
+    }
+    if (t.includes('extra physical')) {
+      return w.pDps >= 0.6 || (w.spellDamage >= 0.5 && (dt === 'physical' || dt === 'physical_elemental'))
+        ? { impact: 'high', reason: 'Extra physical damage — very strong', score: 18 }
+        : { impact: 'low', reason: 'Extra physical damage your build barely scales', score: 2 };
+    }
+    if (/extra (?:fire|cold|lightning)/.test(t)) {
+      return w.eDps >= 0.5 || (w.spellDamage >= 0.5 && (dt === 'elemental' || dt === 'physical_elemental'))
+        ? { impact: 'high', reason: 'Extra elemental damage — very strong', score: 18 }
+        : { impact: 'low', reason: 'Extra elemental damage your build barely scales', score: 2 };
+    }
     return { impact: 'high', reason: 'Extra damage of another type — very strong', score: 18 };
   }
   if (t.includes('adds') && t.includes('damage to attacks')) {
@@ -853,6 +985,28 @@ function describeMod(
       ? { impact: 'high', reason: 'Multiplies spell damage', score: 20 }
       : { impact: 'low', reason: 'Not used by attack builds', score: 1 };
   }
+  if (t.includes('attack and cast speed')) {
+    return w.attackSpeed >= 0.5 || w.castSpeed >= 0.5
+      ? { impact: 'high', reason: 'Faster attacks and spell casts', score: 15 }
+      : { impact: 'low', reason: 'Minor attack and cast speed', score: 3 };
+  }
+  if (t.includes('critical')) {
+    if ((t.includes('critical spell') || /\bfor spells\b/.test(t)) && !scalesSpells(profile)) {
+      return { impact: 'low', reason: 'Spell crit — not used by attack/minion builds', score: 0 };
+    }
+    if (/\bfor attack/.test(t) && isCasterProfile) {
+      return { impact: 'low', reason: 'Attack crit — not used by spell/minion builds', score: 0 };
+    }
+    return w.crit >= 0.5
+      ? { impact: 'medium', reason: 'Scales critical hits', score: 10 }
+      : { impact: 'low', reason: 'Crit your build barely uses', score: 3 };
+  }
+  if (t.includes('spell physical damage')) {
+    const dt = damageTypeOf(profile);
+    return w.spellDamage >= 0.5 && (dt === 'physical' || dt === 'physical_elemental')
+      ? { impact: 'high', reason: 'Scales physical spell damage', score: 16 }
+      : { impact: 'low', reason: 'Only helps physical spell builds', score: 1 };
+  }
   if (t.includes('increased spell damage') || t.includes('cast speed')) {
     return w.spellDamage >= 0.5 || w.castSpeed >= 0.5
       ? { impact: 'high', reason: 'Core caster damage', score: 16 }
@@ -864,8 +1018,11 @@ function describeMod(
       : { impact: 'low', reason: 'Attack-only damage', score: 1 };
   }
   if (t.includes('physical damage')) {
-    const local = item.isWeapon;
-    return w.pDps >= 0.6
+    const local = item.isWeapon && !item.isCasterWeapon && !t.includes('with ') && !t.includes('while ');
+    const dt = damageTypeOf(profile);
+    const scalesPhys =
+      w.pDps >= 0.6 || (w.spellDamage >= 0.5 && (dt === 'physical' || dt === 'physical_elemental'));
+    return scalesPhys
       ? { impact: 'high', reason: local ? 'Raises this weapon’s physical damage' : 'Scales physical damage', score: 18 }
       : { impact: 'low', reason: 'Low value for non-physical builds', score: 2 };
   }
@@ -889,13 +1046,17 @@ function describeMod(
       ? { impact: 'high', reason: 'More attacks per second', score: 14 }
       : { impact: 'low', reason: 'Little value for casters', score: 1 };
   }
-  if (t.includes('critical')) {
-    return w.crit >= 0.5
-      ? { impact: 'medium', reason: 'Scales critical hits', score: 10 }
-      : { impact: 'low', reason: 'Crit your build barely uses', score: 3 };
+  if (t.includes('accuracy rating')) {
+    return !isCasterProfile && !item.isCasterWeapon
+      ? { impact: 'medium', reason: 'Improves attack hit chance', score: 7 }
+      : { impact: 'low', reason: 'Attack accuracy — not used by spells', score: 0 };
   }
-  if (/armour|evasion|energy shield/.test(t)) {
+  if (/stun|armour break|area of effect/.test(t)) {
+    return { impact: 'low', reason: 'Situational utility', score: 3 };
+  }
+  if ((/armour|evasion|energy shield|global defences/.test(t)) && !/\b(?:recharge|recovery|delay)\b/.test(t)) {
     const relevant =
+      t.includes('global defences') ||
       (t.includes('armour') && w.armour >= 0.5) ||
       (t.includes('evasion') && w.evasion >= 0.5) ||
       (t.includes('energy shield') && w.energyShield >= 0.5);
@@ -912,9 +1073,6 @@ function describeMod(
     return { impact: 'medium', reason: 'Helps meet gem and gear requirements', score: 7 };
   }
   if (t.includes('rarity of items')) return { impact: 'medium', reason: 'Finds better loot', score: 6 };
-  if (/stun|armour break|area of effect/.test(t)) {
-    return { impact: 'low', reason: 'Situational utility', score: 3 };
-  }
   if (t.includes('light radius') || t.includes('thorns')) {
     return { impact: 'low', reason: 'Filler modifier', score: 0 };
   }
