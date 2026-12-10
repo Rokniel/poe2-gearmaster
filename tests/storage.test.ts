@@ -62,11 +62,12 @@ describe('Loading saved state', () => {
       });
     });
 
-    it('keeps valid hotkeys and defaults the broken ones', () => {
+    it('ignores legacy hotkeys stored in localStorage settings', () => {
       const { settings } = loadPersistedState(
         storageWith({ [STORAGE_KEYS.settings]: { hotkeys: { inspectItem: 'Alt+Q', pinEquipped: 5 } } })
       );
-      expect(settings.hotkeys).toEqual({ ...DEFAULT_SETTINGS.hotkeys, inspectItem: 'Alt+Q' });
+      expect(settings).toEqual(DEFAULT_SETTINGS);
+      expect('hotkeys' in settings).toBe(false);
     });
 
     it.each([null, 42, 'overlay', ['companion']])('ignores a settings value of %j', (value) => {

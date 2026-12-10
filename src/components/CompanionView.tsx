@@ -27,7 +27,7 @@ import {
   WeaponSet,
 } from '../types/item';
 import { BuildProfile, BuildSetup, CharacterLoadout, LevelingPriorities, PoE2Class, StatWeights } from '../types/profile';
-import { AppSettings, GameContext } from '../types/settings';
+import { AppSettings, GameContext, HotkeyMap } from '../types/settings';
 import { FOCUS_STATS, MAX_BUILD_FOCUS, describePlaystyleValues, statLabel } from '../engine/ascendancies';
 import { getAscendanciesForClass, POE2_CLASSES } from '../engine/classes';
 import { ALL_EQUIPPED_SLOTS, getSlotShortLabel } from '../engine/slots';
@@ -41,6 +41,7 @@ import { BuildSetupControls } from './BuildSetupControls';
 
 interface CompanionViewProps {
   settings: AppSettings;
+  hotkeys: HotkeyMap;
   characters: CharacterLoadout[];
   activeCharacter: CharacterLoadout;
   profile: BuildProfile;
@@ -97,6 +98,7 @@ interface CompanionViewProps {
 
 export const CompanionView: React.FC<CompanionViewProps> = ({
   settings,
+  hotkeys,
   characters,
   activeCharacter,
   profile,
@@ -305,7 +307,7 @@ export const CompanionView: React.FC<CompanionViewProps> = ({
             <p className="hidden min-w-0 truncate text-[11px] text-stone-500 sm:block">
               {settings.autoWatchClipboard
                 ? 'Auto-watching Ctrl+C clipboard from Path of Exile 2'
-                : 'Press Alt+D after Ctrl+C in-game to evaluate'}
+                : `Press ${hotkeys.inspectItem} after Ctrl+C in-game to evaluate`}
             </p>
           </div>
 

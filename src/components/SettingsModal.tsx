@@ -1,15 +1,38 @@
-import React, { Dispatch, SetStateAction, useState } from 'react';
-import { Download, Layers, Monitor, RefreshCw, ShieldCheck, X } from 'lucide-react';
-import { AppSettings, GameContext, UpdateState } from '../types/settings';
-import { isTauriRuntime, setClientLogPath } from '../lib/bridge';
+import React, { Dispatch, SetStateAction, useCallback, useEffect, useState } from 'react';
+import { Download, Layers, Monitor, RefreshCw, RotateCcw, X } from 'lucide-react';
+import {
+  AppSettings,
+  GameContext,
+  HotkeyActionId,
+  HotkeyBindingInfo,
+  UpdateState,
+} from '../types/settings';
+import {
+  isTauriRuntime,
+  resetHotkeys,
+  resumeHotkeys,
+  setClientLogPath,
+  setHotkey,
+  suspendHotkeys,
+} from '../lib/bridge';
+import { captureKeyEvent } from '../lib/hotkeyCapture';
 import { useModalFocus } from '../lib/useModalFocus';
 import patchMeta from '../data/patchMeta.json';
 
+const HOTKEY_LABELS: Record<HotkeyActionId, string> = {
+  inspectItem: 'Inspect item',
+  pinEquipped: 'Pin as equipped',
+  toggleMode: 'Toggle overlay / companion',
+  toggleVisibility: 'Show / hide window',
+};
+
 interface SettingsModalProps {
   settings: AppSettings;
+  hotkeyBindings: HotkeyBindingInfo[];
   gameContext: GameContext;
   updateState: UpdateState;
   onUpdate: Dispatch<SetStateAction<AppSettings>>;
+  onHotkeyBindingsChange: (bindings: HotkeyBindingInfo[]) => void;
   onGameContextChange: (ctx: GameContext) => void;
   onCheckForUpdate: () => void;
   onInstallUpdate: () => void;
@@ -18,9 +41,11 @@ interface SettingsModalProps {
 
 export const SettingsModal: React.FC<SettingsModalProps> = ({
   settings,
+  hotkeyBindings,
   gameContext,
   updateState,
   onUpdate,
+  onHotkeyBindingsChange,
   onGameContextChange,
   onCheckForUpdate,
   onInstallUpdate,
@@ -30,8 +55,101 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   const [statusMsg, setStatusMsg] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
+  const [capturingAction, setCapturingAction] = useState<HotkeyActionId | null>(null);
+  const [hotkeyBusy, setHotkeyBusy] = useState(false);
+  const [hotkeyError, setHotkeyError] = useState<{
+    action?: HotkeyActionId;
+    message: string;
+  } | null>(null);
+
   const inDesktop = isTauriRuntime();
   const dialogRef = useModalFocus<HTMLDivElement>();
+  const isCapturing = capturingAction !== null;
+
+  const stopCapture = useCallback(() => {
+    setCapturingAction(null);
+    setHotkeyError(null);
+  }, []);
+
+  // Suspend OS hotkeys while capturing; cleanup resumes on cancel, blur, finish, or unmount.
+  useEffect(() => {
+    if (!isCapturing || !inDesktop) return;
+    suspendHotkeys().catch(() => {});
+    return () => {
+      resumeHotkeys().catch(() => {});
+    };
+  }, [isCapturing, inDesktop]);
+
+  useEffect(() => {
+    if (!capturingAction) return;
+    const action = capturingAction;
+
+    const onKeyDown = (e: KeyboardEvent) => {
+      e.preventDefault();
+      e.stopPropagation();
+      e.stopImmediatePropagation();
+      if (e.repeat) return;
+
+      const captured = captureKeyEvent(e);
+      if (captured.kind === 'ignore') return;
+      if (captured.kind === 'cancel') {
+        stopCapture();
+        return;
+      }
+      if (captured.kind === 'error') {
+        setHotkeyError({ action, message: captured.message });
+        return;
+      }
+
+      setHotkeyBusy(true);
+      setHotkeyError(null);
+      // Issue set_hotkey before ending capture so it arrives ahead of cleanup's resume_hotkeys.
+      setHotkey(action, captured.combo)
+        .then((res) => {
+          if (res.bindings.length > 0) onHotkeyBindingsChange(res.bindings);
+          if (!res.applied && res.error) setHotkeyError({ action, message: res.error });
+        })
+        .catch((err) => {
+          setHotkeyError({ action, message: err instanceof Error ? err.message : String(err) });
+        })
+        .finally(() => setHotkeyBusy(false));
+      setCapturingAction(null);
+    };
+
+    window.addEventListener('keydown', onKeyDown, true);
+    window.addEventListener('blur', stopCapture);
+    return () => {
+      window.removeEventListener('keydown', onKeyDown, true);
+      window.removeEventListener('blur', stopCapture);
+    };
+  }, [capturingAction, onHotkeyBindingsChange, stopCapture]);
+
+  const startCapture = (action: HotkeyActionId) => {
+    if (!inDesktop || hotkeyBusy) return;
+    setHotkeyError(null);
+    setCapturingAction(action);
+  };
+
+  const handleResetHotkeys = async () => {
+    if (!inDesktop || hotkeyBusy || isCapturing) return;
+    setHotkeyBusy(true);
+    setHotkeyError(null);
+    try {
+      const res = await resetHotkeys();
+      onHotkeyBindingsChange(res.bindings);
+      if (res.failed.length > 0) {
+        setHotkeyError({
+          message: `Reset to defaults, but ${res.failed.join(', ')} could not be registered (already used by another program).`,
+        });
+      }
+    } catch (err) {
+      setHotkeyError({ message: err instanceof Error ? err.message : String(err) });
+    } finally {
+      setHotkeyBusy(false);
+    }
+  };
+
+  const hasCustomHotkeys = hotkeyBindings.some((b) => b.combo !== b.defaultCombo);
 
   return (
     <div
@@ -150,43 +268,89 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
             </div>
           </section>
 
-          {/* Global Hotkeys Summary */}
-          <section className="rounded-lg border border-stone-800 bg-stone-900/50 p-3">
-            <div className="flex items-center justify-between mb-2">
+          {/* Global Hotkeys */}
+          <section className="rounded-lg border border-stone-800 bg-stone-900/50 p-3 space-y-2.5">
+            <div className="flex items-center justify-between gap-2">
               <span className="text-[11px] font-semibold uppercase tracking-wider text-stone-400">
                 In-Game Hotkeys
               </span>
-              <span className="inline-flex items-center gap-1 text-[10px] text-emerald-400">
-                <ShieldCheck className="w-3.5 h-3.5" />
-                Local Engine
-              </span>
-            </div>
-            <div className="grid grid-cols-2 gap-2 text-xs">
-              <div className="flex justify-between">
-                <span className="text-stone-400">Inspect Clipboard</span>
-                <kbd className="rounded bg-stone-800 px-1.5 py-0.5 font-mono text-[11px] text-amber-300">
-                  {settings.hotkeys.inspectItem}
-                </kbd>
-              </div>
-              <div className="flex justify-between">
-                <span className="text-stone-400">Pin Equipped Slot</span>
-                <kbd className="rounded bg-stone-800 px-1.5 py-0.5 font-mono text-[11px] text-amber-300">
-                  {settings.hotkeys.pinEquipped}
-                </kbd>
-              </div>
-              <div className="flex justify-between">
-                <span className="text-stone-400">Toggle Mode</span>
-                <kbd className="rounded bg-stone-800 px-1.5 py-0.5 font-mono text-[11px] text-amber-300">
-                  {settings.hotkeys.toggleMode}
-                </kbd>
-              </div>
-              <div className="flex justify-between">
-                <span className="text-stone-400">Show / Hide Overlay</span>
-                <kbd className="rounded bg-stone-800 px-1.5 py-0.5 font-mono text-[11px] text-amber-300">
-                  {settings.hotkeys.toggleVisibility || 'Alt+G'}
-                </kbd>
+              <div className="flex items-center gap-2">
+                {!inDesktop && (
+                  <span className="text-[10px] text-stone-500">Desktop app only</span>
+                )}
+                <button
+                  type="button"
+                  disabled={!inDesktop || hotkeyBusy || capturingAction !== null || !hasCustomHotkeys}
+                  onClick={handleResetHotkeys}
+                  className="inline-flex items-center gap-1 rounded bg-stone-800 hover:bg-stone-700 disabled:opacity-40 border border-stone-700 px-2 py-0.5 text-[11px] font-medium text-stone-200 transition"
+                >
+                  <RotateCcw className="w-3 h-3" />
+                  Reset to defaults
+                </button>
               </div>
             </div>
+
+            <div className="space-y-1.5 text-xs">
+              {hotkeyBindings.map((binding) => {
+                const isCapturing = capturingAction === binding.action;
+                const rowError =
+                  hotkeyError?.action === binding.action ? hotkeyError.message : null;
+                return (
+                  <div key={binding.action} className="space-y-1">
+                    <div
+                      className={`flex items-center justify-between gap-2 rounded-lg border px-2.5 py-1.5 transition ${
+                        isCapturing
+                          ? 'border-amber-400/60 bg-amber-500/12'
+                          : 'border-stone-800 bg-stone-950/60'
+                      }`}
+                    >
+                      <span className="text-stone-300 font-medium">
+                        {HOTKEY_LABELS[binding.action]}
+                      </span>
+                      {isCapturing ? (
+                        <div className="flex items-center gap-2">
+                          <span className="text-[11px] text-amber-200">
+                            Press the new key combination… Esc to cancel
+                          </span>
+                          <button
+                            type="button"
+                            onClick={stopCapture}
+                            className="rounded bg-stone-800 hover:bg-stone-700 border border-stone-700 px-2 py-0.5 text-[11px] font-medium text-stone-300 transition"
+                          >
+                            Cancel
+                          </button>
+                        </div>
+                      ) : (
+                        <div className="flex items-center gap-2">
+                          <kbd className="rounded bg-stone-800 px-1.5 py-0.5 font-mono text-[11px] text-amber-300">
+                            {binding.combo}
+                          </kbd>
+                          <button
+                            type="button"
+                            disabled={!inDesktop || hotkeyBusy}
+                            onClick={() => startCapture(binding.action)}
+                            className="rounded bg-stone-800 hover:bg-stone-700 disabled:opacity-40 border border-stone-700 px-2 py-0.5 text-[11px] font-medium text-stone-200 transition"
+                          >
+                            Change
+                          </button>
+                        </div>
+                      )}
+                    </div>
+                    {rowError && (
+                      <div className="rounded border border-rose-500/40 bg-rose-950/40 px-2.5 py-1 text-[11px] text-rose-200 leading-snug">
+                        {rowError}
+                      </div>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+
+            {hotkeyError && !hotkeyError.action && (
+              <div className="rounded border border-rose-500/40 bg-rose-950/40 px-2.5 py-1.5 text-[11px] text-rose-200 leading-snug">
+                {hotkeyError.message}
+              </div>
+            )}
           </section>
 
           {/* Auto-Track Zone & Act (Client.txt) */}

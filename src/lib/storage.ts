@@ -95,19 +95,13 @@ function readJson(storage: Pick<Storage, 'getItem'>, key: string): unknown {
 
 function normalizeSettings(value: unknown): AppSettings {
   const raw = asRecord(value);
-  const hotkeys = asRecord(raw.hotkeys);
   const defaults = DEFAULT_SETTINGS;
+  // Hotkeys live in Rust's hotkeys.json; any legacy `hotkeys` key in localStorage is dropped here.
   return {
     displayMode: oneOf(raw.displayMode, DISPLAY_MODES) ?? defaults.displayMode,
     autoWatchClipboard: booleanOr(raw.autoWatchClipboard, defaults.autoWatchClipboard),
     overlayOpacity: numberOr(raw.overlayOpacity, defaults.overlayOpacity, 0.35, 1),
     overlayAutoHideSeconds: numberOr(raw.overlayAutoHideSeconds, defaults.overlayAutoHideSeconds, 0, Infinity),
-    hotkeys: {
-      inspectItem: stringOr(hotkeys.inspectItem, defaults.hotkeys.inspectItem),
-      pinEquipped: stringOr(hotkeys.pinEquipped, defaults.hotkeys.pinEquipped),
-      toggleMode: stringOr(hotkeys.toggleMode, defaults.hotkeys.toggleMode),
-      toggleVisibility: stringOr(hotkeys.toggleVisibility, defaults.hotkeys.toggleVisibility),
-    },
     activeProfileId: stringOr(raw.activeProfileId, defaults.activeProfileId),
     clientLogPath: stringOr(raw.clientLogPath, defaults.clientLogPath),
     checkUpdatesOnStart: booleanOr(raw.checkUpdatesOnStart, defaults.checkUpdatesOnStart),

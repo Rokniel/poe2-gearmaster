@@ -7,7 +7,7 @@ import {
   CharacterLoadout,
   PoE2Class,
 } from './types/profile';
-import { AppSettings, GameContext, UpdateState } from './types/settings';
+import { AppSettings, GameContext, HotkeyBindingInfo, UpdateState } from './types/settings';
 import { looksLikeOtherLanguagePoE2Item, parsePoE2Item } from './engine/parser';
 import { POE2_CLASSES } from './engine/classes';
 import { BUILTIN_PROFILES, DEFAULT_PRIORITIES, getProfileById } from './engine/profiles';
@@ -32,9 +32,12 @@ import {
 } from './engine/slots';
 import {
   checkForUpdate,
+  DEFAULT_HOTKEY_BINDINGS,
   getGameContext,
   getHotkeyFailures,
+  getHotkeys,
   hideNativeWindow,
+  hotkeyBindingsToMap,
   installUpdate,
   isTauriRuntime,
   listenDesktopEvent,
@@ -73,6 +76,8 @@ export default function App() {
   const [currentItem, setCurrentItem] = useState<ParsedItem | null>(null);
   const [compareSlotOverride, setCompareSlotOverride] = useState<EquippedSlotKey | null>(null);
   const [gameContext, setGameContext] = useState<GameContext>({});
+  const [hotkeyBindings, setHotkeyBindings] = useState<HotkeyBindingInfo[]>(DEFAULT_HOTKEY_BINDINGS);
+  const hotkeys = useMemo(() => hotkeyBindingsToMap(hotkeyBindings), [hotkeyBindings]);
   const [history, setHistory] = useState<ItemEvaluation[]>([]);
   const [showSettings, setShowSettings] = useState(false);
   const [showProfileEditor, setShowProfileEditor] = useState(false);
@@ -147,6 +152,20 @@ export default function App() {
   useEffect(() => {
     localStorage.setItem(STORAGE_KEYS.activeCharId, activeCharacter.id);
   }, [activeCharacter.id]);
+
+  // Load authoritative hotkey bindings from Rust on mount
+  useEffect(() => {
+    if (!isTauriRuntime()) return;
+    let cancelled = false;
+    getHotkeys()
+      .then((bindings) => {
+        if (!cancelled && bindings.length > 0) setHotkeyBindings(bindings);
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   // Sync window display mode with Tauri native window
   useEffect(() => {
@@ -873,6 +892,7 @@ export default function App() {
       {settings.displayMode === 'overlay' ? (
         <OverlayView
           settings={settings}
+          hotkeys={hotkeys}
           characters={characters}
           activeCharacter={activeCharacter}
           profile={playstyle}
@@ -929,6 +949,7 @@ export default function App() {
       ) : (
         <CompanionView
           settings={settings}
+          hotkeys={hotkeys}
           characters={characters}
           activeCharacter={activeCharacter}
           profile={playstyle}
@@ -998,9 +1019,11 @@ export default function App() {
       {showSettings && (
         <SettingsModal
           settings={settings}
+          hotkeyBindings={hotkeyBindings}
           gameContext={gameContext}
           updateState={updateState}
           onUpdate={setSettings}
+          onHotkeyBindingsChange={setHotkeyBindings}
           onGameContextChange={applyGameContext}
           onCheckForUpdate={handleCheckForUpdate}
           onInstallUpdate={handleInstallUpdate}
