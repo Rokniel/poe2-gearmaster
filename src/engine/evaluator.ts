@@ -1087,11 +1087,39 @@ function describeMod(
     return { impact: 'medium', reason: 'Helps meet gem and gear requirements', score: 7 };
   }
   if (t.includes('rarity of items')) return { impact: 'medium', reason: 'Finds better loot', score: 6 };
+  if (t.startsWith('grants skill:')) return { impact: 'neutral', reason: 'Skill that comes with the base', score: 0 };
   if (t.includes('light radius') || t.includes('thorns')) {
     return { impact: 'low', reason: 'Filler modifier', score: 0 };
   }
-  return { impact: 'neutral', reason: 'Situational / minor utility', score: 0 };
+  return UNLABELLED_MOD;
 }
+
+/** describeMod's answer for a line none of its rules knows. */
+const UNLABELLED_MOD = { impact: 'neutral', reason: 'Situational / minor utility', score: 0 } as const;
+
+/**
+ * Whether nothing in the scoring reads this line: no label rule knows it, and on its own it adds
+ * nothing to the item's stats. After a game patch, these are the lines whose wording changed.
+ */
+function isUnreadMod(item: ParsedItem, mod: ParsedItem['mods'][number], label: object): boolean {
+  // A unique's special lines are its mechanics, judged by the unique evaluation, not stat lines.
+  if (label !== UNLABELLED_MOD || item.rarity === 'Unique') return false;
+  const alone = calculateDerivedStats({ ...item, mods: [mod] });
+  const none = calculateDerivedStats({ ...item, mods: [] });
+  return (Object.keys(alone) as (keyof DerivedStats)[]).every(
+    (k) => AFFIX_ACCOUNTING.has(k) || JSON.stringify(alone[k]) === JSON.stringify(none[k])
+  );
+}
+
+/** Derived fields that count lines and sockets rather than read what a line says. */
+const AFFIX_ACCOUNTING = new Set<keyof DerivedStats>([
+  'openPrefixes',
+  'openSuffixes',
+  'estimatedOpenAffixes',
+  'explicitCount',
+  'maxExplicitAffixes',
+  'emptySockets',
+]);
 
 // ---------------------------------------------------------------------------------------------
 // Entry point
@@ -1231,10 +1259,13 @@ export function evaluateItem(
   }
 
   // --- Per-mod breakdown ---
-  const modContributions: ModContribution[] = item.mods.map((mod) => ({
-    text: mod.text + (mod.tier ? ` [T${mod.tier}]` : ''),
-    ...describeMod(mod.text, item, profile, w, isCasterProfile),
-  }));
+  const modContributions: ModContribution[] = item.mods.map((mod) => {
+    const label = describeMod(mod.text, item, profile, w, isCasterProfile);
+    const text = mod.text + (mod.tier ? ` [T${mod.tier}]` : '');
+    return isUnreadMod(item, mod, label)
+      ? { text, impact: 'neutral', reason: 'Not recognised — not counted', score: 0, unread: true }
+      : { text, ...label };
+  });
 
   // --- Verdict ---
   let verdict: string;

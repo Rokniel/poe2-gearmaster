@@ -459,5 +459,16 @@ describe('Ordinary gear scoring coverage', () => {
       expect(evalMod('Wands', 'Attuned Wand', ['Gain 15 Mana per enemy killed'], casterManaRec).score).toBeGreaterThan(0);
       expect(evalMod('Wands', 'Attuned Wand', ['Gain 15 Mana per enemy killed'], casterLifeRec).score).toBe(0);
     }],
+    ['marks lines no scoring rule reads, so a changed wording shows instead of silently counting for nothing', () => {
+      const ring = itemWith('Rings', 'Iron Ring', [
+        '+20% to Fire Resistance',
+        '12% increased Frobnication of Foes',
+        'Grants Skill: Level 3 Spark',
+      ]);
+      const unread = evaluateItem(ring, melee, prio).modContributions.filter((m) => m.unread).map((m) => m.text);
+      expect(unread).toEqual(['12% increased Frobnication of Foes']);
+      // A unique's special lines are its mechanics, not misread stats.
+      expect(evaluateItem({ ...ring, rarity: 'Unique' }, melee, prio).modContributions.some((m) => m.unread)).toBe(false);
+    }],
   ])('%s', (_name, check) => check());
 });
