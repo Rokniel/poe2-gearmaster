@@ -36,6 +36,20 @@ If an item from PoE 2 doesn't parse or score as expected, please open an issue c
 2. Your active **Playstyle Profile**, **Ascendancy**, and **Character Level**.
 3. What you expected GearMaster to report.
 
+## Adding a Client Language
+GearMaster currently evaluates English client clipboard text only. The engine works in English internally — matching ~250 English text patterns across parser headers, mod lines, base types, and `src/data/` (uniques and roll ranges) — and PoE 2's clipboard text carries no language-neutral stat IDs.
+
+**Intended design (inside the parser):**
+1. **Locale-aware structural parsing** — parse headers, rarity, section labels, full-width colons, decimal commas, and `Ctrl+Alt+C` roll ranges according to the detected client language.
+2. **Per-mod-line mapping** — map each parsed mod line to its canonical English template for scoring while keeping the original localized text for display. Source translation tables from game data (e.g., `poe2db.tw` publishes item and mod text per client language).
+3. **Do not pre-translate raw clipboard text** before parsing — replacing strings across the whole block breaks section boundaries, item names, and numeric ranges.
+
+**Where to start:**
+- Header labels used to detect non-English items live in `OTHER_LANGUAGE_ITEM_HEADER_LABELS`, in both `src/engine/parser.ts` and `src-tauri/src/lib.rs`. A copy counts only when one of its first two lines starts with a label.
+
+**Client log catch:**
+- Zone tracking in `src-tauri/src/client_log.rs` looks for `"You have entered"` in `Client.txt`, which is likely localized, so zone names would stay empty on non-English clients without locale patterns. Area level and act come from `"Generating level"`, which is likely English on all clients (unverified).
+
 ## Rules & Philosophy
 - **100% GGG ToS-Safe:** Strictly passive clipboard (`Ctrl+C`) and local `Client.txt` log reading. Never submit PRs that read game memory, inject into the client, or automate keypresses/macros.
 - **Offline-First Core:** Core item parsing, scoring, and comparisons must always work locally with zero required external APIs or telemetry. Any optional integrations (e.g., reference lookups or future official GGG OAuth sync) must stay strictly opt-in.
