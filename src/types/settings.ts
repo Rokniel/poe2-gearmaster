@@ -7,19 +7,36 @@ export interface GameContext {
   actLabel?: string | null;
 }
 
-export interface HotkeyConfig {
-  inspectItem: string;      // Default: Alt+D
-  pinEquipped: string;      // Default: Alt+E
-  toggleMode: string;       // Default: Alt+Shift+M
-  toggleVisibility: string; // Default: Alt+G
+export type HotkeyActionId =
+  | 'inspectItem'
+  | 'pinEquipped'
+  | 'toggleMode'
+  | 'toggleVisibility';
+
+export interface HotkeyBindingInfo {
+  action: HotkeyActionId;
+  combo: string;
+  defaultCombo: string;
+}
+
+export type HotkeyMap = Record<HotkeyActionId, string>;
+
+export interface SetHotkeyResult {
+  applied: boolean;
+  error: string | null;
+  bindings: HotkeyBindingInfo[];
+}
+
+export interface ResetHotkeysResult {
+  bindings: HotkeyBindingInfo[];
+  failed: string[];
 }
 
 export interface AppSettings {
   displayMode: DisplayMode;
   autoWatchClipboard: boolean;
   overlayOpacity: number;         // 0.35 - 1.0
-  overlayAutoHideSeconds: number; // 0 = manual dismiss (Esc/Alt+G)
-  hotkeys: HotkeyConfig;
+  overlayAutoHideSeconds: number; // 0 = manual dismiss
   activeProfileId: string;
   clientLogPath: string; // empty = auto-detect Steam/Standalone/Epic Client.txt
   checkUpdatesOnStart: boolean;

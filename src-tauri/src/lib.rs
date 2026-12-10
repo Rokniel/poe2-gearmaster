@@ -3,14 +3,16 @@ mod hotkeys;
 mod updater;
 
 use client_log::{detect_poe2_client_log, poll_log_updates, read_initial_context, GameContext};
-use hotkeys::{HotkeyFailures, HotkeyManager};
+use hotkeys::{
+    HotkeyAction, HotkeyEntry, HotkeyFailures, HotkeyManager, ResetHotkeysResult, SetHotkeyResult,
+};
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use tauri::{
     menu::{Menu, MenuItem},
-    tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent},
-    AppHandle, Emitter, LogicalSize, Manager, State,
+    tray::{MouseButton, MouseButtonState, TrayIcon, TrayIconBuilder, TrayIconEvent},
+    AppHandle, Emitter, LogicalSize, Manager, State, Wry,
 };
 use tauri_plugin_opener::OpenerExt;
 use updater::{
@@ -27,6 +29,35 @@ struct AppRuntimeState {
 /// Latest update manifest fetched by `check_for_update`, kept in Rust so the webview cannot
 /// supply arbitrary download URLs or signatures to `install_update`.
 struct PendingUpdate(Mutex<Option<UpdateManifest>>);
+
+/// Handles to tray menu items and icon so live hotkey rebinds keep tray labels in sync.
+struct TrayHandles {
+    show_item: MenuItem<Wry>,
+    toggle_mode_item: MenuItem<Wry>,
+    tray: TrayIcon<Wry>,
+}
+
+pub(crate) fn update_tray_hotkey_labels(app: &AppHandle) {
+    let (Some(manager), Some(handles)) = (
+        app.try_state::<HotkeyManager>(),
+        app.try_state::<TrayHandles>(),
+    ) else {
+        return;
+    };
+
+    let vis = manager.combo_for(HotkeyAction::ToggleVisibility);
+    let mode = manager.combo_for(HotkeyAction::ToggleMode);
+
+    let _ = handles
+        .show_item
+        .set_text(format!("Show / Hide GearMaster ({vis})"));
+    let _ = handles
+        .toggle_mode_item
+        .set_text(format!("Toggle Overlay / Companion Mode ({mode})"));
+    let _ = handles
+        .tray
+        .set_tooltip(Some(format!("PoE2 GearMaster ({vis} to toggle)")));
+}
 
 /// Localized "Item Class:" / "Rarity:" header labels of the official non-English PoE 2 clients.
 /// Kept in sync with `OTHER_LANGUAGE_ITEM_HEADER_LABELS` in `src/engine/parser.ts`.
@@ -260,6 +291,39 @@ fn get_hotkey_failures(failures: State<HotkeyFailures>) -> Vec<String> {
 }
 
 #[tauri::command]
+fn get_hotkeys(manager: State<HotkeyManager>) -> Vec<HotkeyEntry> {
+    manager.entries()
+}
+
+#[tauri::command]
+fn set_hotkey(
+    app: AppHandle,
+    manager: State<HotkeyManager>,
+    action: String,
+    combo: String,
+) -> SetHotkeyResult {
+    manager.set_hotkey_on_main_thread(&app, &action, &combo)
+}
+
+#[tauri::command]
+fn reset_hotkeys(
+    app: AppHandle,
+    manager: State<HotkeyManager>,
+) -> Result<ResetHotkeysResult, String> {
+    manager.reset_hotkeys_on_main_thread(&app)
+}
+
+#[tauri::command]
+fn suspend_hotkeys(app: AppHandle, manager: State<HotkeyManager>) {
+    manager.suspend_all(&app);
+}
+
+#[tauri::command]
+fn resume_hotkeys(app: AppHandle, manager: State<HotkeyManager>) {
+    manager.resume_all(&app);
+}
+
+#[tauri::command]
 fn open_reference_url(app: AppHandle, url: String) -> Result<(), String> {
     let trimmed = url.trim();
     if !(trimmed.starts_with("https://www.poe2wiki.net/")
@@ -412,27 +476,16 @@ pub fn run() {
         .manage(HotkeyManager::new())
         .manage(HotkeyFailures::default())
         .setup(move |app| {
-            let show_item = MenuItem::with_id(
-                app,
-                "show",
-                "Show / Hide GearMaster (Alt+G)",
-                true,
-                None::<&str>,
-            )?;
-            let toggle_mode_item = MenuItem::with_id(
-                app,
-                "toggle_mode",
-                "Toggle Overlay / Companion Mode (Alt+Shift+M)",
-                true,
-                None::<&str>,
-            )?;
+            hotkeys::load_stored(app.handle());
+
+            let show_item = MenuItem::with_id(app, "show", "", true, None::<&str>)?;
+            let toggle_mode_item = MenuItem::with_id(app, "toggle_mode", "", true, None::<&str>)?;
             let quit_item =
                 MenuItem::with_id(app, "quit", "Quit PoE2 GearMaster", true, None::<&str>)?;
             let menu = Menu::with_items(app, &[&show_item, &toggle_mode_item, &quit_item])?;
 
             let mut tray_builder = TrayIconBuilder::new()
                 .menu(&menu)
-                .tooltip("PoE2 GearMaster (Alt+G to toggle)")
                 .on_menu_event(|app, event| match event.id.as_ref() {
                     "show" => {
                         if let Some(win) = app.get_webview_window("main") {
@@ -473,7 +526,13 @@ pub fn run() {
             if let Some(icon) = app.default_window_icon() {
                 tray_builder = tray_builder.icon(icon.clone());
             }
-            let _tray = tray_builder.build(app)?;
+            let tray = tray_builder.build(app)?;
+            app.manage(TrayHandles {
+                show_item,
+                toggle_mode_item,
+                tray,
+            });
+            update_tray_hotkey_labels(app.handle());
 
             hotkeys::initialize(app.handle());
             start_passive_clipboard_watcher(app.handle().clone(), Arc::clone(&auto_watch));
@@ -494,6 +553,11 @@ pub fn run() {
             set_display_mode,
             hide_window,
             get_hotkey_failures,
+            get_hotkeys,
+            set_hotkey,
+            reset_hotkeys,
+            suspend_hotkeys,
+            resume_hotkeys,
             open_reference_url,
             check_for_update,
             install_update,

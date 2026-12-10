@@ -16,7 +16,7 @@ import {
 } from 'lucide-react';
 import { ComparisonResult, EquippedSlotKey, ItemEvaluation, WeaponSet } from '../types/item';
 import { BuildProfile, BuildSetup, CharacterLoadout, LevelingPriorities } from '../types/profile';
-import { AppSettings, GameContext } from '../types/settings';
+import { AppSettings, GameContext, HotkeyMap } from '../types/settings';
 import { formatClassIdentity } from '../engine/classes';
 import { CraftPlan, CraftStepSnapshot } from '../engine/crafting';
 import { EvalCard } from './EvalCard';
@@ -28,6 +28,7 @@ import { useDismiss } from '../lib/useDismiss';
 
 interface OverlayViewProps {
   settings: AppSettings;
+  hotkeys: HotkeyMap;
   characters: CharacterLoadout[];
   activeCharacter: CharacterLoadout;
   /** The playstyle as saved, before the character's build setup. */
@@ -73,6 +74,7 @@ interface OverlayViewProps {
 
 export const OverlayView: React.FC<OverlayViewProps> = ({
   settings,
+  hotkeys,
   characters,
   activeCharacter,
   profile,
@@ -207,7 +209,7 @@ export const OverlayView: React.FC<OverlayViewProps> = ({
           <button
             type="button"
             onClick={onSwitchToCompanion}
-            title="Switch to Dual-Monitor Companion Mode (Alt+Shift+M)"
+            title={`Switch to Dual-Monitor Companion Mode (${hotkeys.toggleMode})`}
             className="rounded p-1 text-stone-400 hover:bg-stone-800 hover:text-sky-300 transition"
           >
             <Monitor className="w-3.5 h-3.5" />
@@ -323,7 +325,7 @@ export const OverlayView: React.FC<OverlayViewProps> = ({
             />
           </label>
           <div
-            title="Active Weapon Set for comparisons & Alt+E pinning"
+            title={`Active Weapon Set for comparisons & ${hotkeys.pinEquipped} pinning`}
             className="inline-flex rounded border border-stone-800 bg-stone-950/90 p-0.5 shrink-0"
           >
             <button
@@ -349,12 +351,12 @@ export const OverlayView: React.FC<OverlayViewProps> = ({
               II
             </button>
           </div>
-          {/* Auto-watch already reads every copied item; Alt+D keeps working either way */}
+          {/* Auto-watch already reads every copied item; the Inspect hotkey keeps working either way */}
           {!settings.autoWatchClipboard && (
             <button
               type="button"
               onClick={onInspectClipboard}
-              title="Read Clipboard (Alt+D)"
+              title={`Read Clipboard (${hotkeys.inspectItem})`}
               className="inline-flex items-center gap-1 rounded border border-stone-700 bg-stone-800/80 hover:bg-stone-700 px-1.5 py-1 text-[11px] text-stone-200 shrink-0"
             >
               <ClipboardPaste className="w-3 h-3 text-amber-400" />
@@ -471,7 +473,7 @@ export const OverlayView: React.FC<OverlayViewProps> = ({
               className="inline-flex items-center gap-1 rounded border border-stone-700 bg-stone-800/80 hover:bg-stone-700 disabled:opacity-40 px-2 py-1 font-medium text-stone-200 transition"
             >
               <Pin className="w-3 h-3 text-emerald-400" />
-              Pin Equipped (Alt+E)
+              Pin Equipped ({hotkeys.pinEquipped})
             </button>
           )}
           {evaluation && !craftMode && !evaluation.item.corrupted && (
@@ -496,7 +498,7 @@ export const OverlayView: React.FC<OverlayViewProps> = ({
             </button>
           )}
         </div>
-        <span className="text-[10px] text-stone-500">Esc hide • Alt+G toggle</span>
+        <span className="text-[10px] text-stone-500">Esc hide • {hotkeys.toggleVisibility} toggle</span>
       </div>
     </div>
   );

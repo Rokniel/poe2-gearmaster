@@ -1,18 +1,34 @@
-import { AppSettings, DisplayMode, GameContext, UpdateCheckResult } from '../types/settings';
+import {
+  AppSettings,
+  DisplayMode,
+  GameContext,
+  HotkeyActionId,
+  HotkeyBindingInfo,
+  HotkeyMap,
+  ResetHotkeysResult,
+  SetHotkeyResult,
+  UpdateCheckResult,
+} from '../types/settings';
 import { looksLikeOtherLanguagePoE2Item, looksLikePoE2Item } from '../engine/parser';
 import { PROFILE_CODE_PREFIX } from '../engine/profileCodec';
+
+export const DEFAULT_HOTKEY_BINDINGS: HotkeyBindingInfo[] = [
+  { action: 'inspectItem', combo: 'Alt+D', defaultCombo: 'Alt+D' },
+  { action: 'pinEquipped', combo: 'Alt+E', defaultCombo: 'Alt+E' },
+  { action: 'toggleMode', combo: 'Alt+Shift+M', defaultCombo: 'Alt+Shift+M' },
+  { action: 'toggleVisibility', combo: 'Alt+G', defaultCombo: 'Alt+G' },
+];
+
+export function hotkeyBindingsToMap(bindings: HotkeyBindingInfo[]): HotkeyMap {
+  const entries = [...DEFAULT_HOTKEY_BINDINGS, ...bindings].map((b) => [b.action, b.combo]);
+  return Object.fromEntries(entries) as HotkeyMap;
+}
 
 export const DEFAULT_SETTINGS: AppSettings = {
   displayMode: 'overlay',
   autoWatchClipboard: true,
   overlayOpacity: 0.9,
   overlayAutoHideSeconds: 0,
-  hotkeys: {
-    inspectItem: 'Alt+D',
-    pinEquipped: 'Alt+E',
-    toggleMode: 'Alt+Shift+M',
-    toggleVisibility: 'Alt+G',
-  },
   activeProfileId: 'playstyle_general',
   clientLogPath: '',
   checkUpdatesOnStart: false,
@@ -119,6 +135,34 @@ export async function getHotkeyFailures(): Promise<string[]> {
     return await tauriInvoke<string[]>('get_hotkey_failures');
   } catch {
     return [];
+  }
+}
+
+export async function getHotkeys(): Promise<HotkeyBindingInfo[]> {
+  if (!isTauriRuntime()) return DEFAULT_HOTKEY_BINDINGS;
+  return tauriInvoke<HotkeyBindingInfo[]>('get_hotkeys');
+}
+
+export async function setHotkey(
+  action: HotkeyActionId,
+  combo: string
+): Promise<SetHotkeyResult> {
+  return tauriInvoke<SetHotkeyResult>('set_hotkey', { action, combo });
+}
+
+export async function resetHotkeys(): Promise<ResetHotkeysResult> {
+  return tauriInvoke<ResetHotkeysResult>('reset_hotkeys');
+}
+
+export async function suspendHotkeys(): Promise<void> {
+  if (isTauriRuntime()) {
+    await tauriInvoke<void>('suspend_hotkeys');
+  }
+}
+
+export async function resumeHotkeys(): Promise<void> {
+  if (isTauriRuntime()) {
+    await tauriInvoke<void>('resume_hotkeys');
   }
 }
 
