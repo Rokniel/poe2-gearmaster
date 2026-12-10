@@ -26,9 +26,9 @@ import {
   ParsedItem,
   WeaponSet,
 } from '../types/item';
-import { BuildProfile, BuildSetup, CharacterLoadout, LevelingPriorities, PoE2Class, StatWeights } from '../types/profile';
+import { BuildProfile, BuildSetup, CharacterLoadout, FocusKey, LevelingPriorities, PoE2Class, StatWeights } from '../types/profile';
 import { AppSettings, GameContext, HotkeyMap } from '../types/settings';
-import { FOCUS_STATS, MAX_BUILD_FOCUS, describePlaystyleValues, statLabel } from '../engine/ascendancies';
+import { FOCUS_STATS, MAX_BUILD_FOCUS, describePlaystyleValues, focusAddsNothing, statLabel } from '../engine/ascendancies';
 import { getAscendanciesForClass, POE2_CLASSES } from '../engine/classes';
 import { ALL_EQUIPPED_SLOTS, getSlotShortLabel } from '../engine/slots';
 import { CraftPlan, CraftStepSnapshot } from '../engine/crafting';
@@ -38,7 +38,7 @@ import { ComparePanel } from './ComparePanel';
 import { GearScanBanner } from './GearScanBanner';
 import { CraftingPanel } from './CraftingPanel';
 import { BuildSetupControls } from './BuildSetupControls';
-import { Dropdown, DropdownItem } from './Dropdown';
+import { Dropdown, DropdownItem, DropdownOption } from './Dropdown';
 
 const CLASS_ITEMS = POE2_CLASSES.map((c) => ({ value: c.id, label: c.label }));
 
@@ -50,6 +50,8 @@ interface CompanionViewProps {
   profile: BuildProfile;
   /** The playstyle's weights after the ascendancy and the build focus. */
   playstyleWeights: StatWeights;
+  /** The playstyle's weights before the build focus, to tell which picks would change nothing. */
+  preFocusWeights: StatWeights;
   builtinProfiles: BuildProfile[];
   customProfiles: BuildProfile[];
   priorities: LevelingPriorities;
@@ -106,6 +108,7 @@ export const CompanionView: React.FC<CompanionViewProps> = ({
   activeCharacter,
   profile,
   playstyleWeights,
+  preFocusWeights,
   builtinProfiles,
   customProfiles,
   priorities,
@@ -646,6 +649,17 @@ ${profile.description}`}
           {Array.from({ length: MAX_BUILD_FOCUS }, (_, slot) => {
             const pick = priorities.buildFocus[slot];
             const others = priorities.buildFocus.filter((_, i) => i !== slot);
+            // A stat picked in another slot isn't offered again. One that would change no score
+            // (already a main stat, or lifted by the other pick) is listed apart and can't be picked,
+            // except this slot's own pick, which stays so it can be cleared.
+            const offered = FOCUS_STATS.filter((k) => !others.includes(k));
+            const idle = offered.filter((k) => k !== pick && focusAddsNothing(preFocusWeights, others, k));
+            const option = (k: FocusKey, disabled = false): DropdownOption => ({
+              value: k,
+              label: statLabel(k),
+              disabled,
+              hint: k === pick && focusAddsNothing(preFocusWeights, others, k) ? 'already main' : undefined,
+            });
             return (
               <Dropdown
                 key={slot}
@@ -660,11 +674,8 @@ ${profile.description}`}
                 chevron={false}
                 items={[
                   { value: 'none', label: 'None' },
-                  // A stat picked in another slot isn't offered again.
-                  ...FOCUS_STATS.filter((k) => !others.includes(k)).map((k) => ({
-                    value: k,
-                    label: statLabel(k),
-                  })),
+                  ...offered.filter((k) => !idle.includes(k)).map((k) => option(k)),
+                  ...(idle.length > 0 ? [{ heading: 'Already a main stat' }, ...idle.map((k) => option(k, true))] : []),
                 ]}
                 onChoose={(v) => setBuildFocus(slot, v)}
                 className={`shrink-0 cursor-pointer rounded-full border px-2 py-0.5 text-center text-[11px] transition ${

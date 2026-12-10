@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { parsePoE2Item } from '../src/engine/parser';
 import { evaluateItem } from '../src/engine/evaluator';
 import { DEFAULT_PRIORITIES, getProfileById } from '../src/engine/profiles';
-import { describePlaystyleValues, resolveEffectiveWeights } from '../src/engine/ascendancies';
+import { describePlaystyleValues, focusAddsNothing, resolveEffectiveWeights } from '../src/engine/ascendancies';
 import { exportProfileToString, importProfileFromString } from '../src/engine/profileCodec';
 
 const FIRE_RES_RING = `Item Class: Rings
@@ -194,6 +194,16 @@ Item Level: 26
     expect(values).not.toContain('Spirit');
     expect(values).not.toMatch(/\bLife\b/);
     expect(describePlaystyleValues(minion.weights)).toContain('Spirit');
+  });
+
+  it('tells which picks would change no weight', () => {
+    // The minion playstyle's main stats gain nothing; a stat it ignores does.
+    expect(focusAddsNothing(minion.weights, [], 'minionDamage')).toBe(true);
+    expect(focusAddsNothing(minion.weights, [], 'crit')).toBe(false);
+    // A group counts only when every member is covered, here by the other pick.
+    expect(focusAddsNothing(minion.weights, [], 'attributes')).toBe(false);
+    expect(focusAddsNothing(minion.weights, ['attributes'], 'strength')).toBe(true);
+    expect(focusAddsNothing(minion.weights, ['strength'], 'attributes')).toBe(false);
   });
 
   it('lifts all members when focusing a group (All Attributes / All Recovery)', () => {

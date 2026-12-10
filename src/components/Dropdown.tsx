@@ -11,6 +11,8 @@ export interface DropdownOption {
   hint?: string;
   /** Muted text under the label; wraps inside the menu. */
   detail?: string;
+  /** Shown but not choosable; skipped by the keyboard. */
+  disabled?: boolean;
 }
 
 /** A choice, or a divider with a section label. */
@@ -76,13 +78,14 @@ export const Dropdown: React.FC<DropdownProps> = ({
   const typed = useRef({ text: '', at: 0 });
   const id = useId();
 
-  const options = items.flatMap((item, i) => (isOption(item) ? [i] : []));
+  /** Indexes of the choosable options, which the keyboard moves between. */
+  const options = items.flatMap((item, i) => (isOption(item) && !item.disabled ? [i] : []));
   const selected = items.findIndex((item) => isOption(item) && item.value === value);
   const current = items[selected];
   const text = isOption(current) ? (current.buttonLabel ?? current.label) : placeholder;
 
   const openMenu = () => {
-    setActive(selected >= 0 ? selected : (options[0] ?? -1));
+    setActive(options.includes(selected) ? selected : (options[0] ?? -1));
     setPlace(null);
     setOpen(true);
     buttonRef.current?.focus();
@@ -94,7 +97,7 @@ export const Dropdown: React.FC<DropdownProps> = ({
   const choose = (index: number) => {
     const item = items[index];
     // Like a native select, confirming the current choice changes nothing.
-    if (isOption(item) && item.value !== value) onChoose(item.value);
+    if (isOption(item) && !item.disabled && item.value !== value) onChoose(item.value);
     closeMenu();
   };
 
@@ -259,11 +262,14 @@ export const Dropdown: React.FC<DropdownProps> = ({
                   id={`${id}-${i}`}
                   role="option"
                   aria-selected={i === selected}
-                  onMouseMove={() => setActive(i)}
-                  onClick={() => choose(i)}
-                  className={`flex cursor-pointer items-start gap-1.5 px-2 py-1 ${
-                    i === active ? 'bg-stone-800 text-stone-100' : ''
-                  } ${i === selected ? 'font-medium text-amber-200' : ''}`}
+                  aria-disabled={item.disabled || undefined}
+                  onMouseMove={item.disabled ? undefined : () => setActive(i)}
+                  onClick={item.disabled ? undefined : () => choose(i)}
+                  className={`flex items-start gap-1.5 px-2 py-1 ${
+                    item.disabled ? 'cursor-default text-stone-600' : 'cursor-pointer'
+                  } ${i === active ? 'bg-stone-800 text-stone-100' : ''} ${
+                    i === selected ? 'font-medium text-amber-200' : ''
+                  }`}
                 >
                   <Check
                     aria-hidden

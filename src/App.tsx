@@ -111,6 +111,11 @@ export default function App() {
     () => applyBuildSetup(playstyle, activeCharacter.buildSetup),
     [playstyle, activeCharacter.buildSetup]
   );
+  // The playstyle's weights after the ascendancy, before the build focus.
+  const preFocusWeights = useMemo(
+    () => resolveEffectiveWeights(profile, activeCharacter.ascendancy, ascendancyOverrides).weights,
+    [profile, activeCharacter.ascendancy, ascendancyOverrides]
+  );
   // The weights every evaluation scores with: the playstyle's, after the ascendancy and the build focus.
   const effectiveWeights = useMemo(
     () =>
@@ -967,6 +972,7 @@ export default function App() {
           activeCharacter={activeCharacter}
           profile={playstyle}
           playstyleWeights={effectiveWeights}
+          preFocusWeights={preFocusWeights}
           onUpdateBuildSetup={(buildSetup) => updateActiveCharacter((c) => ({ ...c, buildSetup }))}
           builtinProfiles={BUILTIN_PROFILES}
           customProfiles={customProfiles}
