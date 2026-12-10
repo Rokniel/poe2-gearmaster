@@ -1,6 +1,17 @@
 import { describe, expect, it } from 'vitest';
-import { loadPersistedState, STORAGE_KEYS } from '../src/lib/storage';
-import { DEFAULT_SETTINGS } from '../src/lib/bridge';
+import {
+  loadPersistedState,
+  PersistedState,
+  savePersistedState,
+  STORAGE_KEYS,
+} from '../src/lib/storage';
+import {
+  BACKUP_APP_NAME,
+  BACKUP_FORMAT_VERSION,
+  parseBackup,
+  serializeBackup,
+} from '../src/lib/backup';
+import { DEFAULT_HOTKEY_BINDINGS, DEFAULT_SETTINGS, hotkeyBindingsToMap } from '../src/lib/bridge';
 import { DEFAULT_PRIORITIES } from '../src/engine/profiles';
 import { SAMPLE_ITEMS } from './fixtures';
 
@@ -256,5 +267,117 @@ describe('Loading saved state', () => {
       );
       expect(ascendancyOverrides).toEqual({});
     });
+  });
+});
+
+describe('Backup export and import', () => {
+  /** `parsePoE2Item` mints a fresh `id` and `parsedAt` on each parse. */
+  const stripEphemeral = (state: PersistedState) => ({
+    ...state,
+    characters: state.characters.map((ch) => ({
+      ...ch,
+      equipped: Object.fromEntries(
+        Object.entries(ch.equipped).map(([k, item]) => [k, item ? { ...item, id: '', parsedAt: 0 } : item])
+      ),
+    })),
+  });
+
+  it('round-trips normalized state and hotkeys through pretty-printed JSON and storage', () => {
+    const initial = loadPersistedState(
+      storageWith({
+        [STORAGE_KEYS.settings]: { ...DEFAULT_SETTINGS, displayMode: 'companion', checkUpdatesOnStart: true },
+        [STORAGE_KEYS.characters]: [
+          {
+            id: 'char-1',
+            name: 'Witch',
+            poeClass: 'Witch',
+            ascendancy: 'Infernalist',
+            profileId: 'custom-1',
+            buildSetup: { weapons: ['Wands'], delivery: 'spell', damageType: 'chaos' },
+            priorities: { ...DEFAULT_PRIORITIES, characterLevel: 42, buildFocus: ['crit', 'spirit'] },
+            activeWeaponSet: 2,
+            equipped: { weapon1: { rawText: WAND_TEXT } },
+          },
+        ],
+        [STORAGE_KEYS.activeCharId]: 'char-1',
+        [STORAGE_KEYS.customProfiles]: [{ id: 'custom-1', name: 'Chaos Wand', weights: { life: 0.4 } }],
+        [STORAGE_KEYS.ascendancyOverrides]: {
+          Infernalist: { weightDeltas: [{ key: 'life', delta: 0.15 }], bodyEsAsLife: true },
+        },
+      })
+    );
+    const hotkeys = { ...hotkeyBindingsToMap(DEFAULT_HOTKEY_BINDINGS), inspectItem: 'Alt+Q' };
+    const json = serializeBackup(initial, hotkeys, new Date('2026-12-10T12:34:56.000Z'), '0.4.1');
+
+    expect(json).toContain('\n  "app": "PoE2 GearMaster"');
+    expect(JSON.parse(json)).toMatchObject({
+      app: BACKUP_APP_NAME,
+      formatVersion: BACKUP_FORMAT_VERSION,
+      appVersion: '0.4.1',
+      exportedAt: '2026-12-10T12:34:56.000Z',
+    });
+
+    const parsed = parseBackup(json);
+    expect(parsed.ok).toBe(true);
+    if (!parsed.ok) return;
+    expect(stripEphemeral(parsed.backup.state)).toEqual(stripEphemeral(initial));
+    expect(parsed.backup.hotkeys).toEqual(hotkeys);
+
+    const saved = new Map<string, string>();
+    savePersistedState({ setItem: (k, v) => saved.set(k, v) }, parsed.backup.state);
+    expect(stripEphemeral(loadPersistedState({ getItem: (k) => saved.get(k) ?? null }))).toEqual(
+      stripEphemeral(initial)
+    );
+  });
+
+  it.each([
+    ['not JSON', '{broken', 'This file is not valid JSON.'],
+    ['wrong app', JSON.stringify({ app: 'Other App', formatVersion: 1, data: {} }), 'This file is not a PoE2 GearMaster backup.'],
+    ['newer formatVersion', JSON.stringify({ app: BACKUP_APP_NAME, formatVersion: 2, data: {} }), 'This backup is from a newer version of GearMaster. Update first.'],
+    ['invalid formatVersion', JSON.stringify({ app: BACKUP_APP_NAME, formatVersion: 0, data: {} }), 'This backup file has an invalid format version.'],
+    ['missing data', JSON.stringify({ app: BACKUP_APP_NAME, formatVersion: 1, data: null }), 'This backup file is missing its data.'],
+  ])('rejects %s', (_label, input, error) => {
+    expect(parseBackup(input)).toEqual({ ok: false, error });
+  });
+
+  it('normalizes partially invalid backup data identically to loadPersistedState', () => {
+    const partial = {
+      settings: { displayMode: 'companion', autoWatchClipboard: 'yes', overlayOpacity: 99 },
+      characters: [
+        null,
+        {
+          id: 'char-a',
+          name: 123,
+          poeClass: 'Pirate',
+          priorities: { characterLevel: 'high', needFireRes: true },
+          equipped: { weapon1: { rawText: WAND_TEXT, name: 'stale' }, helmet: { rawText: 'bad' } },
+        },
+      ],
+      activeCharacterId: 'char-a',
+      customProfiles: [{ name: 'no id' }, { id: 'custom-1', name: 42, weights: { life: 0.2, mana: 'lots' } }],
+      ascendancyOverrides: { 'Witch Hunter': { weightDeltas: [{ key: 'life', delta: 0.2 }], bodyEsAsLife: true }, Titan: 'bad' },
+    };
+
+    const fromStorage = loadPersistedState(
+      storageWith({
+        [STORAGE_KEYS.settings]: partial.settings,
+        [STORAGE_KEYS.characters]: partial.characters,
+        [STORAGE_KEYS.activeCharId]: partial.activeCharacterId,
+        [STORAGE_KEYS.customProfiles]: partial.customProfiles,
+        [STORAGE_KEYS.ascendancyOverrides]: partial.ascendancyOverrides,
+      })
+    );
+    const fromBackup = parseBackup(
+      JSON.stringify({
+        app: BACKUP_APP_NAME,
+        formatVersion: BACKUP_FORMAT_VERSION,
+        data: { ...partial, hotkeys: { inspectItem: 'Alt+Q', pinEquipped: 123 } },
+      })
+    );
+
+    expect(fromBackup.ok).toBe(true);
+    if (!fromBackup.ok) return;
+    expect(stripEphemeral(fromBackup.backup.state)).toEqual(stripEphemeral(fromStorage));
+    expect(fromBackup.backup.hotkeys).toEqual({ inspectItem: 'Alt+Q' });
   });
 });

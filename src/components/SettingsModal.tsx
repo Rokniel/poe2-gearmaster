@@ -1,4 +1,4 @@
-import React, { Dispatch, SetStateAction, useCallback, useEffect, useState } from 'react';
+import React, { Dispatch, SetStateAction, useCallback, useEffect, useRef, useState } from 'react';
 import { Download, Layers, Monitor, RefreshCw, RotateCcw, X } from 'lucide-react';
 import {
   AppSettings,
@@ -8,16 +8,43 @@ import {
   UpdateState,
 } from '../types/settings';
 import {
+  getHotkeys,
+  hotkeyBindingsToMap,
   isTauriRuntime,
+  replaceHotkeys,
   resetHotkeys,
   resumeHotkeys,
+  revealBackupFile,
+  saveBackupFile,
   setClientLogPath,
   setHotkey,
   suspendHotkeys,
 } from '../lib/bridge';
+import {
+  BackupKind,
+  formatBackupCounts,
+  formatLocalDate,
+  parseBackup,
+  ParsedBackup,
+  serializeBackup,
+} from '../lib/backup';
 import { captureKeyEvent } from '../lib/hotkeyCapture';
+import { PersistedState, savePersistedState, STORAGE_KEYS } from '../lib/storage';
 import { useModalFocus } from '../lib/useModalFocus';
 import patchMeta from '../data/patchMeta.json';
+
+const MAX_BACKUP_FILE_BYTES = 10 * 1024 * 1024;
+const DATA_BTN_CLASS =
+  'rounded bg-stone-800 hover:bg-stone-700 disabled:opacity-40 border border-stone-700 px-2.5 py-1 text-xs font-medium text-stone-200 transition';
+
+type DataPanelState =
+  | { kind: 'idle' }
+  | { kind: 'busy' }
+  | { kind: 'confirm'; backup: ParsedBackup }
+  | { kind: 'done'; message: string; filePath: string | null }
+  | { kind: 'error'; message: string };
+
+const errorMessage = (err: unknown) => (err instanceof Error ? err.message : String(err));
 
 const HOTKEY_LABELS: Record<HotkeyActionId, string> = {
   inspectItem: 'Inspect item',
@@ -28,6 +55,7 @@ const HOTKEY_LABELS: Record<HotkeyActionId, string> = {
 
 interface SettingsModalProps {
   settings: AppSettings;
+  persistedState: PersistedState;
   hotkeyBindings: HotkeyBindingInfo[];
   gameContext: GameContext;
   updateState: UpdateState;
@@ -36,11 +64,13 @@ interface SettingsModalProps {
   onGameContextChange: (ctx: GameContext) => void;
   onCheckForUpdate: () => void;
   onInstallUpdate: () => void;
+  onRestoreData: (state: PersistedState, hotkeys: HotkeyBindingInfo[] | null) => void;
   onClose: () => void;
 }
 
 export const SettingsModal: React.FC<SettingsModalProps> = ({
   settings,
+  persistedState,
   hotkeyBindings,
   gameContext,
   updateState,
@@ -49,11 +79,15 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   onGameContextChange,
   onCheckForUpdate,
   onInstallUpdate,
+  onRestoreData,
   onClose,
 }) => {
   const [logPathDraft, setLogPathDraft] = useState(settings.clientLogPath || '');
   const [statusMsg, setStatusMsg] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+
+  const [dataPanel, setDataPanel] = useState<DataPanelState>({ kind: 'idle' });
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
 
   const [capturingAction, setCapturingAction] = useState<HotkeyActionId | null>(null);
   const [hotkeyBusy, setHotkeyBusy] = useState(false);
@@ -150,6 +184,86 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   };
 
   const hasCustomHotkeys = hotkeyBindings.some((b) => b.combo !== b.defaultCombo);
+
+  const dataBusy = dataPanel.kind === 'busy';
+
+  const writeCurrentBackup = async (kind: BackupKind) => {
+    const now = new Date();
+    const hotkeys = hotkeyBindingsToMap(inDesktop ? await getHotkeys() : hotkeyBindings);
+    return saveBackupFile(kind, formatLocalDate(now), serializeBackup(persistedState, hotkeys, now));
+  };
+
+  const handleExportData = async () => {
+    if (dataBusy) return;
+    setDataPanel({ kind: 'busy' });
+    try {
+      const savedPath = await writeCurrentBackup('backup');
+      setDataPanel({
+        kind: 'done',
+        message: savedPath ? `Saved to ${savedPath}` : 'Backup downloaded.',
+        filePath: savedPath,
+      });
+    } catch (err) {
+      setDataPanel({ kind: 'error', message: errorMessage(err) });
+    }
+  };
+
+  const handleFileSelected = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    if (file.size > MAX_BACKUP_FILE_BYTES) {
+      setDataPanel({ kind: 'error', message: 'This file is too large to be a GearMaster backup.' });
+      return;
+    }
+    try {
+      const result = parseBackup(await file.text());
+      setDataPanel(
+        result.ok
+          ? { kind: 'confirm', backup: result.backup }
+          : { kind: 'error', message: result.error }
+      );
+    } catch (err) {
+      setDataPanel({ kind: 'error', message: errorMessage(err) });
+    }
+  };
+
+  const handleConfirmImport = async () => {
+    if (dataPanel.kind !== 'confirm') return;
+    const { backup } = dataPanel;
+    setDataPanel({ kind: 'busy' });
+    try {
+      const backupPath = await writeCurrentBackup('before-import').catch((err) => {
+        throw new Error(
+          `Could not save automatic backup before import: ${errorMessage(err)}. Nothing was changed.`
+        );
+      });
+      // Write the data, then the hotkeys; if either fails, put the stored data back as it was.
+      const snapshot = Object.values(STORAGE_KEYS).map((key) => [key, localStorage.getItem(key)] as const);
+      let appliedBindings = null;
+      try {
+        savePersistedState(localStorage, backup.state);
+        if (inDesktop) appliedBindings = await replaceHotkeys(backup.hotkeys);
+      } catch (err) {
+        // Remove the imported values first so the old ones fit back in.
+        for (const [key] of snapshot) localStorage.removeItem(key);
+        for (const [key, value] of snapshot) if (value !== null) localStorage.setItem(key, value);
+        throw new Error(`Could not restore the backup: ${errorMessage(err)}. Nothing was changed.`);
+      }
+      onRestoreData(backup.state, appliedBindings);
+      setLogPathDraft(backup.state.settings.clientLogPath || '');
+      const backupNote = backupPath
+        ? `Previous data backed up to ${backupPath}.`
+        : 'Previous data backup downloaded.';
+      setDataPanel({
+        kind: 'done',
+        message: `Restored ${formatBackupCounts(backup.state)}. ${backupNote}`,
+        filePath: backupPath,
+      });
+    } catch (err) {
+      setDataPanel({ kind: 'error', message: errorMessage(err) });
+    }
+  };
 
   return (
     <div
@@ -503,6 +617,89 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
             {updateState.error && (
               <div className="rounded border border-rose-500/40 bg-rose-950/40 px-2.5 py-1.5 text-[11px] text-rose-200 leading-snug">
                 {updateState.error}
+              </div>
+            )}
+          </section>
+
+          {/* Backup & Restore */}
+          <section className="rounded-lg border border-stone-800 bg-stone-900/50 p-3 space-y-2 text-xs">
+            <span className="text-[11px] font-semibold uppercase tracking-wider text-stone-400">
+              Your data
+            </span>
+            <p className="text-[11px] text-stone-400 leading-snug">
+              Back up your characters, gear, profiles and settings, or restore them from a backup.
+            </p>
+            <div className="flex items-center gap-2">
+              <button type="button" disabled={dataBusy} onClick={handleExportData} className={DATA_BTN_CLASS}>
+                Export
+              </button>
+              <button
+                type="button"
+                disabled={dataBusy}
+                onClick={() => fileInputRef.current?.click()}
+                className={DATA_BTN_CLASS}
+              >
+                Import
+              </button>
+              <input
+                ref={fileInputRef}
+                type="file"
+                accept=".json,application/json"
+                onChange={handleFileSelected}
+                className="hidden"
+              />
+            </div>
+
+            {dataPanel.kind === 'confirm' && (
+              <div className="rounded-lg border border-amber-500/40 bg-amber-500/10 p-2.5 space-y-2">
+                <p className="text-[11px] text-stone-200 leading-snug">
+                  Replace your current data with this backup? It has{' '}
+                  {formatBackupCounts(dataPanel.backup.state)}. Your current data will be backed up
+                  first.
+                </p>
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    disabled={dataBusy}
+                    onClick={handleConfirmImport}
+                    className="rounded bg-amber-500/25 hover:bg-amber-500/35 disabled:opacity-40 border border-amber-400/50 px-2.5 py-1 text-xs font-medium text-amber-100 transition"
+                  >
+                    Replace
+                  </button>
+                  <button
+                    type="button"
+                    disabled={dataBusy}
+                    onClick={() => setDataPanel({ kind: 'idle' })}
+                    className={DATA_BTN_CLASS}
+                  >
+                    Cancel
+                  </button>
+                </div>
+              </div>
+            )}
+
+            {dataPanel.kind === 'done' && (
+              <div className="rounded border border-stone-700 bg-stone-900 px-2.5 py-1.5 text-[11px] text-stone-200 space-y-1.5 leading-snug">
+                <div className="break-all">{dataPanel.message}</div>
+                {dataPanel.filePath && inDesktop && (
+                  <button
+                    type="button"
+                    onClick={() =>
+                      revealBackupFile(dataPanel.filePath!).catch((err) =>
+                        setDataPanel({ kind: 'error', message: errorMessage(err) })
+                      )
+                    }
+                    className="rounded bg-stone-800 hover:bg-stone-700 border border-stone-700 px-2 py-0.5 text-[11px] font-medium text-stone-200 transition"
+                  >
+                    Show in folder
+                  </button>
+                )}
+              </div>
+            )}
+
+            {dataPanel.kind === 'error' && (
+              <div className="rounded border border-rose-500/40 bg-rose-950/40 px-2.5 py-1.5 text-[11px] text-rose-200 leading-snug">
+                {dataPanel.message}
               </div>
             )}
           </section>

@@ -33,7 +33,6 @@ import {
 import {
   checkForUpdate,
   DEFAULT_HOTKEY_BINDINGS,
-  getGameContext,
   getHotkeyFailures,
   getHotkeys,
   hideNativeWindow,
@@ -49,7 +48,7 @@ import {
   setNativeDisplayMode,
 } from './lib/bridge';
 import { resolveManualPinSlot } from './lib/pinSlot';
-import { loadPersistedState, STORAGE_KEYS } from './lib/storage';
+import { loadPersistedState, PersistedState, STORAGE_KEYS } from './lib/storage';
 import { OverlayView } from './components/OverlayView';
 import { CompanionView } from './components/CompanionView';
 import { SettingsModal } from './components/SettingsModal';
@@ -641,6 +640,23 @@ export default function App() {
     setCraftItems([]);
   }, []);
 
+  const handleRestoreData = useCallback(
+    (next: PersistedState, nextHotkeys: HotkeyBindingInfo[] | null) => {
+      setSettings(next.settings);
+      setCustomProfiles(next.customProfiles);
+      setAscendancyOverrides(next.ascendancyOverrides);
+      setCharacters(next.characters);
+      setActiveCharacterId(next.activeCharacterId);
+      if (nextHotkeys?.length) setHotkeyBindings(nextHotkeys);
+      setCurrentItem(null);
+      setCompareSlotOverride(null);
+      setHistory([]);
+      handleStopScan();
+      handleStopCraft();
+    },
+    [handleStopScan, handleStopCraft]
+  );
+
   /** Each character keeps its own gear, so a scan session never carries over to another one. */
   const selectCharacter = useCallback(
     (id: string) => {
@@ -752,12 +768,9 @@ export default function App() {
     setGameContext(ctx);
   }, []);
 
+  // An empty path means auto-detect; setting it also drops a custom path chosen earlier.
   useEffect(() => {
-    if (settings.clientLogPath) {
-      setClientLogPath(settings.clientLogPath).then(applyGameContext).catch(() => {});
-    } else {
-      getGameContext().then(applyGameContext).catch(() => {});
-    }
+    setClientLogPath(settings.clientLogPath).then(applyGameContext).catch(() => {});
   }, [settings.clientLogPath, applyGameContext]);
 
   useEffect(() => {
@@ -1019,6 +1032,13 @@ export default function App() {
       {showSettings && (
         <SettingsModal
           settings={settings}
+          persistedState={{
+            settings,
+            customProfiles,
+            ascendancyOverrides,
+            characters,
+            activeCharacterId: activeCharacter.id,
+          }}
           hotkeyBindings={hotkeyBindings}
           gameContext={gameContext}
           updateState={updateState}
@@ -1027,6 +1047,7 @@ export default function App() {
           onGameContextChange={applyGameContext}
           onCheckForUpdate={handleCheckForUpdate}
           onInstallUpdate={handleInstallUpdate}
+          onRestoreData={handleRestoreData}
           onClose={() => setShowSettings(false)}
         />
       )}

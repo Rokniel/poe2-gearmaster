@@ -1,3 +1,4 @@
+mod backup;
 mod client_log;
 mod hotkeys;
 mod updater;
@@ -6,7 +7,8 @@ use client_log::{detect_poe2_client_log, poll_log_updates, read_initial_context,
 use hotkeys::{
     HotkeyAction, HotkeyEntry, HotkeyFailures, HotkeyManager, ResetHotkeysResult, SetHotkeyResult,
 };
-use std::path::PathBuf;
+use std::collections::HashMap;
+use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use tauri::{
@@ -207,15 +209,6 @@ fn set_auto_watch_clipboard(enabled: bool, state: State<AppRuntimeState>) {
 }
 
 #[tauri::command]
-fn get_game_context(state: State<AppRuntimeState>) -> GameContext {
-    state
-        .game_context
-        .lock()
-        .map(|g| g.clone())
-        .unwrap_or_default()
-}
-
-#[tauri::command]
 fn set_client_log_path(
     app: AppHandle,
     path: String,
@@ -232,8 +225,13 @@ fn set_client_log_path(
         Some(pb)
     };
 
+    // An empty path keeps auto-detection on, so the watcher can follow another installation later.
     if let Ok(mut guard) = state.custom_log_path.lock() {
-        *guard = target.clone();
+        *guard = if trimmed.is_empty() {
+            None
+        } else {
+            target.clone()
+        };
     }
 
     let fresh = match target {
@@ -311,6 +309,43 @@ fn reset_hotkeys(
     manager: State<HotkeyManager>,
 ) -> Result<ResetHotkeysResult, String> {
     manager.reset_hotkeys_on_main_thread(&app)
+}
+
+#[tauri::command]
+fn replace_hotkeys(
+    app: AppHandle,
+    manager: State<HotkeyManager>,
+    hotkeys: HashMap<String, String>,
+) -> Result<Vec<HotkeyEntry>, String> {
+    manager.replace_hotkeys_on_main_thread(&app, &hotkeys)
+}
+
+#[tauri::command]
+fn save_backup_file(
+    app: AppHandle,
+    kind: String,
+    date: String,
+    contents: String,
+) -> Result<String, String> {
+    let stem = backup::backup_stem(&kind, &date)?;
+    let downloads = app
+        .path()
+        .download_dir()
+        .map_err(|e| format!("Could not locate Downloads folder: {e}"))?;
+    let path = backup::write_unique_backup(&downloads, &stem, &contents)?;
+    Ok(path.to_string_lossy().into_owned())
+}
+
+#[tauri::command]
+fn reveal_backup_file(app: AppHandle, path: String) -> Result<(), String> {
+    let downloads = app
+        .path()
+        .download_dir()
+        .map_err(|e| format!("Could not locate Downloads folder: {e}"))?;
+    let target = backup::validate_reveal_path(&downloads, Path::new(path.trim()))?;
+    app.opener()
+        .reveal_item_in_dir(target)
+        .map_err(|e| format!("Failed to open folder: {e}"))
 }
 
 #[tauri::command]
@@ -548,7 +583,6 @@ pub fn run() {
             read_clipboard_item,
             read_clipboard_profile_code,
             set_auto_watch_clipboard,
-            get_game_context,
             set_client_log_path,
             set_display_mode,
             hide_window,
@@ -556,6 +590,9 @@ pub fn run() {
             get_hotkeys,
             set_hotkey,
             reset_hotkeys,
+            replace_hotkeys,
+            save_backup_file,
+            reveal_backup_file,
             suspend_hotkeys,
             resume_hotkeys,
             open_reference_url,

@@ -36,6 +36,14 @@ export interface PersistedState {
   activeCharacterId: string;
 }
 
+export interface RawPersistedState {
+  settings?: unknown;
+  customProfiles?: unknown;
+  ascendancyOverrides?: unknown;
+  characters?: unknown;
+  activeCharacterId?: unknown;
+}
+
 const DEFAULT_PROFILE_ID = 'playstyle_general';
 const DISPLAY_MODES: DisplayMode[] = ['overlay', 'companion'];
 const CLASS_IDS: PoE2Class[] = POE2_CLASSES.map((c) => c.id);
@@ -241,23 +249,45 @@ function normalizeOverrideMap(value: unknown): AscendancyOverrideMap {
 }
 
 /**
- * Everything the app saved locally, checked field by field: a missing or wrongly typed field
- * falls back to its default, and a record that cannot be used is dropped.
+ * Checks persisted app data field by field: a missing or wrongly typed field falls back
+ * to its default, and a record that cannot be used is dropped. Shared by localStorage load
+ * and backup import so both apply identical rules.
  */
-export function loadPersistedState(storage: Pick<Storage, 'getItem'>): PersistedState {
-  const settings = normalizeSettings(readJson(storage, STORAGE_KEYS.settings));
+export function normalizePersistedState(raw: RawPersistedState): PersistedState {
+  const settings = normalizeSettings(raw.settings);
   const loadedAt = Date.now();
-  const characters = asArray(readJson(storage, STORAGE_KEYS.characters))
+  const characters = asArray(raw.characters)
     .filter(isRecord)
-    .map((raw, i) => normalizeCharacter(raw, settings.activeProfileId, `char-${loadedAt}-${i}`));
+    .map((entry, i) => normalizeCharacter(entry, settings.activeProfileId, `char-${loadedAt}-${i}`));
 
   return {
     settings,
-    customProfiles: asArray(readJson(storage, STORAGE_KEYS.customProfiles)).flatMap(
-      (raw) => normalizeCustomProfile(raw) ?? []
+    customProfiles: asArray(raw.customProfiles).flatMap(
+      (entry) => normalizeCustomProfile(entry) ?? []
     ),
-    ascendancyOverrides: normalizeOverrideMap(readJson(storage, STORAGE_KEYS.ascendancyOverrides)),
+    ascendancyOverrides: normalizeOverrideMap(raw.ascendancyOverrides),
     characters: characters.length > 0 ? characters : [createDefaultCharacter(settings)],
-    activeCharacterId: storage.getItem(STORAGE_KEYS.activeCharId) || 'char-main',
+    activeCharacterId: stringOr(raw.activeCharacterId, '') || 'char-main',
   };
+}
+
+export function loadPersistedState(storage: Pick<Storage, 'getItem'>): PersistedState {
+  return normalizePersistedState({
+    settings: readJson(storage, STORAGE_KEYS.settings),
+    characters: readJson(storage, STORAGE_KEYS.characters),
+    activeCharacterId: storage.getItem(STORAGE_KEYS.activeCharId),
+    customProfiles: readJson(storage, STORAGE_KEYS.customProfiles),
+    ascendancyOverrides: readJson(storage, STORAGE_KEYS.ascendancyOverrides),
+  });
+}
+
+export function savePersistedState(
+  storage: Pick<Storage, 'setItem'>,
+  state: PersistedState
+): void {
+  storage.setItem(STORAGE_KEYS.settings, JSON.stringify(state.settings));
+  storage.setItem(STORAGE_KEYS.customProfiles, JSON.stringify(state.customProfiles));
+  storage.setItem(STORAGE_KEYS.ascendancyOverrides, JSON.stringify(state.ascendancyOverrides));
+  storage.setItem(STORAGE_KEYS.characters, JSON.stringify(state.characters));
+  storage.setItem(STORAGE_KEYS.activeCharId, state.activeCharacterId);
 }
