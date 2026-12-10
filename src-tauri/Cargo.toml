@@ -1,6 +1,6 @@
 [package]
 name = "poe2-gearmaster"
-version = "0.4.1"
+version = "0.5.0"
 description = "Lightweight, offline-first Path of Exile 2 leveling & gear evaluator with transparent overlay and dual-monitor companion mode"
 authors = ["PoE2 GearMaster Contributors"]
 license = "MIT"
