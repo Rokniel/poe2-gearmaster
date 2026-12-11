@@ -1,6 +1,9 @@
 import { BuildProfile, LevelingPriorities, StatWeights } from '../types/profile';
-import { damageTypeOf, deliveryOf, scalesAttacks, scalesSpells } from './buildSetup';
+import { damageTypeOf, scalesAttacks, scalesSpells } from './buildSetup';
 import { statLabel } from './ascendancies';
+import { resolveSkillLevels } from './calculator';
+import { getSkillFocus } from './evaluator';
+import { SkillLevelScope } from '../types/item';
 
 /**
  * A search string for the game's vendor and stash search box that highlights items with the
@@ -54,30 +57,34 @@ function fragmentFor(stat: Stat, profile: BuildProfile): string | null {
       return attacks ? 'adds.* (fire|cold|lightning) da|(increased|as extra) (fire|cold|lightning|elemental) da' : null;
     case 'cDps':
       return attacks ? 'adds.* chaos da|(increased|as extra) chaos da' : null;
-    // 1.0 turned the caster typed "increased" prefixes into "more" damage.
-    case 'spellDamage':
-      return spells ? `spell da|(increased|more|as extra) ${SPELL_TYPES[damageTypeOf(profile)]} da` : null;
+    // 1.0 turned the caster typed "increased" prefixes into "more" damage. The line must end there,
+    // so "increased Elemental Damage with Attacks" stays out; " (" allows a "(rune)" note.
+    case 'spellDamage': {
+      const type = damageTypeOf(profile);
+      const physical = type === 'physical' || type === 'physical_elemental' ? '|spell phys' : '';
+      return spells ? `spell da${physical}|(increased|more|as extra) ${SPELL_TYPES[type]} damage($| \\()` : null;
+    }
     case 'castSpeed':
       return spells ? 'cast sp|skill sp' : null;
     case 'attackSpeed':
       return attacks ? 'attack sp|skill sp' : null;
-    // "+1.5% to Critical Hit Chance", "30% increased Critical Damage Bonus"; every weapon also lists its base crit chance.
+    // "+1.5% to Critical Hit Chance", "30% increased Critical Damage Bonus"; every weapon also lists its
+    // base crit chance. Attack builds leave out "Critical Spell Damage Bonus".
     case 'crit':
-      return '(to|increased) (spell )?crit';
-    case 'plusSkillLevels': {
-      const tags = skillLevelTags(profile);
-      return tags.length > 0 ? `level of all.*(${tags.join('|')})` : 'level of all';
-    }
+      return spells ? '(to|increased) (spell )?crit' : '(to|increased) critical (hit|damage)';
+    case 'plusSkillLevels':
+      return skillLevelPattern(profile);
     // Not bare "minion": every minion mod's advanced header carries that tag.
     case 'minionDamage':
       return 'minions deal|minion da|presence deal';
     case 'spirit':
       return '(to|increased) spirit';
-    // Regeneration, on-kill and on-hit gains, leech and "Recouped as Life"; not a flask's "Recovers 70 Life".
+    // Regeneration and on-kill gains; leech and on-hit gains only for attacks, as the scoring counts
+    // them. Not a flask's "Recovers 70 Life".
     case 'lifeRecovery':
-      return 'life per|life regen|as life';
+      return attacks ? 'life per|life regen|as life' : 'life per (s|enemy k)|life regen';
     case 'manaRecovery':
-      return 'mana per|mana regen|as mana|mana gained';
+      return attacks ? 'mana per|mana regen|as mana' : 'mana per enemy k|mana regen';
     // Attributes and resistances are joined into one pattern each below.
     case 'strength':
     case 'dexterity':
@@ -94,29 +101,27 @@ const SPELL_TYPES = {
   physical_elemental: '(phys|fire|cold|lightning|elemental)',
 } as const;
 
-/** Which "+# to Level of all ... Skills" lines count: the playstyle's skill tags, or its delivery's. */
-function skillLevelTags(profile: BuildProfile): string[] {
-  const tags = new Set<string>(profile.skillTags.length > 0 ? profile.skillTags : deliveryTags(profile));
-  if (tags.has('melee') || tags.has('projectile')) tags.add('attack');
-  // "+# to Level of all Fire Skills" and "... Lightning Spell Skills".
-  if (tags.has('spell')) {
-    const type = damageTypeOf(profile);
-    if (type === 'elemental' || type === 'physical_elemental') ['fire', 'cold', 'lightning'].forEach((t) => tags.add(t));
-    if (type === 'chaos') tags.add('chaos');
-  }
-  return [...tags];
-}
+const SKILL_SCOPES: Exclude<SkillLevelScope, 'all' | 'other'>[] = ['spell', 'attack', 'melee', 'projectile', 'minion', 'trap'];
 
-function deliveryTags(profile: BuildProfile): string[] {
-  const d = deliveryOf(profile);
-  return d === 'spell' ? ['spell'] : d === 'minion' ? ['minion'] : [];
+/**
+ * "+# to Level of all [Element] [Kind] Skills" lines the scoring counts for this build: the kinds of
+ * skill it uses, its elements, and unrestricted levels ("all Skills", "all Elemental Skills").
+ */
+function skillLevelPattern(profile: BuildProfile): string {
+  const { capabilities, elements } = getSkillFocus(profile);
+  const kinds = SKILL_SCOPES.filter((scope) => resolveSkillLevels([{ levels: 1, scope }], capabilities, []) > 0);
+  const kindPart = kinds.length > 0 ? `((${kinds.join('|')}) )?` : '';
+  return `level of all ((${[...elements, 'elemental'].join('|')}) )?${kindPart}sk`;
 }
 
 /** The build's most important stats as one vendor search, within the search box's limit. */
 export function buildVendorSearch(
   profile: BuildProfile,
   weights: StatWeights,
-  priorities: Pick<LevelingPriorities, 'needFireRes' | 'needColdRes' | 'needLightningRes' | 'needChaosRes' | 'prioritizeMovementSpeed'>
+  priorities: Pick<
+    LevelingPriorities,
+    'needFireRes' | 'needColdRes' | 'needLightningRes' | 'needChaosRes' | 'prioritizeMovementSpeed' | 'prioritizeSurvivability'
+  >
 ): VendorSearch {
   // A "Need right now" toggle puts its stat first, whatever the playstyle weighs it.
   const need = (on: boolean, w: number) => (on ? 10 : w);
@@ -128,7 +133,13 @@ export function buildVendorSearch(
     const pattern = fragmentFor(stat, profile);
     if (pattern) {
       const weight =
-        stat === 'chaosRes' ? need(priorities.needChaosRes, w) : stat === 'movementSpeed' ? need(priorities.prioritizeMovementSpeed, w) : w;
+        stat === 'chaosRes'
+          ? need(priorities.needChaosRes, w)
+          : stat === 'movementSpeed'
+            ? need(priorities.prioritizeMovementSpeed, w)
+            : stat === 'life'
+              ? need(priorities.prioritizeSurvivability, w)
+              : w;
       candidates.push({ label: statLabel(stat), pattern, weight });
     }
   }
