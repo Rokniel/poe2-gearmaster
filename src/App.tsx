@@ -15,6 +15,7 @@ import { comparisonLevel, evaluateItem } from './engine/evaluator';
 import { compareEvaluations } from './engine/comparator';
 import { resolveEffectiveWeights } from './engine/ascendancies';
 import { applyBuildSetup, withPlaystyle } from './engine/buildSetup';
+import { buildVendorSearch } from './engine/vendorSearch';
 import { attachKeepForOthers } from './engine/crossBuild';
 import {
   buildCraftPlan,
@@ -124,6 +125,10 @@ export default function App() {
     [profile, activeCharacter.ascendancy, ascendancyOverrides, activeCharacter.priorities.buildFocus]
   );
   const priorities = activeCharacter.priorities;
+  const vendorSearch = useMemo(
+    () => buildVendorSearch(profile, effectiveWeights, priorities),
+    [profile, effectiveWeights, priorities]
+  );
   const equippedBySlot = activeCharacter.equipped;
   const activeWeaponSet = activeCharacter.activeWeaponSet;
 
@@ -935,6 +940,7 @@ export default function App() {
           builtinProfiles={BUILTIN_PROFILES}
           customProfiles={customProfiles}
           priorities={priorities}
+          vendorSearch={vendorSearch}
           gameContext={gameContext}
           evaluation={evaluation}
           comparison={comparison}
@@ -991,6 +997,7 @@ export default function App() {
           profile={playstyle}
           playstyleWeights={effectiveWeights}
           preFocusWeights={preFocusWeights}
+          vendorSearch={vendorSearch}
           onUpdateBuildSetup={(buildSetup) => updateActiveCharacter((c) => ({ ...c, buildSetup }))}
           builtinProfiles={BUILTIN_PROFILES}
           customProfiles={customProfiles}
