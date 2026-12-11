@@ -325,6 +325,21 @@ describe('Ordinary gear scoring coverage', () => {
       expect(ev.scoreParts?.utility).toBeGreaterThan(0);
       expect(ev.modContributions.every((m) => /regeneration/i.test(m.reason))).toBe(true);
     }],
+    ['in Act 1, before any resistance penalty, regeneration is worth a small resistance roll and Life tips it; from Act 2 resistance counts in full', () => {
+      const gloves = (mods: string[]) =>
+        parsePoE2Item(['Item Class: Gloves', 'Rarity: Magic', 'Stocky Mitts', '--------', 'Armour: 12', '--------', 'Requires: Level 4', '--------', 'Item Level: 6', '--------', ...mods].join('\n'))!;
+      const fire = gloves(['+8% to Fire Resistance']);
+      const regen = gloves(['Regenerate 1.5 Life per second']);
+      const at = (level: number, extra: Partial<typeof prio> = {}) => (item: ReturnType<typeof gloves>) =>
+        evaluateItem(item, melee, { ...prio, characterLevel: level, ...extra }).score;
+      expect(at(5)(regen)).toBeGreaterThanOrEqual(at(5)(fire));
+      expect(at(5)(gloves(['Regenerate 1.5 Life per second', '+5 to maximum Life']))).toBeGreaterThan(at(5)(fire) * 1.5);
+      // "Need right now" fire resistance counts in full at any level.
+      expect(at(5, { needFireRes: true })(fire)).toBeGreaterThan(at(5)(regen));
+      // The same regeneration is worth far less to a level-40 character with a larger Life pool.
+      expect(at(40)(regen)).toBeLessThan(at(5)(regen) / 2);
+      expect(at(20)(fire)).toBeGreaterThan(at(20)(regen));
+    }],
     ['increased Critical Damage Bonus variants score crit and describe as crit', () => {
       expect(evalMod('Wands', 'Attuned Wand', ['30% increased Critical Spell Damage Bonus'], eleCaster).scoreParts?.crit).toBeGreaterThan(0);
       const gloves = evalMod('Gloves', 'Riveted Mitts', ['25% increased Critical Damage Bonus for Attack Damage'], melee);
