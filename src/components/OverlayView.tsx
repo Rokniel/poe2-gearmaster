@@ -26,6 +26,8 @@ import { CraftingPanel } from './CraftingPanel';
 import { BuildSetupControls, isBuildSetupChanged } from './BuildSetupControls';
 import { Dropdown, DropdownItem } from './Dropdown';
 import { useDismiss } from '../lib/useDismiss';
+import { VendorSearch } from '../engine/vendorSearch';
+import { VendorSearchButton } from './VendorSearchButton';
 
 interface OverlayViewProps {
   settings: AppSettings;
@@ -37,6 +39,8 @@ interface OverlayViewProps {
   builtinProfiles: BuildProfile[];
   customProfiles: BuildProfile[];
   priorities: LevelingPriorities;
+  /** A vendor search for the build's main stats. */
+  vendorSearch: VendorSearch;
   gameContext: GameContext;
   evaluation: ItemEvaluation | null;
   comparison: ComparisonResult | null;
@@ -82,6 +86,7 @@ export const OverlayView: React.FC<OverlayViewProps> = ({
   builtinProfiles,
   customProfiles,
   priorities,
+  vendorSearch,
   gameContext,
   evaluation,
   comparison,
@@ -267,6 +272,7 @@ export const OverlayView: React.FC<OverlayViewProps> = ({
           >
             <Download className="w-3 h-3" />
           </button>
+          <VendorSearchButton search={vendorSearch} compact />
           {/* Build setup lives behind this button: it is set once, not while looting */}
           <div ref={buildRef} className="shrink-0">
             <button

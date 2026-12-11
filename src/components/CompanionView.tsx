@@ -39,6 +39,8 @@ import { GearScanBanner } from './GearScanBanner';
 import { CraftingPanel } from './CraftingPanel';
 import { BuildSetupControls } from './BuildSetupControls';
 import { Dropdown, DropdownItem, DropdownOption } from './Dropdown';
+import { VendorSearch } from '../engine/vendorSearch';
+import { VendorSearchButton } from './VendorSearchButton';
 
 const CLASS_ITEMS = POE2_CLASSES.map((c) => ({ value: c.id, label: c.label }));
 
@@ -52,6 +54,8 @@ interface CompanionViewProps {
   playstyleWeights: StatWeights;
   /** The playstyle's weights before the build focus, to tell which picks would change nothing. */
   preFocusWeights: StatWeights;
+  /** A vendor search for the build's main stats. */
+  vendorSearch: VendorSearch;
   builtinProfiles: BuildProfile[];
   customProfiles: BuildProfile[];
   priorities: LevelingPriorities;
@@ -109,6 +113,7 @@ export const CompanionView: React.FC<CompanionViewProps> = ({
   profile,
   playstyleWeights,
   preFocusWeights,
+  vendorSearch,
   builtinProfiles,
   customProfiles,
   priorities,
@@ -545,6 +550,7 @@ export const CompanionView: React.FC<CompanionViewProps> = ({
                 <Download className="w-3.5 h-3.5" />
                 <span className="hidden xl:inline">Import</span>
               </button>
+              <VendorSearchButton search={vendorSearch} />
             </div>
 
             <BuildSetupControls
