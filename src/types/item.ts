@@ -205,6 +205,8 @@ export interface DerivedStats {
   dexterity: number;
   intelligence: number;
   lifeRegen: number;
+  /** "Regenerate #% of maximum Life per second". */
+  lifeRegenPct: number;
   lifeOnKill: number;
   manaOnKill: number;
   lifeOnHit: number;

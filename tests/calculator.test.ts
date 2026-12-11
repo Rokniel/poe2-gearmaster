@@ -225,7 +225,7 @@ Item Level: 40
     ['20% increased Damage while Leeching', { lifeLeechPct: 0, manaLeechPct: 0 }],
     ['Regenerate 8.4 Life per second', { lifeRegen: 8.4 }],
     ['6.5 Life Regeneration per second', { lifeRegen: 6.5 }],
-    ['Regenerate 0.4% of maximum Life per second', { lifeRegen: 6 }],
+    ['Regenerate 0.4% of maximum Life per second', { lifeRegen: 0, lifeRegenPct: 0.4 }],
     ['10% increased Life Regeneration rate', { lifeRegen: 0 }],
     ['+24% to Critical Damage Bonus', { critBonusPct: 24, spellCritBonusPct: 0, attackCritBonusPct: 0 }],
     ['50% increased Critical Damage Bonus', { critBonusPct: 50, spellCritBonusPct: 0, attackCritBonusPct: 0 }],

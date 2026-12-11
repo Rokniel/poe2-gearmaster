@@ -176,6 +176,28 @@ const LIFE_BUDGET: ReadonlyArray<readonly [number, number]> = [
 const SINGLE_RES_BUDGET: ReadonlyArray<readonly [number, number]> = [
   [1, 8], [10, 10], [25, 18], [40, 23], [55, 28], [70, 33], [80, 38],
 ];
+/**
+ * How much elemental resistance counts while levelling. In 1.0 each finished act lowers it by 10%
+ * (to -60% in endgame). Act 1 (to about level 16) has no penalty yet, so Life and recovery keep a
+ * character alive more often; from early Act 2 resistances count in full.
+ */
+const RES_IMPORTANCE: ReadonlyArray<readonly [number, number]> = [
+  [1, 0.4], [16, 0.7], [20, 1],
+];
+/**
+ * A typical character's Life at each level (28 + 12 a level, plus Strength and gear), to judge
+ * regeneration against: 1.5 Life a second is a lot at level 5 and little at level 70.
+ */
+const EXPECTED_LIFE_POOL: ReadonlyArray<readonly [number, number]> = [
+  [1, 50], [10, 190], [25, 420], [40, 700], [55, 950], [70, 1250], [80, 1500],
+];
+/**
+ * Regeneration counts double in Act 1, easing to normal by early Act 2: with few other defences,
+ * healing through every hit keeps a new character alive more than anything else on the item.
+ */
+const EARLY_REGEN_BOOST: ReadonlyArray<readonly [number, number]> = [
+  [1, 2], [16, 1.4], [20, 1],
+];
 const QUIVER_FLAT: ReadonlyArray<readonly [number, number]> = [
   [10, 6], [25, 9], [40, 12], [55, 16], [70, 20],
 ];
@@ -585,9 +607,11 @@ function scoreDefensive(
   const effectiveLife =
     stats.totalLife + (ascMod?.bodyEsAsLife && item.slot === 'body' ? item.properties.energyShield : 0);
 
-  const fireW = (priorities.needFireRes ? 1.65 : 1.0) * (ascMod?.fireResMultiplier ?? 1.0);
-  const coldW = priorities.needColdRes ? 1.65 : 1.0;
-  const lightW = priorities.needLightningRes ? 1.65 : 1.0;
+  // A "Need right now" resistance counts in full at any level.
+  const resNow = interpolate(level, RES_IMPORTANCE);
+  const fireW = (priorities.needFireRes ? 1.65 : resNow) * (ascMod?.fireResMultiplier ?? 1.0);
+  const coldW = priorities.needColdRes ? 1.65 : resNow;
+  const lightW = priorities.needLightningRes ? 1.65 : resNow;
   const chaosW = (priorities.needChaosRes ? 1.8 : ascMod?.highlightChaosRes ? 1.5 : 0.8) * w.chaosRes;
   const weightedRes =
     stats.fireRes * fireW + stats.coldRes * coldW + stats.lightningRes * lightW + stats.chaosRes * chaosW;
@@ -784,9 +808,12 @@ function scoreDefensive(
   // Attack-only leech and on-hit recovery do not score for spell/minion builds.
   const attackLifeSustain = !isCasterProfile ? stats.lifeLeechPct * 1.5 + stats.lifeOnHit * 0.8 : 0;
   const attackManaSustain = !isCasterProfile ? stats.manaLeechPct * 1.0 + stats.manaOnHit * 0.6 : 0;
+  // Regeneration as a share of a typical Life pool at this level: 1% of it a second scores 5.25.
+  const regenPctOfLife = (stats.lifeRegen / interpolate(level, EXPECTED_LIFE_POOL)) * 100 + stats.lifeRegenPct;
+  const regenPts = regenPctOfLife * 5.25 * interpolate(level, EARLY_REGEN_BOOST);
   const sustainScore = Math.min(
     8,
-    (stats.lifeRegen * 0.35 + stats.lifeOnKill * 0.25 + attackLifeSustain) * w.lifeRecovery +
+    (regenPts + stats.lifeOnKill * 0.25 + attackLifeSustain) * w.lifeRecovery +
       (stats.manaRegenPct * 0.12 + stats.manaOnKill * 0.2 + attackManaSustain) * w.manaRecovery
   );
 

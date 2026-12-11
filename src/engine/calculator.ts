@@ -151,6 +151,7 @@ export function calculateDerivedStats(item: ParsedItem): DerivedStats {
   let dexterity = 0;
   let intelligence = 0;
   let lifeRegen = 0;
+  let lifeRegenPct = 0;
   let lifeOnKill = 0;
   let manaOnKill = 0;
   let lifeOnHit = 0;
@@ -334,8 +335,7 @@ export function calculateDerivedStats(item: ParsedItem): DerivedStats {
 
     // Utility & Sustain
     if ((m = t.match(/Regenerate\s+(\d+(?:\.\d+)?)%\s+of\s+maximum\s+Life\s+per\s+second/i))) {
-      // 1% max Life/s ≈ 15 flat Life/s at a typical ~1500 mid-game Life pool.
-      lifeRegen += Number(m[1]) * 15;
+      lifeRegenPct += Number(m[1]);
     } else if ((m = t.match(/Regenerate\s+(\d+(?:\.\d+)?)\s+Life\s+per\s+second/i))) {
       lifeRegen += Number(m[1]);
     } else if ((m = t.match(/(?:^|\s)\+?(\d+(?:\.\d+)?)\s+Life\s+Regeneration\s+per\s+second/i))) {
@@ -545,6 +545,7 @@ export function calculateDerivedStats(item: ParsedItem): DerivedStats {
     dexterity,
     intelligence,
     lifeRegen: round1(lifeRegen),
+    lifeRegenPct: round1(lifeRegenPct),
     lifeOnKill,
     manaOnKill,
     lifeOnHit,
